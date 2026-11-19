@@ -1,135 +1,238 @@
 import { DISCIPLINE_GROUPS, SIMULATIONS } from '../shared/data/catalog.js';
 import { initPwa } from '../shared/pwa/registerPwa.js';
-import eclipsesCoverUrl from './assets/eclipses-cover.jpg';
-import solsticiosCoverUrl from './assets/solsticios-cover.jpg';
+import { createPreviewEngine } from './previews.js';
 
 initPwa({ installButton: document.getElementById('btn-install-pwa') });
 
-const availableList = document.getElementById('available-list');
-const plannedBlock = document.getElementById('planned-block');
-const plannedList = document.getElementById('planned-list');
-const filterButtons = [...document.querySelectorAll('.segmented__btn')];
+const workspaceEl = document.getElementById('workspace');
+const subjectsEl = document.getElementById('subjects');
+const previewCardEl = document.getElementById('preview-card');
+const previewStageEl = document.getElementById('preview-stage');
+const previewCanvasEl = document.getElementById('preview-canvas');
+const previewMetaEl = document.getElementById('preview-meta');
+const previewTitleEl = document.getElementById('preview-title');
+const previewDescEl = document.getElementById('preview-desc');
+const previewFooterEl = document.getElementById('preview-footer');
 
-const COVER_MAP = {
-  eclipses: {
-    src: eclipsesCoverUrl,
-    alt: 'Ilustração da simulação 3D de eclipses mostrando o Sol, a Terra, a órbita inclinada da Lua e sua sombra',
-  },
-  'solsticios-equinocios': {
-    src: solsticiosCoverUrl,
-    alt: 'Ilustração da simulação 3D de solstícios e equinócios mostrando a Terra inclinada a 23,5°, linhas de latitude e raios solares',
-  },
-};
+const previewEngine = createPreviewEngine(previewCanvasEl);
 
-function renderSimulationPlate(sim) {
-  const cover = COVER_MAP[sim.id];
-  if (!cover) return '';
-  return `<img src="${cover.src}" alt="${cover.alt}" loading="eager" decoding="async" />`;
+function getMinGrade(sim) {
+  const fromLabel = String(sim.grade || '').match(/\d+/);
+  if (fromLabel) return Number(fromLabel[0]);
+  const fromArray = (sim.grades || [])
+    .map((g) => Number((String(g).match(/\d+/) || [99])[0]))
+    .sort((a, b) => a - b);
+  return fromArray[0] ?? 99;
 }
 
-function selectFilter(filter) {
-  filterButtons.forEach((b) => b.classList.toggle('is-active', b.dataset.filter === filter));
-  renderCatalog(filter);
+function sortByGradeAsc(items) {
+  return [...items].sort((a, b) => {
+    const diff = getMinGrade(a) - getMinGrade(b);
+    if (diff !== 0) return diff;
+    return a.title.localeCompare(b.title, 'pt-BR');
+  });
 }
 
-function renderPlannedList(items) {
-  plannedList.innerHTML = '';
+function getGroupSimulations(disciplineId) {
+  const all = SIMULATIONS.filter((sim) => sim.discipline === disciplineId);
+  const available = sortByGradeAsc(all.filter((sim) => sim.status === 'available'));
+  const planned = sortByGradeAsc(all.filter((sim) => sim.status !== 'available'));
+  return { available, planned, ordered: [...available, ...planned] };
+}
+
+function formatSubjectMeta(availableCount, totalCount) {
+  if (availableCount === 0) return 'Em breve';
+  if (availableCount === totalCount) {
+    return `${availableCount}`;
+  }
+  return `${availableCount} ${availableCount === 1 ? 'disponível' : 'disponíveis'}`;
+}
+
+function createChevronSvg() {
+  return `
+    <svg class="chevron" viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
+      <path d="M4 6.25 8 10.25 12 6.25" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  `;
+}
+
+let openSubjectId = null;
+let activeSim = null;
+
+const subjectNodes = new Map();
+const rowNodesById = new Map();
+
+function setActiveSimulation(sim) {
+  if (!sim) return;
+  activeSim = sim;
+
+  rowNodesById.forEach((el, id) => {
+    el.classList.toggle('is-active', id === sim.id);
+  });
+
+  previewMetaEl.textContent = `${sim.discipline} · ${sim.grade}`;
+  previewTitleEl.textContent = sim.title;
+  previewDescEl.textContent = sim.description || sim.subtitle || '';
+
+  const isAvailable = sim.status === 'available' && Boolean(sim.href);
+  previewStageEl.classList.toggle('is-clickable', isAvailable);
+  previewStageEl.dataset.href = isAvailable ? sim.href : '';
+
+  previewFooterEl.innerHTML = '';
+  if (isAvailable) {
+    const link = document.createElement('a');
+    link.className = 'preview-link';
+    link.href = sim.href;
+    link.textContent = 'Abrir simulação';
+    previewFooterEl.appendChild(link);
+  } else {
+    const status = document.createElement('span');
+    status.className = 'preview-status';
+    status.textContent = 'Em breve';
+    previewFooterEl.appendChild(status);
+  }
+
+  previewEngine.show(sim.id);
+}
+
+function toggleSubject(disciplineId) {
+  const isClosing = openSubjectId === disciplineId;
+  openSubjectId = isClosing ? null : disciplineId;
+
+  subjectNodes.forEach(({ root, button, body }, id) => {
+    const isOpen = id === openSubjectId;
+    root.classList.toggle('is-open', isOpen);
+    button.setAttribute('aria-expanded', String(isOpen));
+    body.hidden = !isOpen;
+  });
+
+  if (!openSubjectId) {
+    activeSim = null;
+    workspaceEl.classList.remove('is-expanded');
+    previewCardEl.hidden = true;
+    previewEngine.stop();
+    rowNodesById.forEach((el) => el.classList.remove('is-active'));
+    return;
+  }
+
+  const entry = subjectNodes.get(openSubjectId);
+  workspaceEl.classList.add('is-expanded');
+  previewCardEl.hidden = false;
+
+  if (entry && entry.firstSim) {
+    setActiveSimulation(entry.firstSim);
+  }
+}
+
+function createSimRow(sim) {
+  const isAvailable = sim.status === 'available' && Boolean(sim.href);
+  const el = document.createElement(isAvailable ? 'a' : 'button');
+  el.className = isAvailable ? 'sim-row' : 'sim-row sim-row--planned';
+  el.dataset.simId = sim.id;
+
+  if (isAvailable) {
+    el.href = sim.href;
+  } else {
+    el.type = 'button';
+  }
+
+  el.innerHTML = `
+    <span class="sim-row__title">${sim.title}</span>
+    <span class="sim-row__grade">${sim.grade}</span>
+  `;
+
+  el.addEventListener('pointerenter', () => setActiveSimulation(sim));
+  el.addEventListener('focus', () => setActiveSimulation(sim));
+  if (!isAvailable) {
+    el.addEventListener('click', () => setActiveSimulation(sim));
+  }
+
+  rowNodesById.set(sim.id, el);
+  return el;
+}
+
+function buildSubjects() {
+  subjectsEl.innerHTML = '';
+
   DISCIPLINE_GROUPS.forEach((group) => {
-    const groupItems = items.filter((sim) => sim.discipline === group.id);
-    if (groupItems.length === 0) return;
+    const { available, planned, ordered } = getGroupSimulations(group.id);
+    if (ordered.length === 0) return;
 
-    const section = document.createElement('div');
-    section.className = 'planned-group';
+    const panelId = `panel-${group.id.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')}`;
 
-    const head = document.createElement('div');
-    head.className = 'planned-group__head';
-    head.innerHTML = `
-      <h3 class="planned-group__label">${group.label}</h3>
-      <span class="planned-group__note">${group.note}</span>
+    const section = document.createElement('section');
+    section.className = 'subject';
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'subject-toggle';
+    button.setAttribute('aria-expanded', 'false');
+    button.setAttribute('aria-controls', panelId);
+    button.innerHTML = `
+      <span class="subject-toggle__left">
+        <span class="subject-name">${group.label}</span>
+        <span class="subject-meta">${formatSubjectMeta(available.length, ordered.length)}</span>
+      </span>
+      ${createChevronSvg()}
     `;
-    section.appendChild(head);
 
-    const rowsWrap = document.createElement('div');
-    rowsWrap.className = 'planned-group__rows';
+    const body = document.createElement('div');
+    body.id = panelId;
+    body.className = 'subject-body';
+    body.hidden = true;
 
-    groupItems.forEach((sim) => {
-      const row = document.createElement('div');
-      row.className = 'planned-row';
-      row.innerHTML = `
-        <div class="planned-row__name">${sim.title}</div>
-        <p class="planned-row__question">${sim.subtitle}</p>
-        <div class="planned-row__meta">
-          <span>${sim.area}</span>
-          <span>${sim.grade}</span>
-        </div>
-      `;
-      rowsWrap.appendChild(row);
+    const list = document.createElement('ul');
+    list.className = 'sim-list';
+
+    available.forEach((sim) => {
+      const li = document.createElement('li');
+      li.appendChild(createSimRow(sim));
+      list.appendChild(li);
     });
 
-    section.appendChild(rowsWrap);
-    plannedList.appendChild(section);
+    if (available.length > 0 && planned.length > 0) {
+      const dividerLi = document.createElement('li');
+      dividerLi.className = 'sim-divider';
+      dividerLi.setAttribute('aria-hidden', 'true');
+      dividerLi.textContent = 'Em breve';
+      list.appendChild(dividerLi);
+    }
+
+    planned.forEach((sim) => {
+      const li = document.createElement('li');
+      li.appendChild(createSimRow(sim));
+      list.appendChild(li);
+    });
+
+    body.appendChild(list);
+    section.appendChild(button);
+    section.appendChild(body);
+    subjectsEl.appendChild(section);
+
+    button.addEventListener('click', () => toggleSubject(group.id));
+
+    subjectNodes.set(group.id, {
+      root: section,
+      button,
+      body,
+      firstSim: ordered[0],
+    });
   });
 }
 
-function renderCatalog(filter = 'all') {
-  // Aba "Em breve": mostra exclusivamente os próximos experimentos agrupados por disciplina
-  if (filter === 'planned') {
-    availableList.hidden = true;
-    availableList.innerHTML = '';
-    const planned = SIMULATIONS.filter((s) => s.status !== 'available');
-    plannedBlock.hidden = false;
-    renderPlannedList(planned);
-    return;
+previewStageEl.addEventListener('click', () => {
+  const href = previewStageEl.dataset.href;
+  if (href) {
+    window.location.href = href;
   }
-
-  // Demais abas ("Todas", "6º ano" .. "9º ano"): mantém a página limpa exibindo só simulações prontas
-  plannedBlock.hidden = true;
-  plannedList.innerHTML = '';
-  availableList.hidden = false;
-  availableList.innerHTML = '';
-
-  const available = SIMULATIONS.filter((sim) => {
-    if (sim.status !== 'available') return false;
-    if (filter === 'all') return true;
-    return sim.grades.includes(filter);
-  });
-
-  if (available.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'empty-state';
-    empty.innerHTML = `
-      <span>Ainda não há simulações disponíveis para o ${filter}.</span>
-      <button type="button" class="empty-state__link">Ver próximos experimentos em breve</button>
-    `;
-    empty.querySelector('.empty-state__link').addEventListener('click', () => selectFilter('planned'));
-    availableList.appendChild(empty);
-    return;
-  }
-
-  available.forEach((sim) => {
-    const article = document.createElement('article');
-    article.className = 'sim-tile';
-
-    article.innerHTML = `
-      <a class="sim-tile__plate" href="${sim.href}" aria-label="Abrir ${sim.title}">
-        ${renderSimulationPlate(sim)}
-      </a>
-      <div class="sim-tile__body">
-        <div class="sim-tile__meta">
-          <span class="meta-pill">${sim.grade}</span>
-        </div>
-        <h3>${sim.title}</h3>
-        <div class="sim-tile__actions">
-          <a class="apple-btn" href="${sim.href}">Abrir simulação</a>
-        </div>
-      </div>
-    `;
-    availableList.appendChild(article);
-  });
-}
-
-filterButtons.forEach((btn) => {
-  btn.addEventListener('click', () => selectFilter(btn.dataset.filter));
 });
 
-selectFilter('all');
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    previewEngine.stop();
+  } else if (openSubjectId && activeSim) {
+    previewEngine.show(activeSim.id);
+  }
+});
+
+buildSubjects();

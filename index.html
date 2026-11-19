@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Prisma — Simulações de Ciências</title>
+  <title>Prisma — Simulações de Ciências e Matemática</title>
   <meta
     name="description"
-    content="Prisma: catálogo aberto de simulações interativas de Ciências para o Ensino Fundamental."
+    content="Prisma: catálogo aberto de simulações interativas de Ciências e Matemática para o Ensino Fundamental."
   />
   <meta name="theme-color" content="#ffffff" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -39,35 +39,28 @@
   </header>
 
   <main>
-    <!-- Abertura limpa: apenas o título principal -->
     <section class="hero" aria-labelledby="hero-heading">
       <div class="wrap hero__inner">
-        <h1 id="hero-heading">Simulações de Ciências<br class="hero-br" /> para o Ensino Fundamental.</h1>
+        <h1 id="hero-heading">Simulações de Ciências e Matemática.</h1>
       </div>
     </section>
 
-    <!-- Catálogo de Simulações -->
-    <section id="catalogo" class="catalog-section" aria-labelledby="catalog-heading">
+    <section id="catalogo" class="catalog-section" aria-label="Matérias">
       <div class="wrap">
-        <div class="catalog-head">
-          <h2 id="catalog-heading">Catálogo</h2>
+        <div id="workspace" class="workspace">
+          <div id="subjects" class="subjects"></div>
 
-          <div class="segmented" role="group" aria-label="Filtrar simulações por ano ou em breve">
-            <button class="segmented__btn is-active" type="button" data-filter="all">Todas</button>
-            <button class="segmented__btn" type="button" data-filter="6º ano">6º ano</button>
-            <button class="segmented__btn" type="button" data-filter="7º ano">7º ano</button>
-            <button class="segmented__btn" type="button" data-filter="8º ano">8º ano</button>
-            <button class="segmented__btn" type="button" data-filter="9º ano">9º ano</button>
-            <button class="segmented__btn" type="button" data-filter="planned">Em breve</button>
-          </div>
-        </div>
-
-        <!-- Simulações prontas -->
-        <div id="available-list" class="available-list"></div>
-
-        <!-- Simulações planejadas (exibidas na aba Em breve) -->
-        <div id="planned-block" class="planned-block" hidden>
-          <div id="planned-list" class="planned-list"></div>
+          <aside id="preview-card" class="preview-card" hidden aria-live="polite">
+            <div id="preview-stage" class="preview-stage">
+              <canvas id="preview-canvas" width="480" height="360" aria-hidden="true"></canvas>
+            </div>
+            <div class="preview-body">
+              <div id="preview-meta" class="preview-meta"></div>
+              <h2 id="preview-title" class="preview-title"></h2>
+              <p id="preview-desc" class="preview-desc"></p>
+              <div id="preview-footer" class="preview-footer"></div>
+            </div>
+          </aside>
         </div>
       </div>
     </section>

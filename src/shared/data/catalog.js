@@ -47,7 +47,7 @@ export const SIMULATIONS = [
   },
   {
     id: 'solsticios-equinocios',
-    title: 'Solstícios, Equinócios e Estações do Ano',
+    title: 'Solstícios & Equinócios',
     subtitle: 'Por que a duração do dia e as estações mudam ao longo do ano?',
     description:
       'Explore em 3D o eixo inclinado de 23,5°, o Equador, Trópicos e Círculos Polares, os raios solares paralelos e como a duração do dia varia entre Hemisfério Sul e Norte.',
