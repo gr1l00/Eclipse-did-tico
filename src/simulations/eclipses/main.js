@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LESSON_STEPS } from './data/lessonSteps.js';
 import {
+  DEFAULT_NODE_LINE_ANGLE,
   EARTH_ORBIT_RATE,
   MOON_ORBIT_RATE,
   MOON_TO_EARTH_ORBIT_RATIO,
@@ -13,10 +14,10 @@ import { UIController } from './ui/UIController.js';
 const state = {
   isPlaying: false,
   speed: 0.5,
-  tiltDegrees: 15.0,
+  tiltDegrees: 5.0,
   earthOrbitAngle: 0,
   moonOrbitAngle: Math.PI / 4,
-  nodeLineAngle: 0,
+  nodeLineAngle: DEFAULT_NODE_LINE_ANGLE,
   currentStepId: 'slide1',
   showAlignmentLine: false,
   layers: {
@@ -88,9 +89,9 @@ function applyLessonStep(stepId) {
   const step = LESSON_STEPS.find((s) => s.id === stepId) || LESSON_STEPS[0];
   state.currentStepId = step.id;
   state.isPlaying = step.config.isPlaying;
-  state.tiltDegrees = step.config.tiltDegrees;
   state.speed = step.config.speed;
   state.showAlignmentLine = step.config.showAlignmentLine;
+  // Preserva state.tiltDegrees escolhido pelo usuário (padrão inicial = 5°)
 
   if (step.config.earthOrbitAngle !== null) {
     state.earthOrbitAngle = step.config.earthOrbitAngle;

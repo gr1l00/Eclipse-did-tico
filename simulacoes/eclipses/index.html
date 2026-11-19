@@ -154,19 +154,19 @@
     <section class="tilt-box" aria-label="Inclinação da órbita lunar">
       <div class="tilt-box__header">
         <label for="slider-tilt">Inclinação da Lua</label>
-        <output id="tilt-val" class="mono-val">15,0°</output>
+        <output id="tilt-val" class="mono-val">5,0°</output>
       </div>
 
       <div class="chip-row" role="group" aria-label="Valores rápidos de inclinação">
         <button class="chip-btn" data-tilt="0">0° Igual</button>
-        <button class="chip-btn" data-tilt="5.1">5,1° Real</button>
-        <button class="chip-btn is-active" data-tilt="15">15° Didático</button>
+        <button class="chip-btn is-active" data-tilt="5">5° Real</button>
+        <button class="chip-btn" data-tilt="15">15° Didático</button>
       </div>
 
-      <input id="slider-tilt" class="obs-range" type="range" min="0" max="25" step="0.5" value="15" />
+      <input id="slider-tilt" class="obs-range" type="range" min="0" max="25" step="0.5" value="5" />
       <div class="tilt-box__scale" aria-hidden="true">
         <span>0°</span>
-        <span>5,14° real</span>
+        <span>5° real</span>
         <span>25°</span>
       </div>
     </section>
@@ -268,26 +268,27 @@
           id="tl-range"
           type="range"
           min="0"
-          max="360"
+          max="359.8"
           step="0.2"
           value="0"
-          aria-label="Posição da Terra ao longo de um ano (0 a 360 graus)"
+          aria-label="Posição da Terra ao longo do ano, de janeiro a dezembro"
         />
+      </div>
+      <div class="timeline-months" aria-hidden="true">
+        <span>Jan</span><span>Fev</span><span>Mar</span><span>Abr</span><span>Mai</span><span>Jun</span>
+        <span>Jul</span><span>Ago</span><span>Set</span><span>Out</span><span>Nov</span><span>Dez</span>
       </div>
       <div class="timeline-meta">
         <span class="timeline-legend">
           <i class="legend-chip" aria-hidden="true"></i>
           Faixa verde = época favorável a eclipses
         </span>
-        <span class="timeline-months" aria-hidden="true">
-          <span>Jan</span><span>Abr</span><span>Jul</span><span>Out</span>
-        </span>
       </div>
     </div>
 
     <div id="tl-date" class="timeline-date">
-      <span id="tl-day" class="mono-val">Dia 0</span>
-      <span id="tl-month">Jan</span>
+      <span id="tl-day" class="mono-val">1 Jan</span>
+      <span id="tl-month" class="mono-val">0°</span>
     </div>
 
     <button id="tl-speed" class="dock-speed" title="Trocar velocidade da órbita" aria-label="Trocar velocidade da órbita">

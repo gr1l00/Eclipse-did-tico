@@ -360,9 +360,9 @@ export class UIController {
       this.el.tlRange.value = deg.toFixed(1);
     }
 
-    const { day, month } = formatYearDate(earthOrbitAngle);
-    this.el.tlDay.textContent = `Dia ${day}`;
-    this.el.tlMonth.textContent = month;
+    const { label, degrees } = formatYearDate(earthOrbitAngle);
+    this.el.tlDay.textContent = label;
+    this.el.tlMonth.textContent = `${degrees}°`;
 
     // Atualiza faixas verdes da barra apenas quando a inclinação ou linha dos nós mudar
     const trackKey = `${tiltDegrees.toFixed(2)}|${nodeLineAngle.toFixed(3)}`;

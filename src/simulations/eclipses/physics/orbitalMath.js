@@ -180,16 +180,28 @@ export function computeAstronomicalState({
   };
 }
 
+export const DEFAULT_NODE_LINE_DEG = 75; // Temporadas de eclipse centradas em Março e Setembro
+export const DEFAULT_NODE_LINE_ANGLE = DEFAULT_NODE_LINE_DEG * DEG_TO_RAD;
+
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
 /**
- * Formata o ângulo da órbita terrestre (0..360°) em dia do ano e mês aproximado.
+ * Converte o ângulo da órbita terrestre (0..360°) em data do calendário (1 Jan até 31 Dez).
  */
 export function formatYearDate(earthOrbitRad) {
   const deg = normalizeDegrees(earthOrbitRad * RAD_TO_DEG);
-  const day = Math.round((deg / 360) * DAYS_PER_YEAR);
-  const monthIdx = Math.min(11, Math.floor((deg / 360) * 12));
+  let dayOfYear = Math.min(365, Math.max(1, Math.floor((deg / 360) * 365) + 1));
+  let monthIdx = 0;
+
+  while (monthIdx < 11 && dayOfYear > DAYS_IN_MONTH[monthIdx]) {
+    dayOfYear -= DAYS_IN_MONTH[monthIdx];
+    monthIdx += 1;
+  }
+
   return {
-    day,
+    day: dayOfYear,
     month: MONTH_LABELS_PT[monthIdx],
+    label: `${dayOfYear} ${MONTH_LABELS_PT[monthIdx]}`,
     degrees: Math.round(deg),
   };
 }

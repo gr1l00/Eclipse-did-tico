@@ -248,8 +248,9 @@ export class EclipseScene {
     const ez = -Math.sin(state.earthOrbitAngle) * this.earthOrbitRadius;
     this.earthGroup.position.set(ex, 0, ez);
 
-    // Orientação espacial fixa da Linha dos Nós
+    // Orientação espacial fixa da Linha dos Nós e da linha guia de alinhamento
     this.guides.nodeLineGroup.rotation.y = state.nodeLineAngle;
+    this.guides.alignmentLineMesh.rotation.y = state.nodeLineAngle;
 
     // Inclinação do plano orbital lunar em torno da Linha dos Nós
     const tiltRad = THREE.MathUtils.degToRad(state.tiltDegrees);
@@ -334,6 +335,17 @@ export class EclipseScene {
     return null;
   }
 
+  _getEarthRelativeOffset(radialDist, sideDist, upDist) {
+    const radialOut = this.earthGroup.position.clone().normalize();
+    if (radialOut.lengthSq() < 1e-4) radialOut.set(1, 0, 0);
+    // Tangente perpendicular no plano da eclíptica (olhando a cena de lado)
+    const tangent = new THREE.Vector3(-radialOut.z, 0, radialOut.x);
+    return radialOut
+      .multiplyScalar(radialDist)
+      .addScaledVector(tangent, sideDist)
+      .add(new THREE.Vector3(0, upDist, 0));
+  }
+
   focusOnTarget(targetType, customOffset = null) {
     this.trackedTarget = targetType;
     this.controls.enablePan = false;
@@ -345,7 +357,7 @@ export class EclipseScene {
     if (targetType === 'earth') {
       targetPos.copy(this.earthGroup.position);
       this.controls.minDistance = 7;
-      if (!customOffset) offset.set(22, 14, 28);
+      if (!customOffset) offset.copy(this._getEarthRelativeOffset(14, 24, 13));
     } else if (targetType === 'moon') {
       this.moonMesh.getWorldPosition(targetPos);
       this.controls.minDistance = 3.2;
@@ -380,9 +392,9 @@ export class EclipseScene {
     } else if (mode === 'overview') {
       this.focusOnTarget('sun', new THREE.Vector3(0, 118, 124));
     } else if (mode === 'solar-closeup') {
-      this.focusOnTarget('earth', new THREE.Vector3(-12, 10, 24));
+      this.focusOnTarget('earth', this._getEarthRelativeOffset(-13, 25, 9));
     } else if (mode === 'lunar-closeup') {
-      this.focusOnTarget('earth', new THREE.Vector3(14, 12, 30));
+      this.focusOnTarget('earth', this._getEarthRelativeOffset(15, 28, 11));
     } else if (mode === 'free') {
       this.focusOnTarget('sun', new THREE.Vector3(0, 56, 112));
     } else if (mode === 'top') {
