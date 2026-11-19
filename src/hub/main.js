@@ -109,7 +109,6 @@ function renderCatalog(filter = 'all') {
   available.forEach((sim) => {
     const article = document.createElement('article');
     article.className = 'sim-tile';
-    const topicsHtml = sim.highlights.map((h) => `<li>${h}</li>`).join('');
 
     article.innerHTML = `
       <a class="sim-tile__plate" href="${sim.href}" aria-label="Abrir ${sim.title}">
@@ -117,16 +116,11 @@ function renderCatalog(filter = 'all') {
       </a>
       <div class="sim-tile__body">
         <div class="sim-tile__meta">
-          <span class="status-pill">Disponível</span>
-          <span class="meta-pill">${sim.area}</span>
           <span class="meta-pill">${sim.grade}</span>
         </div>
         <h3>${sim.title}</h3>
-        <p class="sim-tile__desc">${sim.description}</p>
-        <ul class="sim-tile__topics">${topicsHtml}</ul>
         <div class="sim-tile__actions">
           <a class="apple-btn" href="${sim.href}">Abrir simulação</a>
-          <span class="sim-tile__duration">${sim.duration}</span>
         </div>
       </div>
     `;
