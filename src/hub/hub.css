@@ -101,6 +101,28 @@ button:focus-visible {
   color: var(--ink);
 }
 
+.nav-install-btn {
+  padding: 0.32rem 0.8rem;
+  border: 0;
+  border-radius: 980px;
+  background: var(--blue);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: background 0.16s ease;
+}
+
+.nav-install-btn:hover {
+  background: var(--blue-hover);
+}
+
+.nav-install-btn[hidden] {
+  display: none;
+}
+
 /* ---- Abertura (Hero limpo e respirado) ---- */
 .hero {
   padding: 5.5rem 0 3.75rem;

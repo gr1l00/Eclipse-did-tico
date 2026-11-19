@@ -1,5 +1,8 @@
 import { DISCIPLINE_GROUPS, SIMULATIONS } from '../shared/data/catalog.js';
+import { initPwa } from '../shared/pwa/registerPwa.js';
 import eclipsesCoverUrl from './assets/eclipses-cover.jpg';
+
+initPwa({ installButton: document.getElementById('btn-install-pwa') });
 
 const availableList = document.getElementById('available-list');
 const plannedBlock = document.getElementById('planned-block');

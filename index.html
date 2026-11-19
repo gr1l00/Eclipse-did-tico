@@ -8,6 +8,11 @@
     name="description"
     content="Catálogo aberto de simulações interativas de Ciências para o Ensino Fundamental."
   />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Simulações" />
+  <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="./src/hub/hub.css" />
 </head>
 <body>
@@ -26,6 +31,7 @@
         <a href="#catalogo">Catálogo</a>
         <a href="#uso-em-sala">Uso em sala</a>
         <a href="#licenca">Licença</a>
+        <button id="btn-install-pwa" class="nav-install-btn" type="button" hidden>Instalar app</button>
       </nav>
     </div>
   </header>
@@ -87,10 +93,10 @@
           </div>
 
           <div class="classroom-note">
-            <dt>Leve e sem instalação</dt>
+            <dt>Leve, offline e instalável</dt>
             <dd>
-              Funciona direto no navegador do computador da escola, em tablets ou celulares, sem necessidade de
-              cadastro ou aplicativo.
+              Funciona direto no navegador do computador da escola, em tablets ou celulares — sem cadastro,
+              com opção de instalar como aplicativo e usar mesmo sem internet.
             </dd>
           </div>
         </dl>

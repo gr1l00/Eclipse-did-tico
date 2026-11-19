@@ -10,6 +10,9 @@ import {
 } from './physics/orbitalMath.js';
 import { EclipseScene } from './scene/EclipseScene.js';
 import { UIController } from './ui/UIController.js';
+import { initPwa } from '../../shared/pwa/registerPwa.js';
+
+initPwa();
 
 const state = {
   isPlaying: false,
