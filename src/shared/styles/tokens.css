@@ -1,0 +1,68 @@
+/* Design Tokens — Observatório Didático (Ensino Fundamental II) */
+
+:root {
+  /* Tipografia com fallback elegante para uso 100% offline em escolas */
+  --font-display: 'Space Grotesk', 'Outfit', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  /* Paleta Editorial Clara (Catálogo / Hub) */
+  --paper-bg: #f6f3ec;
+  --paper-surface: #fffdf9;
+  --paper-subtle: #ece6d9;
+  --paper-border: #ddd5c5;
+  --ink-primary: #171a22;
+  --ink-secondary: #4a5160;
+  --ink-muted: #70788a;
+
+  /* Paleta Observatório Noturno (Simulações 3D Espaciais) */
+  --space-bg: #050811;
+  --obs-surface: rgba(13, 17, 27, 0.9);
+  --obs-surface-strong: rgba(16, 21, 34, 0.96);
+  --obs-surface-hover: rgba(29, 37, 56, 0.92);
+  --obs-border: rgba(244, 241, 234, 0.11);
+  --obs-border-strong: rgba(244, 241, 234, 0.22);
+  --obs-ink: #f4f1ea;
+  --obs-ink-secondary: #b6becd;
+  --obs-ink-muted: #7f8a9f;
+
+  /* Acentos Astronômicos (alto contraste e amigáveis a daltonismo) */
+  --accent-sun: #f2b94b;
+  --accent-sun-soft: rgba(242, 185, 75, 0.16);
+  --accent-earth: #5ca9ff;
+  --accent-earth-soft: rgba(92, 169, 255, 0.16);
+  --accent-node-a: #3dd6a3;
+  --accent-node-a-soft: rgba(61, 214, 163, 0.16);
+  --accent-node-b: #f26d6b;
+  --accent-node-b-soft: rgba(242, 109, 107, 0.16);
+  --accent-lunar: #c09cff;
+  --accent-lunar-soft: rgba(192, 156, 255, 0.16);
+
+  /* Raios e Sombras */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+  --shadow-panel: 0 12px 32px rgba(0, 0, 0, 0.42);
+  --shadow-card: 0 2px 12px rgba(23, 26, 34, 0.06);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button:focus-visible,
+input:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent-earth);
+  outline-offset: 2px;
+}

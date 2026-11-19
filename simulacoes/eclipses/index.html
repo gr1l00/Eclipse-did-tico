@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Eclipses &amp; Planos Orbitais 3D — Simulações de Ciências</title>
+  <meta
+    name="description"
+    content="Simulação 3D interativa de eclipses solares, eclipses lunares, fases da Lua e inclinação orbital para aulas de Ciências no Ensino Fundamental II."
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="../../src/shared/styles/tokens.css" />
+  <link rel="stylesheet" href="../../src/simulations/eclipses/styles.css" />
+</head>
+<body>
+  <!-- Cena 3D -->
+  <div id="canvas-container" aria-label="Cena 3D interativa do sistema Sol, Terra e Lua"></div>
+
+  <!-- Camada de rótulos 3D projetados -->
+  <div id="labels-container" aria-hidden="true"></div>
+
+  <!-- Barra Superior -->
+  <header class="topbar">
+    <div class="topbar__left">
+      <a class="obs-pill obs-pill--back" href="../../index.html" title="Voltar ao catálogo de simulações">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12.5 4.5 7 10l5.5 5.5" />
+        </svg>
+        <span>Catálogo</span>
+      </a>
+      <div class="brand-badge">
+        <span class="brand-badge__dot" aria-hidden="true"></span>
+        <div class="brand-badge__text">
+          <h1>Eclipses &amp; Órbitas 3D</h1>
+          <span>Ciências · Ensino Fundamental II</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="topbar__controls">
+      <!-- Modos de câmera -->
+      <div class="seg-group" role="group" aria-label="Ângulo da câmera">
+        <button id="cam-free" class="seg-btn is-active" data-cam="free" title="Visão livre em 3D">
+          <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6L10 2.5Z" />
+            <path d="M10 10v7.5M10 10 16.5 6M10 10 3.5 6" />
+          </svg>
+          <span>Livre</span>
+        </button>
+        <button id="cam-top" class="seg-btn" data-cam="top" title="Olhar o sistema de cima">
+          <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="10" cy="10" r="6.5" />
+            <circle cx="10" cy="10" r="2" />
+          </svg>
+          <span>De cima</span>
+        </button>
+        <button id="cam-side" class="seg-btn" data-cam="side" title="Olhar de lado para ver a inclinação">
+          <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2.5 10h15M4 13.5 16 6.5" />
+          </svg>
+          <span>De lado</span>
+        </button>
+      </div>
+
+      <!-- Seguir astro -->
+      <div class="seg-group" role="group" aria-label="Focar em um astro">
+        <button id="focus-sun" class="seg-btn" data-focus="sun" title="Focar no Sol">
+          <span class="dot dot--sun" aria-hidden="true"></span>
+          <span>Sol</span>
+        </button>
+        <button id="focus-earth" class="seg-btn is-active" data-focus="earth" title="Acompanhar a Terra">
+          <span class="dot dot--earth" aria-hidden="true"></span>
+          <span>Terra</span>
+        </button>
+        <button id="focus-moon" class="seg-btn" data-focus="moon" title="Acompanhar a Lua">
+          <span class="dot dot--moon" aria-hidden="true"></span>
+          <span>Lua</span>
+        </button>
+      </div>
+
+      <!-- Popover de camadas visuais -->
+      <div class="popover-anchor">
+        <button id="btn-layers" class="icon-pill" aria-expanded="false" aria-controls="layers-popover" title="Mostrar ou esconder camadas visuais">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m10 3 7 4-7 4-7-4 7-4Z" />
+            <path d="m3 10.5 7 4 7-4M3 14l7 4 7-4" />
+          </svg>
+          <span class="hide-sm">Camadas</span>
+        </button>
+
+        <div id="layers-popover" class="layers-popover" hidden>
+          <div class="layers-popover__title">Elementos na cena</div>
+          <label class="toggle-row">
+            <input type="checkbox" id="chk-earth-plane" checked />
+            <span class="toggle-swatch toggle-swatch--earth"></span>
+            <span>Plano da Eclíptica (Terra)</span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="chk-lunar-plane" checked />
+            <span class="toggle-swatch toggle-swatch--sun"></span>
+            <span>Plano da Órbita da Lua</span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="chk-nodes-line" checked />
+            <span class="toggle-swatch toggle-swatch--node-a"></span>
+            <span>Linha dos Nós (A e B)</span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="chk-shadows" checked />
+            <span class="toggle-swatch toggle-swatch--shadow"></span>
+            <span>Cones de Sombra (Umbra)</span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="chk-labels" checked />
+            <span class="toggle-swatch toggle-swatch--label"></span>
+            <span>Nomes na cena 3D</span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="chk-moon-mark" checked />
+            <span class="toggle-swatch toggle-swatch--node-b"></span>
+            <span>Marca na face visível da Lua</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Modo Projetor -->
+      <button id="btn-projector" class="icon-pill icon-pill--mono" aria-pressed="false" title="Modo projetor: aumenta o tamanho dos textos para a sala de aula">
+        Aa
+      </button>
+    </div>
+  </header>
+
+  <!-- Aba para reabrir o Roteiro quando minimizado -->
+  <button id="btn-open-rail" class="rail-tab" hidden title="Abrir roteiro da aula" aria-label="Abrir roteiro da aula">
+    <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M4 6h12M4 10h12M4 14h8" />
+    </svg>
+    <span>Roteiro</span>
+  </button>
+
+  <!-- Painel Esquerdo: Roteiro da Aula & Inclinação -->
+  <aside id="lesson-rail" class="panel lesson-rail" aria-label="Roteiro da aula e controle de inclinação">
+    <div class="panel__head">
+      <span class="panel__eyebrow">Roteiro da Aula</span>
+      <button id="btn-close-rail" class="ghost-icon-btn" title="Recolher roteiro" aria-label="Recolher roteiro">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12.5 5 7.5 10l5 5" />
+        </svg>
+      </button>
+    </div>
+
+    <nav id="steps-list" class="steps-list" aria-label="Passos da simulação"></nav>
+
+    <div class="panel__divider"></div>
+
+    <!-- Controle de Inclinação com chips rápidos -->
+    <section class="tilt-box" aria-label="Inclinação da órbita lunar">
+      <div class="tilt-box__header">
+        <label for="slider-tilt">Inclinação da Lua</label>
+        <output id="tilt-val" class="mono-val">15,0°</output>
+      </div>
+
+      <div class="chip-row" role="group" aria-label="Valores rápidos de inclinação">
+        <button class="chip-btn" data-tilt="0">0° Igual</button>
+        <button class="chip-btn" data-tilt="5.1">5,1° Real</button>
+        <button class="chip-btn is-active" data-tilt="15">15° Didático</button>
+      </div>
+
+      <input id="slider-tilt" class="obs-range" type="range" min="0" max="25" step="0.5" value="15" />
+      <div class="tilt-box__scale" aria-hidden="true">
+        <span>0°</span>
+        <span>5,14° real</span>
+        <span>25°</span>
+      </div>
+    </section>
+  </aside>
+
+  <!-- Coluna Direita: Observatório ao Vivo + Explicação do Passo -->
+  <section class="right-stack" aria-label="Status da Lua e explicação didática">
+    <!-- Botão compacto de alternar painel direito -->
+    <div class="right-stack__toggle-wrap">
+      <button id="btn-toggle-hud" class="icon-pill is-active" aria-expanded="true" title="Mostrar ou esconder painel de observação">
+        <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14.8 12.6A6 6 0 0 1 7.4 5.2a6 6 0 1 0 7.4 7.4Z" />
+        </svg>
+        <span>Observação</span>
+      </button>
+    </div>
+
+    <div id="right-cards" class="right-cards">
+      <!-- Card 1: Fase da Lua + Zona Favorável -->
+      <div class="panel status-card">
+        <div class="status-card__moon">
+          <div id="hud-moon-svg" class="moon-svg-slot" aria-hidden="true"></div>
+          <div class="status-card__meta">
+            <span class="status-card__label">Fase da Lua</span>
+            <strong id="hud-phase" class="status-card__phase">Lua Nova</strong>
+            <span class="status-card__angle">
+              Nós × Sol: <b id="hud-angle" class="mono-val">0°</b>
+            </span>
+          </div>
+        </div>
+
+        <div id="hud-zone" class="zone-pill">
+          <span class="zone-pill__dot" aria-hidden="true"></span>
+          <span id="hud-zone-text">Época de eclipses</span>
+        </div>
+
+        <div id="hud-alert" class="eclipse-banner" hidden></div>
+      </div>
+
+      <!-- Card 2: Explicação do Passo Atual -->
+      <article id="lesson-card" class="panel lesson-card" data-accent="earth">
+        <div class="lesson-card__head">
+          <h2 id="lesson-title">A órbita da Lua é inclinada</h2>
+          <button id="btn-toggle-lesson" class="ghost-icon-btn" aria-expanded="true" title="Minimizar explicação" aria-label="Minimizar explicação">
+            <svg id="lesson-chevron" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m5 8 5 5 5-5" />
+            </svg>
+          </button>
+        </div>
+
+        <div id="lesson-body" class="lesson-card__body">
+          <p id="lesson-summary"></p>
+          <p id="lesson-tip" class="lesson-card__tip"></p>
+
+          <!-- Bloco interativo de pergunta (usado no Passo 5) -->
+          <div id="lesson-quiz" class="lesson-quiz" hidden>
+            <div class="lesson-quiz__question" id="lesson-question"></div>
+            <button id="btn-reveal-answer" class="reveal-btn" type="button">Revelar resposta</button>
+            <div id="lesson-answer" class="lesson-quiz__answer" hidden></div>
+          </div>
+
+          <p class="scale-note">
+            Fora de escala: tamanhos, distâncias e inclinação estão ampliados para facilitar o estudo.
+          </p>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- Dica suave de interação (desaparece após o primeiro uso) -->
+  <div id="orbit-hint" class="orbit-hint" role="status">
+    Arraste para girar · Role para aproximar · Clique em um astro para acompanhar
+  </div>
+
+  <!-- Barra Inferior Unificada: Linha do Tempo do Ano -->
+  <footer class="timeline-dock panel" aria-label="Linha do tempo de um ano terrestre">
+    <button id="tl-restart" class="dock-btn" title="Voltar ao início do ano" aria-label="Voltar ao início do ano">
+      <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4.5 10a5.5 5.5 0 1 0 1.4-3.7L4 8" />
+        <path d="M4 4.5V8h3.5" />
+      </svg>
+    </button>
+
+    <button id="tl-play" class="dock-btn dock-btn--primary" title="Reproduzir ou pausar (Barra de espaço)" aria-label="Reproduzir ou pausar">
+      <svg id="tl-icon-play" viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
+        <path d="M6.2 4.3a.8.8 0 0 1 1.2-.7l8.8 5.7a.8.8 0 0 1 0 1.4l-8.8 5.7a.8.8 0 0 1-1.2-.7V4.3Z" />
+      </svg>
+      <svg id="tl-icon-pause" viewBox="0 0 20 20" width="16" height="16" fill="currentColor" hidden aria-hidden="true">
+        <rect x="5" y="4" width="3.5" height="12" rx="1" />
+        <rect x="11.5" y="4" width="3.5" height="12" rx="1" />
+      </svg>
+    </button>
+
+    <div class="timeline-track-wrap">
+      <div class="timeline-bar">
+        <div id="tl-track" class="timeline-track"></div>
+        <div id="tl-thumb" class="timeline-thumb"></div>
+        <input
+          id="tl-range"
+          type="range"
+          min="0"
+          max="360"
+          step="0.2"
+          value="0"
+          aria-label="Posição da Terra ao longo de um ano (0 a 360 graus)"
+        />
+      </div>
+      <div class="timeline-meta">
+        <span class="timeline-legend">
+          <i class="legend-chip" aria-hidden="true"></i>
+          Faixa verde = época favorável a eclipses
+        </span>
+        <span class="timeline-months" aria-hidden="true">
+          <span>Jan</span><span>Abr</span><span>Jul</span><span>Out</span>
+        </span>
+      </div>
+    </div>
+
+    <div id="tl-date" class="timeline-date">
+      <span id="tl-day" class="mono-val">Dia 0</span>
+      <span id="tl-month">Jan</span>
+    </div>
+
+    <button id="tl-speed" class="dock-speed" title="Trocar velocidade da órbita" aria-label="Trocar velocidade da órbita">
+      1.0×
+    </button>
+  </footer>
+
+  <script type="module" src="../../src/simulations/eclipses/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "name": "simulacoes-ciencias-fund2",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Simulações interativas abertas para aulas de Ciências no Ensino Fundamental II",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}

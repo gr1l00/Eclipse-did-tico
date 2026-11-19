@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulações de Ciências — Ensino Fundamental II</title>
+  <meta
+    name="description"
+    content="Acervo aberto e gratuito de simulações interativas 3D para professores e estudantes de Ciências do Ensino Fundamental II."
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./src/shared/styles/tokens.css" />
+  <link rel="stylesheet" href="./src/hub/hub.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container site-header__inner">
+      <div class="site-brand">
+        <span class="site-brand__mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <circle cx="14" cy="14" r="5" fill="#d98916" />
+            <ellipse cx="14" cy="14" rx="12" ry="5.5" transform="rotate(-24 14 14)" stroke="#171a22" stroke-width="1.6" />
+            <circle cx="22.8" cy="10.2" r="2.3" fill="#2c6ec9" />
+          </svg>
+        </span>
+        <div>
+          <strong class="site-brand__name">Caderno de Simulações</strong>
+          <span class="site-brand__sub">Ciências · Ensino Fundamental II</span>
+        </div>
+      </div>
+
+      <nav class="site-nav" aria-label="Navegação principal">
+        <a href="#catalogo">Simulações</a>
+        <a href="#para-professores">Para professores</a>
+        <a href="#sobre-licenca">Licença livre</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- Abertura Editorial -->
+    <section class="hero">
+      <div class="container hero__grid">
+        <div class="hero__copy">
+          <span class="eyebrow">Acervo aberto para sala de aula · 6º ao 9º ano</span>
+          <h1>Simulações interativas feitas para explorar Ciências com a turma.</h1>
+          <p class="hero__lead">
+            Projetos leves, gratuitos e fáceis de usar no projetor da escola, no tablet ou no celular.
+            Pensados para professores e estudantes do Ensino Fundamental II testarem ideias de verdade —
+            girando, mudando variáveis e descobrindo o porquê dos fenômenos.
+          </p>
+          <div class="hero__actions">
+            <a class="btn-primary" href="./simulacoes/eclipses/index.html">
+              Abrir simulação de Eclipses 3D
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 10h10M11 6l4 4-4 4" />
+              </svg>
+            </a>
+            <a class="btn-secondary" href="#para-professores">Como usar em aula</a>
+          </div>
+        </div>
+
+        <!-- Diagrama editorial de destaque (Eclipses) -->
+        <div class="hero__diagram" aria-hidden="true">
+          <svg viewBox="0 0 420 300" width="420" height="300">
+            <rect width="420" height="300" rx="20" fill="#0c1220" />
+            <!-- Estrelas discretas -->
+            <g fill="#f4f1ea" opacity="0.55">
+              <circle cx="48" cy="46" r="1.4" />
+              <circle cx="132" cy="36" r="1" />
+              <circle cx="316" cy="54" r="1.5" />
+              <circle cx="368" cy="108" r="1.1" />
+              <circle cx="72" cy="242" r="1.3" />
+              <circle cx="292" cy="252" r="1.2" />
+              <circle cx="378" cy="226" r="1.6" />
+            </g>
+            <!-- Plano da eclíptica -->
+            <ellipse cx="215" cy="156" rx="162" ry="52" fill="rgba(92,169,255,0.08)" stroke="#5ca9ff" stroke-opacity="0.45" stroke-width="1.3" />
+            <!-- Sol -->
+            <circle cx="96" cy="156" r="46" fill="#f2b94b" opacity="0.16" />
+            <circle cx="96" cy="156" r="30" fill="#f2b94b" />
+            <!-- Cone de sombra da Terra -->
+            <polygon points="274,142 390,152 390,160 274,170" fill="rgba(4,7,15,0.72)" />
+            <!-- Órbita inclinada da Lua -->
+            <ellipse cx="274" cy="156" rx="68" ry="26" transform="rotate(-18 274 156)" fill="rgba(242,185,75,0.1)" stroke="#f8e6ba" stroke-width="1.5" />
+            <!-- Linha dos nós -->
+            <line x1="202" y1="156" x2="346" y2="156" stroke="#3dd6a3" stroke-width="1.5" stroke-dasharray="5 4" />
+            <circle cx="209" cy="156" r="4.5" fill="#f26d6b" />
+            <circle cx="339" cy="156" r="4.5" fill="#3dd6a3" />
+            <!-- Terra -->
+            <circle cx="274" cy="156" r="16" fill="#3b82f6" />
+            <path d="M266,148 C272,145 278,150 276,158 C274,163 268,165 264,160 Z" fill="#2e8b57" />
+            <!-- Lua -->
+            <circle cx="322" cy="133" r="6.5" fill="#e5e7eb" />
+            <!-- Legenda técnica mínima -->
+            <text x="24" y="276" fill="#9aa5bc" font-family="JetBrains Mono, monospace" font-size="11">
+              INCLINAÇÃO LUNAR ≈ 5,14° · LINHA DOS NÓS
+            </text>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- Catálogo de Simulações -->
+    <section id="catalogo" class="section">
+      <div class="container">
+        <div class="section__header">
+          <div>
+            <h2>Catálogo de Simulações</h2>
+            <p>A primeira simulação já está pronta para sala de aula; novas unidades serão adicionadas ao longo do projeto.</p>
+          </div>
+
+          <div class="filter-bar" role="group" aria-label="Filtrar por série">
+            <button class="filter-chip is-active" data-filter="all">Todas</button>
+            <button class="filter-chip" data-filter="available">Prontas para usar</button>
+            <button class="filter-chip" data-filter="7º ano">7º ano</button>
+            <button class="filter-chip" data-filter="8º ano">8º ano</button>
+          </div>
+        </div>
+
+        <div id="catalog-grid" class="catalog-grid"></div>
+      </div>
+    </section>
+
+    <!-- Guia rápido para professores -->
+    <section id="para-professores" class="section section--tinted">
+      <div class="container">
+        <div class="section__header">
+          <div>
+            <h2>Pensado para a rotina de sala de aula</h2>
+            <p>Sem cadastros, sem anúncios e sem depender de equipamentos pesados.</p>
+          </div>
+        </div>
+
+        <div class="pillars-grid">
+          <article class="pillar-card">
+            <span class="pillar-card__num">01</span>
+            <h3>Modo Projetor integrado</h3>
+            <p>
+              Um clique no botão <strong>Aa</strong> (ou tecla <code>P</code>) aumenta textos e controles
+              para que estudantes no fundo da sala enxerguem com conforto.
+            </p>
+          </article>
+
+          <article class="pillar-card">
+            <span class="pillar-card__num">02</span>
+            <h3>Roteiro pronto + exploração livre</h3>
+            <p>
+              Conduza a aula passo a passo pelas cenas prontas (teclas <code>1</code> a <code>5</code>) ou
+              deixe os alunos manipularem ângulos, tempo e câmera livremente.
+            </p>
+          </article>
+
+          <article class="pillar-card">
+            <span class="pillar-card__num">03</span>
+            <h3>Código aberto e colaborativo</h3>
+            <p>
+              Qualquer professor ou escola pode usar, adaptar e contribuir com novas simulações de
+              Ciências para o Ensino Fundamental II.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Licença e Referência -->
+    <section id="sobre-licenca" class="section">
+      <div class="container footer-box">
+        <div>
+          <h3>Licença Livre (MIT) e Créditos</h3>
+          <p>
+            Este repositório é distribuído sob a <strong>Licença MIT</strong>: professores, escolas e estudantes
+            podem usar livremente em aulas, compartilhar links, modificar e criar novas simulações derivadas.
+            A simulação de Eclipses foi construída do zero tendo como inspiração pedagógica a primeira versão
+            criada pelo <strong>Prof. João Guilherme</strong> (mantida preservada no repositório como referência).
+          </p>
+        </div>
+        <div class="footer-box__links">
+          <a class="btn-secondary" href="./eclipses_3d_prof_joao_guilherme_v2.html" target="_blank" rel="noopener">
+            Ver versão original de referência
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container site-footer__inner">
+      <span>Caderno de Simulações — Ensino Fundamental II</span>
+      <span>Software livre sob licença MIT</span>
+    </div>
+  </footer>
+
+  <script type="module" src="./src/hub/main.js"></script>
+</body>
+</html>
