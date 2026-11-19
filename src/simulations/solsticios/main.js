@@ -24,7 +24,7 @@ const state = {
   latitudeDeg: DEFAULT_LATITUDE_DEG,
   dayOfYear: DAY_DEC_SOLSTICE,
   currentStepId: 'linhas',
-  latLabelText: '20° S · meio-dia',
+  latLabelText: '13° S · meio-dia',
   layers: {
     latLines: true,
     axis: true,

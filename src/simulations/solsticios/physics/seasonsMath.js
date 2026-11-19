@@ -16,7 +16,7 @@ export const TWO_PI = Math.PI * 2;
 
 export const DAYS_PER_YEAR = 365;
 export const DEFAULT_AXIAL_TILT_DEG = 23.5;
-export const DEFAULT_LATITUDE_DEG = -20; // Campo Grande / faixa central do Brasil (20° S)
+export const DEFAULT_LATITUDE_DEG = -13; // Salvador (13° S · ponto médio entre Equador e Trópico de Capricórnio)
 
 // Dias do ano (base 0: 0 = 1 Jan) para os 4 marcos sazonais
 export const DAY_MARCH_EQUINOX = 78; // 20 Mar

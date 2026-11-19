@@ -6,13 +6,15 @@ import {
 } from '../physics/seasonsMath.js';
 
 /**
- * Cidades e latitudes de referência (incluindo os exemplos da aula do 6º ano).
+ * 4 cidades nos pontos médios entre as linhas imaginárias (espelhadas Sul × Norte):
+ * - Intertropical (~13°): entre o Equador (0°) e os Trópicos (23,5°)
+ * - Temperada (~41°): entre os Trópicos (23,5°) e os Círculos Polares (66,5°)
  */
 export const LATITUDE_PRESETS = [
-  { id: 'equador', label: 'Equador', lat: 0, note: '0° · cerca de 12h o ano todo' },
-  { id: 'campo-grande', label: 'Campo Grande', lat: -20, note: '20° S · MS (Sol a pino ~20 nov e ~20 jan)' },
-  { id: 'patagonia', label: 'Patagônia', lat: -50, note: '50° S · Argentina' },
-  { id: 'mexico', label: 'Cid. do México', lat: 20, note: '20° N · espelho de Campo Grande no Hemisfério Norte' },
+  { id: 'salvador', label: 'Salvador', lat: -13, note: '13° S · entre Equador e Trópico de Capricórnio' },
+  { id: 'bangkok', label: 'Bangkok', lat: 13.5, note: '13,5° N · entre Equador e Trópico de Câncer' },
+  { id: 'bariloche', label: 'Bariloche', lat: -41, note: '41° S · entre Trópico de Capricórnio e Círculo Antártico' },
+  { id: 'nova-york', label: 'Nova York', lat: 41, note: '41° N · espelho de Bariloche no Hemisfério Norte' },
 ];
 
 /**
@@ -44,7 +46,7 @@ export const LESSON_STEPS = [
     accent: 'node-a',
     summary:
       'No equinócio de março, os raios solares atingem a Linha do Equador perpendicularmente (90°). Os dois hemisférios recebem a mesma quantidade de luz: começa o Outono no Hemisfério Sul e a Primavera no Norte.',
-    tip: 'Mude a latitude entre Equador, Campo Grande, Patagônia e Cid. do México: em todo o planeta, dia e noite duram cerca de 12 horas (12h exatas no modelo geométrico).',
+    tip: 'Alterne entre Salvador, Bangkok, Bariloche e Nova York: em todo o planeta, dia e noite duram cerca de 12 horas (12h exatas no modelo geométrico).',
     config: {
       isPlaying: false,
       dayOfYear: DAY_MARCH_EQUINOX,
@@ -60,7 +62,7 @@ export const LESSON_STEPS = [
     accent: 'earth',
     summary:
       'O Hemisfério Norte está inclinado na direção do Sol, que incide a 90° sobre o Trópico de Câncer. Começa o Inverno no Hemisfério Sul (noite mais longa do ano) e o Verão no Hemisfério Norte.',
-    tip: 'Compare Campo Grande (20° S) com Cid. do México (20° N) e Patagônia (50° S): quanto mais ao sul, mais curto fica o dia de junho.',
+    tip: 'Compare Bariloche (41° S) com Nova York (41° N), e depois Salvador (13° S) com Bangkok (13,5° N): quanto mais distante do Equador, maior a diferença entre verão e inverno.',
     config: {
       isPlaying: false,
       dayOfYear: DAY_JUNE_SOLSTICE,
