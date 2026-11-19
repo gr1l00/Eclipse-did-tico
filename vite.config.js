@@ -75,6 +75,7 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         eclipses: resolve(__dirname, 'simulacoes/eclipses/index.html'),
+        solsticios: resolve(__dirname, 'simulacoes/solsticios/index.html'),
       },
     },
   },

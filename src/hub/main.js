@@ -1,6 +1,7 @@
 import { DISCIPLINE_GROUPS, SIMULATIONS } from '../shared/data/catalog.js';
 import { initPwa } from '../shared/pwa/registerPwa.js';
 import eclipsesCoverUrl from './assets/eclipses-cover.jpg';
+import solsticiosCoverUrl from './assets/solsticios-cover.jpg';
 
 initPwa({ installButton: document.getElementById('btn-install-pwa') });
 
@@ -13,6 +14,10 @@ const COVER_MAP = {
   eclipses: {
     src: eclipsesCoverUrl,
     alt: 'Ilustração da simulação 3D de eclipses mostrando o Sol, a Terra, a órbita inclinada da Lua e sua sombra',
+  },
+  'solsticios-equinocios': {
+    src: solsticiosCoverUrl,
+    alt: 'Ilustração da simulação 3D de solstícios e equinócios mostrando a Terra inclinada a 23,5°, linhas de latitude e raios solares',
   },
 };
 

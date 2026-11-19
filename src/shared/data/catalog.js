@@ -61,13 +61,21 @@ export const SIMULATIONS = [
   {
     id: 'solsticios-equinocios',
     title: 'Solstícios, Equinócios e Estações do Ano',
-    subtitle: 'Linhas imaginárias (Equador, Trópicos e Círculos Polares), eixo de 23,5°, incidência solar e duração do dia por latitude',
+    subtitle: 'Por que a duração do dia e as estações mudam ao longo do ano?',
+    description:
+      'Explore em 3D o eixo inclinado de 23,5°, o Equador, Trópicos e Círculos Polares, os raios solares paralelos e como a duração do dia varia entre Fortaleza, Campo Grande, Curitiba e Patagônia.',
     grade: '6º e 8º ano',
     grades: ['6º ano', '8º ano'],
     discipline: 'Física',
-    area: 'Astronomia',
-    status: 'planned',
-    href: null,
+    area: 'Física · Astronomia',
+    status: 'available',
+    href: './simulacoes/solsticios/index.html',
+    duration: '15–30 min em sala',
+    highlights: [
+      'Roteiro em 5 passos: linhas imaginárias, equinócios e solstícios',
+      'Duração do dia e da noite ao vivo por latitude e cidades',
+      'Ângulo dos raios solares ao meio-dia e controle do eixo (0° a 45°)',
+    ],
   },
   {
     id: 'optica-lentes-corretivas',
