@@ -3,7 +3,7 @@ import { SIMULATIONS } from '../shared/data/catalog.js';
 const availableList = document.getElementById('available-list');
 const plannedBlock = document.getElementById('planned-block');
 const plannedList = document.getElementById('planned-list');
-const filterButtons = [...document.querySelectorAll('.filter-btn')];
+const filterButtons = [...document.querySelectorAll('.segmented__btn')];
 
 /**
  * Miniatura vetorial limpa da simulação de Eclipses (exibida exclusivamente no catálogo).
@@ -12,26 +12,26 @@ function renderSimulationPlate(id) {
   if (id === 'eclipses') {
     return `
       <svg viewBox="0 0 360 270" aria-hidden="true">
-        <rect width="360" height="270" fill="#091120" />
-        <g fill="#e7eef9" opacity="0.45">
-          <circle cx="42" cy="38" r="1.3" />
+        <rect width="360" height="270" fill="#080d18" />
+        <g fill="#f0f4fa" opacity="0.42">
+          <circle cx="42" cy="38" r="1.2" />
           <circle cx="118" cy="28" r="1" />
-          <circle cx="286" cy="44" r="1.4" />
-          <circle cx="322" cy="96" r="1.1" />
+          <circle cx="286" cy="44" r="1.3" />
+          <circle cx="322" cy="96" r="1" />
           <circle cx="64" cy="222" r="1.2" />
-          <circle cx="298" cy="224" r="1.3" />
+          <circle cx="298" cy="224" r="1.2" />
         </g>
         <!-- Plano da eclíptica -->
-        <ellipse cx="184" cy="138" rx="140" ry="44" fill="rgba(92,169,255,0.08)" stroke="#5ca9ff" stroke-opacity="0.5" stroke-width="1.3" />
+        <ellipse cx="184" cy="138" rx="140" ry="44" fill="rgba(92,169,255,0.08)" stroke="#5ca9ff" stroke-opacity="0.5" stroke-width="1.2" />
         <!-- Sol -->
         <circle cx="84" cy="138" r="38" fill="#f2b94b" opacity="0.16" />
         <circle cx="84" cy="138" r="24" fill="#f2b94b" />
         <!-- Sombra da Terra -->
         <polygon points="236,125 336,134 336,142 236,151" fill="rgba(4,7,14,0.78)" />
         <!-- Plano lunar inclinado -->
-        <ellipse cx="236" cy="138" rx="58" ry="22" transform="rotate(-17 236 138)" fill="rgba(242,185,75,0.1)" stroke="#f8e6ba" stroke-width="1.4" />
+        <ellipse cx="236" cy="138" rx="58" ry="22" transform="rotate(-17 236 138)" fill="rgba(242,185,75,0.1)" stroke="#f8e6ba" stroke-width="1.35" />
         <!-- Linha dos nós -->
-        <line x1="176" y1="138" x2="296" y2="138" stroke="#3dd6a3" stroke-width="1.4" stroke-dasharray="4 4" />
+        <line x1="176" y1="138" x2="296" y2="138" stroke="#3dd6a3" stroke-width="1.35" stroke-dasharray="4 4" />
         <circle cx="182" cy="138" r="4" fill="#f26d6b" />
         <circle cx="290" cy="138" r="4" fill="#3dd6a3" />
         <!-- Terra -->
@@ -64,25 +64,25 @@ function renderCatalog(filter = 'all') {
   } else {
     available.forEach((sim) => {
       const article = document.createElement('article');
-      article.className = 'sim-feature';
+      article.className = 'sim-tile';
       const topicsHtml = sim.highlights.map((h) => `<li>${h}</li>`).join('');
 
       article.innerHTML = `
-        <a class="sim-feature__plate" href="${sim.href}" aria-label="Abrir ${sim.title}">
+        <a class="sim-tile__plate" href="${sim.href}" aria-label="Abrir ${sim.title}">
           ${renderSimulationPlate(sim.id)}
         </a>
-        <div class="sim-feature__body">
-          <div class="sim-feature__tags">
-            <span class="tag tag--ready">Disponível</span>
-            <span class="tag tag--meta">${sim.area}</span>
-            <span class="tag tag--meta">${sim.grades.join(' e ')}</span>
+        <div class="sim-tile__body">
+          <div class="sim-tile__meta">
+            <span class="status-pill">Disponível</span>
+            <span class="meta-pill">${sim.area}</span>
+            <span class="meta-pill">${sim.grades.join(' e ')}</span>
           </div>
           <h3>${sim.title}</h3>
-          <p class="sim-feature__desc">${sim.description}</p>
-          <ul class="sim-feature__topics">${topicsHtml}</ul>
-          <div class="sim-feature__actions">
-            <a class="btn-open" href="${sim.href}">Abrir simulação</a>
-            <span class="sim-feature__duration">${sim.duration}</span>
+          <p class="sim-tile__desc">${sim.description}</p>
+          <ul class="sim-tile__topics">${topicsHtml}</ul>
+          <div class="sim-tile__actions">
+            <a class="apple-btn" href="${sim.href}">Abrir simulação</a>
+            <span class="sim-tile__duration">${sim.duration}</span>
           </div>
         </div>
       `;

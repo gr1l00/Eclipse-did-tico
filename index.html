@@ -3,141 +3,128 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Caderno de Simulações — Ciências no Ensino Fundamental II</title>
+  <title>Simulações de Ciências — Ensino Fundamental</title>
   <meta
     name="description"
-    content="Catálogo aberto de simulações interativas para aulas de Ciências no Ensino Fundamental II."
-  />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
-    rel="stylesheet"
+    content="Catálogo aberto de simulações interativas de Ciências para o Ensino Fundamental."
   />
   <link rel="stylesheet" href="./src/hub/hub.css" />
 </head>
 <body>
-  <header class="masthead">
-    <div class="wrap masthead__bar">
+  <header class="nav-shell">
+    <div class="wrap nav-bar">
       <a class="wordmark" href="./index.html">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
-          <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.6" />
-          <ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(-22 12 12)" stroke="#1652b8" stroke-width="1.6" />
-          <circle cx="12" cy="12" r="2.6" fill="#c96a14" />
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6" />
+          <ellipse cx="12" cy="12" rx="9" ry="3.5" transform="rotate(-22 12 12)" stroke="currentColor" stroke-width="1.4" opacity="0.55" />
+          <circle cx="12" cy="12" r="2.4" fill="currentColor" />
         </svg>
-        <span>Caderno de Simulações</span>
+        <span>Simulações de Ciências</span>
       </a>
 
-      <nav class="masthead__nav" aria-label="Seções da página">
+      <nav class="nav-links" aria-label="Seções da página">
         <a href="#catalogo">Catálogo</a>
         <a href="#uso-em-sala">Uso em sala</a>
         <a href="#licenca">Licença</a>
       </nav>
     </div>
-
-    <div class="wrap masthead__intro">
-      <h1>Simulações abertas de Ciências para o Ensino Fundamental II.</h1>
-      <p class="masthead__summary">
-        Um acervo gratuito feito para professores projetarem em aula e para estudantes do 6º ao 9º ano
-        testarem fenômenos naturais mexendo direto nos controles — sem cadastro e sem instalação.
-      </p>
-    </div>
   </header>
 
   <main>
-    <!-- Catálogo de Simulações (único lugar onde as simulações aparecem) -->
+    <!-- Abertura limpa: apenas o título principal -->
+    <section class="hero" aria-labelledby="hero-heading">
+      <div class="wrap hero__inner">
+        <h1 id="hero-heading">Simulações de Ciências para o Ensino Fundamental.</h1>
+      </div>
+    </section>
+
+    <!-- Catálogo de Simulações -->
     <section id="catalogo" class="catalog-section" aria-labelledby="catalog-heading">
       <div class="wrap">
         <div class="catalog-head">
-          <h2 id="catalog-heading">Catálogo de simulações</h2>
+          <h2 id="catalog-heading">Catálogo</h2>
 
-          <div class="filter-group" role="group" aria-label="Filtrar simulações">
-            <button class="filter-btn is-active" type="button" data-filter="all">Todas</button>
-            <button class="filter-btn" type="button" data-filter="available">Disponíveis</button>
-            <button class="filter-btn" type="button" data-filter="7º ano">7º ano</button>
-            <button class="filter-btn" type="button" data-filter="8º ano">8º ano</button>
+          <div class="segmented" role="group" aria-label="Filtrar simulações">
+            <button class="segmented__btn is-active" type="button" data-filter="all">Todas</button>
+            <button class="segmented__btn" type="button" data-filter="available">Disponíveis</button>
+            <button class="segmented__btn" type="button" data-filter="7º ano">7º ano</button>
+            <button class="segmented__btn" type="button" data-filter="8º ano">8º ano</button>
           </div>
         </div>
 
         <!-- Simulações prontas -->
         <div id="available-list" class="available-list"></div>
 
-        <!-- Simulações planejadas (lista de roteiro, separada das prontas) -->
+        <!-- Simulações planejadas -->
         <div id="planned-block" class="planned-block">
-          <h3 class="planned-block__title">Próximas no roteiro</h3>
+          <h3 class="planned-block__title">Em breve no catálogo</h3>
           <div id="planned-list" class="planned-list"></div>
         </div>
       </div>
     </section>
 
-    <!-- Como usar em sala (sem números decorativos nem cards repetitivos) -->
+    <!-- Uso em sala -->
     <section id="uso-em-sala" class="classroom-section" aria-labelledby="classroom-heading">
-      <div class="wrap classroom-grid">
-        <div class="classroom-lead">
-          <h2 id="classroom-heading">Pensado para o ritmo da aula</h2>
-          <p>
-            Cada simulação funciona direto no navegador do computador da escola, em tablets ou celulares,
-            mesmo em máquinas simples.
-          </p>
-        </div>
+      <div class="wrap">
+        <h2 id="classroom-heading" class="section-title">Pensado para a sala de aula.</h2>
 
         <dl class="classroom-notes">
           <div class="classroom-note">
-            <dt>Leitura confortável no projetor</dt>
+            <dt>Modo projetor</dt>
             <dd>
-              Use o botão <strong>Aa</strong> (ou a tecla <code>P</code>) dentro das simulações para ampliar
-              os textos e controles para quem senta no fundo da sala.
+              Pressione <strong>Aa</strong> (ou a tecla <code>P</code>) dentro de qualquer simulação para
+              ampliar textos e controles para quem acompanha do fundo da sala.
             </dd>
           </div>
 
           <div class="classroom-note">
-            <dt>Roteiro guiado ou exploração livre</dt>
+            <dt>Roteiro guiado ou livre</dt>
             <dd>
-              Alterne entre os passos prontos pelo teclado (<code>1</code> a <code>4</code>) para explicar o
-              conteúdo, ou libere para os alunos mudarem ângulos e velocidades por conta própria.
+              Alterne entre os passos prontos pelo teclado (<code>1</code> a <code>4</code>) durante a
+              explicação ou deixe os estudantes ajustarem ângulos e tempo livremente.
             </dd>
           </div>
 
           <div class="classroom-note">
-            <dt>Construção aberta entre professores</dt>
+            <dt>Leve e sem instalação</dt>
             <dd>
-              Novos temas do 6º ao 9º ano serão adicionados aos poucos. Sugestões de aula e melhorias de código
-              são abertas no repositório.
+              Funciona direto no navegador do computador da escola, em tablets ou celulares, sem necessidade de
+              cadastro ou aplicativo.
             </dd>
           </div>
         </dl>
       </div>
     </section>
 
-    <!-- Licença e Origem -->
+    <!-- Licença e Créditos -->
     <section id="licenca" class="license-section" aria-labelledby="license-heading">
       <div class="wrap license-layout">
-        <div>
+        <div class="license-copy">
           <h2 id="license-heading">Licença livre e créditos</h2>
           <p>
-            Todo o projeto é publicado sob a <strong>Licença MIT</strong>. Professores e escolas públicas ou
-            privadas podem usar gratuitamente em sala, compartilhar links com as turmas, adaptar e criar novas
-            simulações a partir deste código.
+            Distribuído sob a <strong>Licença MIT</strong>. Professores e escolas públicas ou privadas podem
+            usar gratuitamente em aula, compartilhar com as turmas, adaptar e contribuir com novas simulações.
           </p>
-          <p class="license-origin">
-            A primeira simulação de eclipses foi recriada do zero a partir da proposta didática original do
+          <p>
+            A simulação de eclipses foi recriada do zero a partir da primeira proposta didática do
             <strong>Prof. João Guilherme</strong>, mantida preservada no repositório como referência.
           </p>
         </div>
 
-        <div class="license-actions">
-          <a class="text-link" href="./eclipses_3d_prof_joao_guilherme_v2.html" target="_blank" rel="noopener">
-            Abrir referência original (Prof. João Guilherme)
-          </a>
-        </div>
+        <a class="apple-link" href="./eclipses_3d_prof_joao_guilherme_v2.html" target="_blank" rel="noopener">
+          Ver referência original
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 3.5 10.5 8 6 12.5" />
+          </svg>
+        </a>
       </div>
     </section>
   </main>
 
   <footer class="site-footer">
     <div class="wrap site-footer__row">
-      <span>Caderno de Simulações para o Ensino Fundamental II</span>
-      <span>Código aberto sob licença MIT</span>
+      <span>Simulações de Ciências — Ensino Fundamental</span>
+      <span>Software livre sob licença MIT</span>
     </div>
   </footer>
 

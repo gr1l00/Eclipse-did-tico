@@ -1,10 +1,10 @@
 /* Design Tokens — Observatório Didático (Ensino Fundamental II) */
 
 :root {
-  /* Tipografia com fallback elegante para uso 100% offline em escolas */
-  --font-display: 'Space Grotesk', 'Outfit', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-sans: 'Plus Jakarta Sans', 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  /* Mesma família tipográfica estilo Apple (SF Pro no macOS/iOS, fallback limpo e 100% offline) */
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
   /* Paleta Editorial Clara (Catálogo / Hub) */
   --paper-bg: #f6f3ec;
