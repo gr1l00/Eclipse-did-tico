@@ -123,9 +123,9 @@ button:focus-visible {
   display: none;
 }
 
-/* ---- Abertura (Hero limpo e respirado) ---- */
+/* ---- Abertura (Hero limpo e compacto para manter os cards acima da dobra) ---- */
 .hero {
-  padding: 5.5rem 0 3.75rem;
+  padding: 2.6rem 0 1.9rem;
 }
 
 .hero__inner {
@@ -137,9 +137,9 @@ button:focus-visible {
 
 .hero h1 {
   margin: 0;
-  font-size: clamp(2.25rem, 4.6vw, 3.85rem);
+  font-size: clamp(2rem, 3.8vw, 3.25rem);
   font-weight: 600;
-  line-height: 1.07;
+  line-height: 1.08;
   letter-spacing: -0.036em;
   color: var(--ink);
   max-width: 28ch;
@@ -147,7 +147,7 @@ button:focus-visible {
 
 /* ---- Catálogo ---- */
 .catalog-section {
-  padding: 1.5rem 0 5.5rem;
+  padding: 0.75rem 0 4.5rem;
 }
 
 .catalog-head {
@@ -156,12 +156,12 @@ button:focus-visible {
   justify-content: space-between;
   gap: 1.25rem;
   flex-wrap: wrap;
-  margin-bottom: 1.75rem;
+  margin-bottom: 1.25rem;
 }
 
 .catalog-head h2 {
   margin: 0;
-  font-size: 1.75rem;
+  font-size: 1.55rem;
   font-weight: 600;
   letter-spacing: -0.025em;
   color: var(--ink);
@@ -180,13 +180,13 @@ button:focus-visible {
 }
 
 .segmented__btn {
-  padding: 0.42rem 0.9rem;
+  padding: 0.4rem 0.85rem;
   border: 0;
   border-radius: 980px;
   background: transparent;
   color: var(--ink-secondary);
   font-family: inherit;
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   font-weight: 500;
   letter-spacing: -0.01em;
   white-space: nowrap;
@@ -204,26 +204,31 @@ button:focus-visible {
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
 }
 
-/* Grade limpa de simulações disponíveis */
+/* Grade limpa de simulações disponíveis (2 colunas até 2 itens; 3 colunas a partir de 3) */
 .available-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.5rem;
+  gap: 1.35rem;
+}
+
+.available-list:has(.sim-tile:nth-child(3)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.15rem;
 }
 
 .sim-tile {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
-  padding: 1.35rem;
-  border-radius: 24px;
+  gap: 0.95rem;
+  padding: 1.1rem;
+  border-radius: 22px;
   background: var(--surface);
 }
 
 .sim-tile__plate {
   width: 100%;
-  aspect-ratio: 4 / 3;
-  border-radius: 16px;
+  aspect-ratio: 16 / 11;
+  border-radius: 14px;
   overflow: hidden;
   background: #070b14;
   display: block;
@@ -247,7 +252,7 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.65rem;
+  gap: 0.5rem;
   flex: 1;
 }
 
@@ -272,9 +277,9 @@ button:focus-visible {
 .meta-pill {
   display: inline-flex;
   align-items: center;
-  padding: 0.2rem 0.65rem;
+  padding: 0.18rem 0.6rem;
   border-radius: 980px;
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   font-weight: 500;
   background: rgba(0, 0, 0, 0.055);
   color: var(--ink-secondary);
@@ -282,9 +287,9 @@ button:focus-visible {
 
 .sim-tile h3 {
   margin: 0;
-  font-size: 1.38rem;
+  font-size: 1.24rem;
   font-weight: 600;
-  line-height: 1.18;
+  line-height: 1.2;
   letter-spacing: -0.024em;
   color: var(--ink);
 }
@@ -292,21 +297,21 @@ button:focus-visible {
 .sim-tile__actions {
   display: flex;
   align-items: center;
-  gap: 1.1rem;
+  gap: 1rem;
   flex-wrap: wrap;
   margin-top: auto;
-  padding-top: 0.45rem;
+  padding-top: 0.3rem;
 }
 
 .apple-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0.62rem 1.35rem;
+  padding: 0.54rem 1.2rem;
   border-radius: 980px;
   background: var(--blue);
   color: #ffffff;
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   font-weight: 500;
   text-decoration: none;
   transition: background 0.16s ease;
@@ -535,18 +540,25 @@ button:focus-visible {
 }
 
 /* ---- Responsivo ---- */
+@media (max-width: 1020px) {
+  .available-list:has(.sim-tile:nth-child(3)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 860px) {
   .hero {
-    padding: 3.75rem 0 2.5rem;
+    padding: 2.2rem 0 1.6rem;
   }
 
-  .available-list {
+  .available-list,
+  .available-list:has(.sim-tile:nth-child(3)) {
     grid-template-columns: 1fr;
   }
 
   .sim-tile {
-    gap: 1.1rem;
-    padding: 1.2rem;
+    gap: 0.95rem;
+    padding: 1.05rem;
     border-radius: 20px;
   }
 
