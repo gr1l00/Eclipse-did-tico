@@ -27,7 +27,7 @@ export const SIMULATIONS = [
   // ---- Disponíveis ----
   {
     id: 'eclipses',
-    title: 'Eclipses & Planos Orbitais 3D',
+    title: 'Eclipses & Órbitas',
     subtitle: 'Por que não temos eclipses todo mês?',
     description:
       'Explore em 3D a inclinação de 5° da órbita da Lua, a Linha dos Nós, as fases lunares e as sombras da Terra e da Lua ao longo de um ano inteiro.',

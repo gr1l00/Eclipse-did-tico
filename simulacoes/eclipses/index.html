@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Eclipses &amp; Planos Orbitais 3D — Prisma</title>
+  <title>Eclipses &amp; Órbitas — Prisma</title>
   <meta
     name="description"
-    content="Simulação 3D interativa de eclipses solares, eclipses lunares, fases da Lua e inclinação orbital para aulas de Ciências no Ensino Fundamental."
+    content="Simulação interativa de eclipses solares, eclipses lunares, fases da Lua e inclinação orbital para aulas de Ciências no Ensino Fundamental."
   />
   <meta name="theme-color" content="#070a12" />
   <link rel="icon" type="image/svg+xml" href="../../icons/favicon.svg" />
@@ -16,9 +16,9 @@
 </head>
 <body>
   <!-- Cena 3D -->
-  <div id="canvas-container" aria-label="Cena 3D interativa do sistema Sol, Terra e Lua"></div>
+  <div id="canvas-container" aria-label="Cena interativa do sistema Sol, Terra e Lua"></div>
 
-  <!-- Camada de rótulos 3D projetados -->
+  <!-- Camada de rótulos projetados -->
   <div id="labels-container" aria-hidden="true"></div>
 
   <!-- Barra Superior -->
@@ -32,7 +32,7 @@
       <div class="brand-badge">
         <span class="brand-badge__dot" aria-hidden="true"></span>
         <div class="brand-badge__text">
-          <h1>Eclipses &amp; Órbitas 3D</h1>
+          <h1>Eclipses &amp; Órbitas</h1>
         </div>
       </div>
     </div>
@@ -40,7 +40,7 @@
     <div class="topbar__controls">
       <!-- Modos de câmera -->
       <div class="seg-group" role="group" aria-label="Ângulo da câmera">
-        <button id="cam-free" class="seg-btn is-active" data-cam="free" title="Visão livre em 3D">
+        <button id="cam-free" class="seg-btn is-active" data-cam="free" title="Visão livre">
           <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6L10 2.5Z" />
             <path d="M10 10v7.5M10 10 16.5 6M10 10 3.5 6" />
@@ -113,7 +113,7 @@
           <label class="toggle-row">
             <input type="checkbox" id="chk-labels" checked />
             <span class="toggle-swatch toggle-swatch--label"></span>
-            <span>Nomes na cena 3D</span>
+            <span>Nomes na cena</span>
           </label>
           <label class="toggle-row">
             <input type="checkbox" id="chk-moon-mark" checked />
@@ -123,6 +123,14 @@
         </div>
       </div>
 
+      <!-- Alternar painel de Observação -->
+      <button id="btn-toggle-hud" class="icon-pill" aria-expanded="false" aria-controls="right-cards" title="Mostrar ou esconder painel de observação">
+        <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14.8 12.6A6 6 0 0 1 7.4 5.2a6 6 0 1 0 7.4 7.4Z" />
+        </svg>
+        <span class="hide-sm">Observação</span>
+      </button>
+
       <!-- Modo Projetor -->
       <button id="btn-projector" class="icon-pill icon-pill--mono" aria-pressed="false" title="Modo projetor: aumenta o tamanho dos textos para a sala de aula">
         Aa
@@ -130,19 +138,18 @@
     </div>
   </header>
 
-  <!-- Aba para reabrir o Roteiro quando minimizado -->
-  <button id="btn-open-rail" class="rail-tab" hidden title="Abrir roteiro da aula" aria-label="Abrir roteiro da aula">
+  <!-- Aba para reabrir o painel esquerdo quando minimizado -->
+  <button id="btn-open-rail" class="rail-tab" hidden title="Abrir painel de controles" aria-label="Abrir painel de controles">
     <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M4 6h12M4 10h12M4 14h8" />
     </svg>
-    <span>Roteiro</span>
+    <span>Controles</span>
   </button>
 
-  <!-- Painel Esquerdo: Roteiro da Aula & Inclinação -->
-  <aside id="lesson-rail" class="panel lesson-rail" aria-label="Roteiro da aula e controle de inclinação">
-    <div class="panel__head">
-      <span class="panel__eyebrow">Roteiro da Aula</span>
-      <button id="btn-close-rail" class="ghost-icon-btn" title="Recolher roteiro" aria-label="Recolher roteiro">
+  <!-- Painel Esquerdo: Passos & Inclinação -->
+  <aside id="lesson-rail" class="panel side-panel lesson-rail" aria-label="Passos e controle de inclinação">
+    <div class="panel__head panel__head--end">
+      <button id="btn-close-rail" class="ghost-icon-btn" title="Recolher painel" aria-label="Recolher painel">
         <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12.5 5 7.5 10l5 5" />
         </svg>
@@ -175,69 +182,57 @@
     </section>
   </aside>
 
-  <!-- Coluna Direita: Observatório ao Vivo + Explicação do Passo -->
-  <section class="right-stack" aria-label="Status da Lua e explicação didática">
-    <!-- Botão compacto de alternar painel direito -->
-    <div class="right-stack__toggle-wrap">
-      <button id="btn-toggle-hud" class="icon-pill" aria-expanded="false" title="Mostrar ou esconder painel de observação">
-        <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M14.8 12.6A6 6 0 0 1 7.4 5.2a6 6 0 1 0 7.4 7.4Z" />
-        </svg>
-        <span>Observação</span>
-      </button>
-    </div>
-
-    <div id="right-cards" class="right-cards" hidden>
-      <!-- Card 1: Fase da Lua + Zona Favorável -->
-      <div class="panel status-card">
-        <div class="status-card__moon">
-          <div id="hud-moon-svg" class="moon-svg-slot" aria-hidden="true"></div>
-          <div class="status-card__meta">
-            <span class="status-card__label">Fase da Lua</span>
-            <strong id="hud-phase" class="status-card__phase">Lua Nova</strong>
-            <span class="status-card__angle">
-              Nós × Sol: <b id="hud-angle" class="mono-val">0°</b>
-            </span>
-          </div>
+  <!-- Painel Direito: Observação ao Vivo + Explicação (mesmo X, Y e altura do painel esquerdo) -->
+  <aside id="right-cards" class="panel side-panel right-cards" aria-label="Status da Lua e explicação" hidden>
+    <div class="status-card">
+      <div class="status-card__moon">
+        <div id="hud-moon-svg" class="moon-svg-slot" aria-hidden="true"></div>
+        <div class="status-card__meta">
+          <span class="status-card__label">Fase da Lua</span>
+          <strong id="hud-phase" class="status-card__phase">Lua Nova</strong>
+          <span class="status-card__angle">
+            Nós × Sol: <b id="hud-angle" class="mono-val">0°</b>
+          </span>
         </div>
-
-        <div id="hud-zone" class="zone-pill">
-          <span class="zone-pill__dot" aria-hidden="true"></span>
-          <span id="hud-zone-text">Época de eclipses</span>
-        </div>
-
-        <div id="hud-alert" class="eclipse-banner" hidden></div>
       </div>
 
-      <!-- Card 2: Explicação do Passo Atual -->
-      <article id="lesson-card" class="panel lesson-card" data-accent="earth">
-        <div class="lesson-card__head">
-          <h2 id="lesson-title">A órbita da Lua é inclinada</h2>
-          <button id="btn-toggle-lesson" class="ghost-icon-btn" aria-expanded="true" title="Minimizar explicação" aria-label="Minimizar explicação">
-            <svg id="lesson-chevron" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="m5 8 5 5 5-5" />
-            </svg>
-          </button>
-        </div>
+      <div id="hud-zone" class="zone-pill">
+        <span class="zone-pill__dot" aria-hidden="true"></span>
+        <span id="hud-zone-text">Época de eclipses</span>
+      </div>
 
-        <div id="lesson-body" class="lesson-card__body">
-          <p id="lesson-summary"></p>
-          <p id="lesson-tip" class="lesson-card__tip"></p>
-
-          <!-- Bloco interativo de pergunta (usado no Passo 5) -->
-          <div id="lesson-quiz" class="lesson-quiz" hidden>
-            <div class="lesson-quiz__question" id="lesson-question"></div>
-            <button id="btn-reveal-answer" class="reveal-btn" type="button">Revelar resposta</button>
-            <div id="lesson-answer" class="lesson-quiz__answer" hidden></div>
-          </div>
-
-          <p class="scale-note">
-            Fora de escala: tamanhos, distâncias e inclinação estão ampliados para facilitar o estudo.
-          </p>
-        </div>
-      </article>
+      <div id="hud-alert" class="eclipse-banner" hidden></div>
     </div>
-  </section>
+
+    <div class="panel__divider"></div>
+
+    <article id="lesson-card" class="lesson-card" data-accent="earth">
+      <div class="lesson-card__head">
+        <h2 id="lesson-title">A órbita da Lua é inclinada</h2>
+        <button id="btn-toggle-lesson" class="ghost-icon-btn" aria-expanded="true" title="Minimizar explicação" aria-label="Minimizar explicação">
+          <svg id="lesson-chevron" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m5 8 5 5 5-5" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="lesson-body" class="lesson-card__body">
+        <p id="lesson-summary"></p>
+        <p id="lesson-tip" class="lesson-card__tip"></p>
+
+        <!-- Bloco interativo de pergunta (usado no Passo 5) -->
+        <div id="lesson-quiz" class="lesson-quiz" hidden>
+          <div class="lesson-quiz__question" id="lesson-question"></div>
+          <button id="btn-reveal-answer" class="reveal-btn" type="button">Revelar resposta</button>
+          <div id="lesson-answer" class="lesson-quiz__answer" hidden></div>
+        </div>
+
+        <p class="scale-note">
+          Fora de escala: tamanhos, distâncias e inclinação estão ampliados para facilitar o estudo.
+        </p>
+      </div>
+    </article>
+  </aside>
 
   <!-- Dica suave de interação (desaparece após o primeiro uso) -->
   <div id="orbit-hint" class="orbit-hint" role="status">

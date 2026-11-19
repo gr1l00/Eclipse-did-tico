@@ -233,7 +233,7 @@ export class SeasonsScene {
       case 'orbit':
         targetMode = 'sun';
         goalTarget = new THREE.Vector3(0, 0, 0);
-        goalPos = new THREE.Vector3(0, 108 * orbitScale, 128 * orbitScale);
+        goalPos = new THREE.Vector3(0, 126 * orbitScale, 156 * orbitScale);
         break;
       case 'top':
         targetMode = 'earth';

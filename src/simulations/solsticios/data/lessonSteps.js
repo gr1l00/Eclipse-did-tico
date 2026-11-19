@@ -10,13 +10,9 @@ import {
  */
 export const LATITUDE_PRESETS = [
   { id: 'equador', label: 'Equador', lat: 0, note: '0° · cerca de 12h o ano todo' },
-  { id: 'fortaleza', label: 'Fortaleza', lat: -4, note: '4° S · CE (Brasil)' },
   { id: 'campo-grande', label: 'Campo Grande', lat: -20, note: '20° S · MS (Sol a pino ~20 nov e ~20 jan)' },
-  { id: 'curitiba', label: 'Curitiba', lat: -25.4, note: '25° S · PR (Brasil)' },
   { id: 'patagonia', label: 'Patagônia', lat: -50, note: '50° S · Argentina' },
-  { id: 'polar-sul', label: 'C. Antártico', lat: -66.5, note: '66,5° S · limite do Sol da meia-noite no Sul' },
   { id: 'mexico', label: 'Cid. do México', lat: 20, note: '20° N · espelho de Campo Grande no Hemisfério Norte' },
-  { id: 'polar-norte', label: 'C. Ártico', lat: 66.5, note: '66,5° N · limite do Sol da meia-noite no Norte' },
 ];
 
 /**
@@ -48,7 +44,7 @@ export const LESSON_STEPS = [
     accent: 'node-a',
     summary:
       'No equinócio de março, os raios solares atingem a Linha do Equador perpendicularmente (90°). Os dois hemisférios recebem a mesma quantidade de luz: começa o Outono no Hemisfério Sul e a Primavera no Norte.',
-    tip: 'Mude a latitude entre Fortaleza, Curitiba, Patagônia e Cid. do México: em todo o planeta, dia e noite duram cerca de 12 horas (12h exatas no modelo geométrico).',
+    tip: 'Mude a latitude entre Equador, Campo Grande, Patagônia e Cid. do México: em todo o planeta, dia e noite duram cerca de 12 horas (12h exatas no modelo geométrico).',
     config: {
       isPlaying: false,
       dayOfYear: DAY_MARCH_EQUINOX,
@@ -64,7 +60,7 @@ export const LESSON_STEPS = [
     accent: 'earth',
     summary:
       'O Hemisfério Norte está inclinado na direção do Sol, que incide a 90° sobre o Trópico de Câncer. Começa o Inverno no Hemisfério Sul (noite mais longa do ano) e o Verão no Hemisfério Norte.',
-    tip: 'Compare Campo Grande (20° S) com Cid. do México (20° N), depois teste Fortaleza e Patagônia: quanto mais ao sul, mais curto fica o dia de junho.',
+    tip: 'Compare Campo Grande (20° S) com Cid. do México (20° N) e Patagônia (50° S): quanto mais ao sul, mais curto fica o dia de junho.',
     config: {
       isPlaying: false,
       dayOfYear: DAY_JUNE_SOLSTICE,
@@ -96,7 +92,7 @@ export const LESSON_STEPS = [
     accent: 'sun',
     summary:
       'Agora é o Hemisfério Sul que está voltado para o Sol, com raios incidindo a 90° no Trópico de Capricórnio. Começa o Verão no Hemisfério Sul (e na maior parte do Brasil) e o Inverno no Hemisfério Norte.',
-    tip: 'Repare no Círculo Polar Antártico totalmente iluminado (Sol da meia-noite) enquanto o Círculo Polar Ártico permanece na sombra. Em Campo Grande, o Sol chega a pino por volta de 20 nov e 20 jan.',
+    tip: 'Arraste a latitude para além de 66,5° S para observar o Sol da meia-noite no Círculo Polar Antártico enquanto o Ártico permanece na sombra.',
     config: {
       isPlaying: false,
       dayOfYear: DAY_DEC_SOLSTICE,

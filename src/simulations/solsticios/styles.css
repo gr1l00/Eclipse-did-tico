@@ -146,17 +146,22 @@
 
 .subsolar-row {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 0.4rem;
-  font-size: 0.74rem;
+  gap: 0.45rem;
+  font-size: 0.72rem;
   color: var(--obs-ink-secondary);
+}
+
+.subsolar-row span {
+  white-space: nowrap;
 }
 
 .subsolar-row strong {
   color: #fde4a4;
   font-weight: 600;
   text-align: right;
+  line-height: 1.3;
 }
 
 .daylight-box {
@@ -168,7 +173,8 @@
 .daylight-box__labels {
   display: flex;
   justify-content: space-between;
-  font-size: 0.74rem;
+  gap: 0.35rem;
+  font-size: 0.71rem;
   font-weight: 600;
 }
 
