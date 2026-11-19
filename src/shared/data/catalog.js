@@ -59,9 +59,9 @@ export const SIMULATIONS = [
     href: null,
   },
   {
-    id: 'movimentos-terra-estacoes',
-    title: 'Movimentos da Terra, Sombras e Estações do Ano',
-    subtitle: 'Rotação, translação, inclinação de 23,5° do eixo terrestre e variação da luz solar nos hemisférios',
+    id: 'solsticios-equinocios',
+    title: 'Solstícios, Equinócios e Estações do Ano',
+    subtitle: 'Linhas imaginárias (Equador, Trópicos e Círculos Polares), eixo de 23,5°, incidência solar e duração do dia por latitude',
     grade: '6º e 8º ano',
     grades: ['6º ano', '8º ano'],
     discipline: 'Física',
