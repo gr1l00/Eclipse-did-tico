@@ -12,7 +12,7 @@ import { UIController } from './ui/UIController.js';
 
 const state = {
   isPlaying: false,
-  speed: 1.0,
+  speed: 0.5,
   tiltDegrees: 15.0,
   earthOrbitAngle: 0,
   moonOrbitAngle: Math.PI / 4,
@@ -57,7 +57,10 @@ const ui = new UIController({
       state.tiltDegrees = deg;
       ui.syncTilt(deg);
     },
-    onCameraPreset: (preset) => sceneController.applyCameraPreset(preset),
+    onCameraPreset: (preset) => {
+      sceneController.applyCameraPreset(preset);
+      ui.setActiveFocusBtn('sun');
+    },
     onFocusBody: (body) => sceneController.focusOnTarget(body),
     onLayerToggle: (key, checked) => {
       state.layers[key] = checked;
@@ -101,11 +104,15 @@ function applyLessonStep(stepId) {
   sceneController.updateVisibility(state.layers, state.showAlignmentLine);
   sceneController.applyCameraPreset(step.config.cameraMode);
 
-  if (step.config.cameraMode === 'focus-earth') {
+  if (
+    step.config.cameraMode === 'focus-earth' ||
+    step.config.cameraMode === 'solar-closeup' ||
+    step.config.cameraMode === 'lunar-closeup'
+  ) {
     ui.setActiveFocusBtn('earth');
     ui.setActiveCameraBtn(null);
   } else {
-    ui.setActiveFocusBtn(null);
+    ui.setActiveFocusBtn('sun');
     ui.setActiveCameraBtn('free');
   }
 

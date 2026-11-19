@@ -19,9 +19,9 @@ export const SIMULATIONS = [
     href: './simulacoes/eclipses/index.html',
     duration: '15–30 min em sala',
     highlights: [
-      'Roteiro em 5 passos pronto para projetor',
+      'Roteiro em 4 passos pronto para projetor',
       'Fases da Lua e zonas de eclipse em tempo real',
-      'Experimento interativo de inclinação 0°',
+      'Controle direto de inclinação (0°, 5,1° real e 15°)',
     ],
     credit: 'Baseada na proposta original do Prof. João Guilherme',
   },

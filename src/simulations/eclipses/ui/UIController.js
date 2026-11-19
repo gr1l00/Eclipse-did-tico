@@ -6,7 +6,7 @@ import {
 } from '../physics/orbitalMath.js';
 import { renderMoonPhaseSVG } from './moonPhaseSvg.js';
 
-const SPEED_OPTIONS = [0.5, 1.0, 2.0, 4.0];
+const SPEED_OPTIONS = [0.25, 0.5, 1.0, 2.0];
 
 const ACCENT_MAP = {
   earth: { color: 'var(--accent-earth)', soft: 'var(--accent-earth-soft)' },
@@ -112,7 +112,6 @@ export class UIController {
         <span class="step-btn__num">${step.number}</span>
         <span class="step-btn__content">
           <span class="step-btn__title">${step.shortTitle}</span>
-          <span class="step-btn__sub">${step.subtitle}</span>
         </span>
       `;
       btn.addEventListener('click', () => this.cb.onSelectStep(step.id));
@@ -253,7 +252,7 @@ export class UIController {
       if (e.code === 'Space') {
         e.preventDefault();
         this.cb.onTogglePlay();
-      } else if (e.key >= '1' && e.key <= '5') {
+      } else if (e.key >= '1' && e.key <= String(this.steps.length)) {
         const step = this.steps[Number(e.key) - 1];
         if (step) this.cb.onSelectStep(step.id);
       } else if (e.key === 'p' || e.key === 'P') {
@@ -321,7 +320,8 @@ export class UIController {
   syncPlayback(isPlaying, speed) {
     this.el.tlIconPlay.hidden = isPlaying;
     this.el.tlIconPause.hidden = !isPlaying;
-    this.el.tlSpeed.textContent = `${speed.toFixed(1)}×`;
+    const formatted = Number.isInteger(speed) ? `${speed.toFixed(1)}×` : `${speed}×`;
+    this.el.tlSpeed.textContent = formatted;
   }
 
   updateHUD(astro) {

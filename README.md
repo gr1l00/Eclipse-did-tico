@@ -10,7 +10,7 @@ Acervo aberto e gratuito de simulações interativas 3D para professores e estud
 
 | Simulação | Público sugerido | Status | O que trabalha em sala |
 | :--- | :--- | :--- | :--- |
-| **Eclipses & Planos Orbitais 3D** | 7º e 8º anos | Disponível | Inclinação da órbita lunar, Linha dos Nós (A e B), fases da Lua em tempo real, Eclipse Solar, Eclipse Lunar (com sombra real e "Lua de Sangue") e experimento interativo com inclinação 0° |
+| **Eclipses & Planos Orbitais 3D** | 7º e 8º anos | Disponível | Inclinação da órbita lunar, Linha dos Nós (A e B), fases da Lua em tempo real, Eclipse Solar, Eclipse Lunar (com sombra real e "Lua de Sangue") e ajuste direto de inclinação (0° a 25°) |
 | Estações do Ano & Eixo da Terra | 7º e 8º anos | No roteiro | Inclinação axial de 23,5°, solstícios e equinócios |
 | Fases da Lua — Olhando da Terra | 6º ao 8º ano | No roteiro | Visão espacial vs. visão do céu a partir do Brasil |
 | Deriva Continental & Placas Tectônicas | 7º ano | No roteiro | Limites de placas e formação de relevo |
@@ -19,7 +19,7 @@ Acervo aberto e gratuito de simulações interativas 3D para professores e estud
 
 ## Recursos pensados para sala de aula
 
-- **Roteiro em 5 passos prontos para aula** (teclas `1` a `5`), mantendo o fluxo didático com pergunta interativa para a turma no passo 5.
+- **Roteiro em 4 passos prontos para aula** (teclas `1` a `4`), com velocidade padrão confortável (`0.5×`) para visualização em sala.
 - **Modo Projetor (`Aa` ou tecla `P`)**: aumenta a escala da interface para facilitar a leitura do fundo da sala.
 - **Controles simples para estudantes**: chips rápidos de inclinação (`0° Igual`, `5,1° Real`, `15° Didático`), barra do ano unificada com faixas verdes de época de eclipses e visualizador contínuo da fase da Lua em SVG.
 - **Atalhos rápidos**: `Espaço` pausa/reproduz; clique em Sol, Terra, Lua ou Nós A/B para focar a câmera.

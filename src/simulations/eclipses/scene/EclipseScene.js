@@ -29,6 +29,9 @@ export class EclipseScene {
     this._tempVec = new THREE.Vector3();
     this._offsetVec = new THREE.Vector3();
     this._nodeAxis = new THREE.Vector3();
+    this._prevTrackedPos = new THREE.Vector3();
+    this._deltaVec = new THREE.Vector3();
+    this._hasPrevTrackedPos = false;
 
     this._initRenderer();
     this._initLighting();
@@ -63,13 +66,22 @@ export class EclipseScene {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.06;
-    this.controls.enablePan = true;
+    this.controls.enablePan = false;
     this.controls.minDistance = 4;
     this.controls.maxDistance = 520;
     this.controls.target.set(this.earthOrbitRadius, 0, 0);
 
+    // Ao girar ou dar zoom manualmente, interrompemos apenas a animação de entrada,
+    // mantendo o astro focado sempre travado no centro da câmera!
     this.controls.addEventListener('start', () => {
-      this.trackedTarget = null;
+      if (this.camTransition && this.trackedTarget) {
+        const bodyPos = this._getTrackedWorldPos();
+        if (bodyPos) {
+          this.controls.target.copy(bodyPos);
+          this._prevTrackedPos.copy(bodyPos);
+          this._hasPrevTrackedPos = true;
+        }
+      }
       this.camTransition = false;
     });
   }
@@ -312,20 +324,33 @@ export class EclipseScene {
     this.labelsContainer.style.display = layers.labels ? 'block' : 'none';
   }
 
-  focusOnTarget(targetType) {
+  _getTrackedWorldPos() {
+    if (this.trackedTarget === 'earth') return this.earthGroup.position;
+    if (this.trackedTarget === 'moon') return this._moonWorldPos;
+    if (this.trackedTarget === 'sun') return this.sunMesh.position;
+    return null;
+  }
+
+  focusOnTarget(targetType, customOffset = null) {
     this.trackedTarget = targetType;
+    this.controls.enablePan = false;
+    this._hasPrevTrackedPos = false;
+
     const targetPos = new THREE.Vector3();
-    const offset = new THREE.Vector3();
+    const offset = customOffset ? customOffset.clone() : new THREE.Vector3();
 
     if (targetType === 'earth') {
       targetPos.copy(this.earthGroup.position);
-      offset.set(22, 14, 28);
+      this.controls.minDistance = 7;
+      if (!customOffset) offset.set(22, 14, 28);
     } else if (targetType === 'moon') {
       this.moonMesh.getWorldPosition(targetPos);
-      offset.set(8.5, 5, 10.5);
+      this.controls.minDistance = 3.2;
+      if (!customOffset) offset.set(8.5, 5, 10.5);
     } else if (targetType === 'sun') {
       targetPos.copy(this.sunMesh.position);
-      offset.set(0, 26, 48);
+      this.controls.minDistance = 20;
+      if (!customOffset) offset.set(0, 26, 48);
     }
 
     this.camGoalPos.copy(targetPos).add(offset);
@@ -334,10 +359,15 @@ export class EclipseScene {
     this.camTransition = true;
   }
 
-  setCameraView(pos, lookAt) {
-    this.trackedTarget = null;
+  setCameraView(pos, lookAt, trackTarget = null) {
+    this.trackedTarget = trackTarget;
+    this.controls.enablePan = trackTarget === null;
+    this._hasPrevTrackedPos = false;
     this.camGoalPos.copy(pos);
     this.camGoalLookAt.copy(lookAt);
+    if (trackTarget) {
+      this.trackOffsetGoal.subVectors(pos, lookAt);
+    }
     this.camTransition = true;
   }
 
@@ -345,47 +375,53 @@ export class EclipseScene {
     if (mode === 'focus-earth') {
       this.focusOnTarget('earth');
     } else if (mode === 'overview') {
-      this.setCameraView(new THREE.Vector3(0, 118, 124), new THREE.Vector3(0, 0, 0));
+      this.focusOnTarget('sun', new THREE.Vector3(0, 118, 124));
     } else if (mode === 'solar-closeup') {
-      this.setCameraView(
-        new THREE.Vector3(this.earthOrbitRadius - 12, 10, 24),
-        new THREE.Vector3(this.earthOrbitRadius - 5, 0, 0)
-      );
+      this.focusOnTarget('earth', new THREE.Vector3(-12, 10, 24));
     } else if (mode === 'lunar-closeup') {
-      this.setCameraView(
-        new THREE.Vector3(this.earthOrbitRadius + 14, 12, 30),
-        new THREE.Vector3(this.earthOrbitRadius + 7, 0, 0)
-      );
+      this.focusOnTarget('earth', new THREE.Vector3(14, 12, 30));
     } else if (mode === 'free') {
-      this.setCameraView(new THREE.Vector3(0, 56, 112), new THREE.Vector3(0, 0, 0));
+      this.focusOnTarget('sun', new THREE.Vector3(0, 56, 112));
     } else if (mode === 'top') {
-      this.setCameraView(new THREE.Vector3(0, 168, 0.1), new THREE.Vector3(0, 0, 0));
+      this.focusOnTarget('sun', new THREE.Vector3(0, 168, 0.1));
     } else if (mode === 'side') {
-      this.setCameraView(new THREE.Vector3(0, 4, 138), new THREE.Vector3(0, 0, 0));
+      this.focusOnTarget('sun', new THREE.Vector3(0, 4, 138));
     }
   }
 
   _updateCamera() {
-    const track = (getTargetPos) => {
-      this._offsetVec.subVectors(this.camera.position, this.controls.target);
+    const bodyPos = this._getTrackedWorldPos();
+
+    if (bodyPos) {
       if (this.camTransition) {
-        this._offsetVec.lerp(this.trackOffsetGoal, 0.075);
-        if (this._offsetVec.distanceTo(this.trackOffsetGoal) < 0.15) {
+        this._offsetVec.subVectors(this.camera.position, this.controls.target);
+        this._offsetVec.lerp(this.trackOffsetGoal, 0.085);
+        this.controls.target.lerp(bodyPos, 0.1);
+        this.camera.position.copy(this.controls.target).add(this._offsetVec);
+
+        if (
+          this._offsetVec.distanceTo(this.trackOffsetGoal) < 0.15 &&
+          this.controls.target.distanceTo(bodyPos) < 0.15
+        ) {
+          this.controls.target.copy(bodyPos);
+          this.camera.position.copy(bodyPos).add(this.trackOffsetGoal);
           this.camTransition = false;
         }
+        this._prevTrackedPos.copy(bodyPos);
+        this._hasPrevTrackedPos = true;
+      } else {
+        // Deslocamento exato do astro: mantém foco travado sem brigar com zoom ou rotação
+        if (this._hasPrevTrackedPos) {
+          this._deltaVec.subVectors(bodyPos, this._prevTrackedPos);
+          this.camera.position.add(this._deltaVec);
+        }
+        this.controls.target.copy(bodyPos);
+        this._prevTrackedPos.copy(bodyPos);
+        this._hasPrevTrackedPos = true;
       }
-      this.controls.target.lerp(getTargetPos(), 0.09);
-      this.camera.position.copy(this.controls.target).add(this._offsetVec);
-    };
-
-    if (this.trackedTarget === 'earth') {
-      track(() => this.earthGroup.position);
-    } else if (this.trackedTarget === 'moon') {
-      track(() => this._moonWorldPos);
     } else if (this.camTransition) {
-      this.camera.position.lerp(this.camGoalPos, 0.065);
-      const look = this.trackedTarget === 'sun' ? this.sunMesh.position : this.camGoalLookAt;
-      this.controls.target.lerp(look, 0.065);
+      this.camera.position.lerp(this.camGoalPos, 0.075);
+      this.controls.target.lerp(this.camGoalLookAt, 0.075);
       if (this.camera.position.distanceTo(this.camGoalPos) < 0.15) {
         this.camTransition = false;
       }
