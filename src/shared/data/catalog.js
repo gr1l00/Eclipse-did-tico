@@ -24,7 +24,7 @@ export const DISCIPLINE_GROUPS = [
 ];
 
 export const SIMULATIONS = [
-  // ---- Disponível ----
+  // ---- Disponíveis ----
   {
     id: 'eclipses',
     title: 'Eclipses & Planos Orbitais 3D',
@@ -34,7 +34,7 @@ export const SIMULATIONS = [
     grade: '7º e 8º ano',
     grades: ['7º ano', '8º ano'],
     discipline: 'Física',
-    area: 'Física · Astronomia',
+    area: 'Ciências · Terra e Universo',
     status: 'available',
     href: './simulacoes/eclipses/index.html',
     duration: '15–30 min em sala',
@@ -44,6 +44,25 @@ export const SIMULATIONS = [
       'Controle direto de inclinação (0°, 5° real e 15°)',
     ],
     credit: 'Baseada na proposta original do Prof. João Guilherme',
+  },
+  {
+    id: 'solsticios-equinocios',
+    title: 'Solstícios, Equinócios e Estações do Ano',
+    subtitle: 'Por que a duração do dia e as estações mudam ao longo do ano?',
+    description:
+      'Explore em 3D o eixo inclinado de 23,5°, o Equador, Trópicos e Círculos Polares, os raios solares paralelos e como a duração do dia varia entre Hemisfério Sul e Norte.',
+    grade: '6º e 8º ano',
+    grades: ['6º ano', '8º ano'],
+    discipline: 'Física',
+    area: 'Ciências · Terra e Universo (EF08CI13)',
+    status: 'available',
+    href: './simulacoes/solsticios/index.html',
+    duration: '15–30 min em sala',
+    highlights: [
+      'Roteiro em 5 passos: linhas imaginárias, equinócios e solstícios',
+      'Duração do dia e da noite ao vivo por latitude e cidades (Sul e Norte)',
+      'Ângulo dos raios solares ao meio-dia e controle do eixo (0° a 45°)',
+    ],
   },
 
   // ---- Em breve: Física (6º ao 9º ano) ----
@@ -57,25 +76,6 @@ export const SIMULATIONS = [
     area: 'Mecânica',
     status: 'planned',
     href: null,
-  },
-  {
-    id: 'solsticios-equinocios',
-    title: 'Solstícios, Equinócios e Estações do Ano',
-    subtitle: 'Por que a duração do dia e as estações mudam ao longo do ano?',
-    description:
-      'Explore em 3D o eixo inclinado de 23,5°, o Equador, Trópicos e Círculos Polares, os raios solares paralelos e como a duração do dia varia entre Fortaleza, Campo Grande, Curitiba e Patagônia.',
-    grade: '6º e 8º ano',
-    grades: ['6º ano', '8º ano'],
-    discipline: 'Física',
-    area: 'Física · Astronomia',
-    status: 'available',
-    href: './simulacoes/solsticios/index.html',
-    duration: '15–30 min em sala',
-    highlights: [
-      'Roteiro em 5 passos: linhas imaginárias, equinócios e solstícios',
-      'Duração do dia e da noite ao vivo por latitude e cidades',
-      'Ângulo dos raios solares ao meio-dia e controle do eixo (0° a 45°)',
-    ],
   },
   {
     id: 'optica-lentes-corretivas',

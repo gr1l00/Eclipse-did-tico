@@ -125,10 +125,11 @@ export function computeSeasonsState({ dayOfYear, axialTiltDeg, latitudeDeg }) {
 
   let daylightHours = 12;
   let polarState = 'normal';
-  if (cosH <= -1) {
+  const POLAR_EPS = 1e-4;
+  if (cosH <= -1 + POLAR_EPS) {
     daylightHours = 24;
     polarState = 'midnight-sun';
-  } else if (cosH >= 1) {
+  } else if (cosH >= 1 - POLAR_EPS) {
     daylightHours = 0;
     polarState = 'polar-night';
   } else {
@@ -137,9 +138,10 @@ export function computeSeasonsState({ dayOfYear, axialTiltDeg, latitudeDeg }) {
   }
   const nightHours = 24 - daylightHours;
 
-  // Ângulo máximo dos raios solares ao meio-dia (altura solar)
+  // Ângulo máximo dos raios solares ao meio-dia (altura solar, preservando sinal para noite polar)
   const zenithDistanceDeg = Math.abs(latitudeDeg - declinationDeg);
-  const noonElevationDeg = Math.max(0, 90 - zenithDistanceDeg);
+  const noonElevationSignedDeg = 90 - zenithDistanceDeg;
+  const noonElevationDeg = Math.max(0, noonElevationSignedDeg);
   const solarIntensityPct = Math.round(Math.sin(noonElevationDeg * DEG_TO_RAD) * 100);
 
   // Estação nos Hemisférios Sul e Norte
@@ -162,27 +164,30 @@ export function computeSeasonsState({ dayOfYear, axialTiltDeg, latitudeDeg }) {
       northSeason = 'Inverno';
     }
 
-    // Verifica proximidade dos 4 marcos (±3° ≈ ±3 dias)
+    // Verifica proximidade estrita dos 4 marcos (±1,2° ≈ ±1 dia)
     const distTo = (target) => {
       const diff = Math.abs(eclipticDeg - target);
       return Math.min(diff, 360 - diff);
     };
-    if (distTo(0) <= 3) activeEvent = { id: 'mar', label: 'Equinócio de Março', kind: 'equinox' };
-    else if (distTo(90) <= 3) activeEvent = { id: 'jun', label: 'Solstício de Junho', kind: 'solstice' };
-    else if (distTo(180) <= 3) activeEvent = { id: 'set', label: 'Equinócio de Setembro', kind: 'equinox' };
-    else if (distTo(270) <= 3) activeEvent = { id: 'dez', label: 'Solstício de Dezembro', kind: 'solstice' };
+    if (distTo(0) <= 1.2) activeEvent = { id: 'mar', label: 'Equinócio de Março', kind: 'equinox' };
+    else if (distTo(90) <= 1.2) activeEvent = { id: 'jun', label: 'Solstício de Junho', kind: 'solstice' };
+    else if (distTo(180) <= 1.2) activeEvent = { id: 'set', label: 'Equinócio de Setembro', kind: 'equinox' };
+    else if (distTo(270) <= 1.2) activeEvent = { id: 'dez', label: 'Solstício de Dezembro', kind: 'solstice' };
   }
 
   // Onde o Sol está incidindo a 90° (a pino)
+  const isEarthTilt = Math.abs(axialTiltDeg - DEFAULT_AXIAL_TILT_DEG) <= 1.0;
   let subsolarText = 'Linha do Equador (0°)';
-  if (Math.abs(declinationDeg) >= 0.8) {
+  if (Math.abs(declinationDeg) >= 0.25) {
     const abs = Math.abs(declinationDeg).toFixed(1).replace('.', ',');
     const hemi = declinationDeg > 0 ? 'N' : 'S';
-    if (Math.abs(Math.abs(declinationDeg) - axialTiltDeg) < 0.8 && axialTiltDeg > 5) {
+    if (isEarthTilt && Math.abs(Math.abs(declinationDeg) - axialTiltDeg) < 0.35) {
       subsolarText =
         declinationDeg > 0
           ? `Trópico de Câncer (${abs}° N)`
           : `Trópico de Capricórnio (${abs}° S)`;
+    } else if (!isEarthTilt && axialTiltDeg > 1.5 && Math.abs(Math.abs(declinationDeg) - axialTiltDeg) < 0.35) {
+      subsolarText = `${abs}° ${hemi} (trópico simulado)`;
     } else {
       subsolarText = `${abs}° ${hemi}`;
     }
@@ -200,6 +205,7 @@ export function computeSeasonsState({ dayOfYear, axialTiltDeg, latitudeDeg }) {
     nightFormatted: formatHoursMinutes(nightHours),
     polarState,
     noonElevationDeg,
+    noonElevationSignedDeg,
     solarIntensityPct,
     southSeason,
     northSeason,

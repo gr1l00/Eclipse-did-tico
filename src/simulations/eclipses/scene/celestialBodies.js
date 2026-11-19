@@ -313,7 +313,7 @@ export function createEarth(radius = 3.9) {
         float rim = pow(1.0 - max(0.0, dot(N, V)), 2.8);
         float sunDot = dot(N, normalize(uSunDir));
         float daySide = smoothstep(-0.22, 0.55, sunDot);
-        float twilight = smoothstep(-0.28, 0.04, sunDot) * smoothstep(0.32, 0.0, sunDot);
+        float twilight = smoothstep(-0.28, 0.04, sunDot) * (1.0 - smoothstep(0.0, 0.32, sunDot));
 
         vec3 dayBlue = vec3(0.38, 0.72, 1.0);
         vec3 sunsetGlow = vec3(0.96, 0.56, 0.34);

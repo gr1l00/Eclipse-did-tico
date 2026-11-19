@@ -1,7 +1,15 @@
 import * as THREE from 'three';
 import { DEG_TO_RAD, SEASON_MARKERS } from '../physics/seasonsMath.js';
 
-function createCircleRing(radius, color, opacity = 0.9, dashed = false, segments = 128) {
+function createCircleRing(
+  radius,
+  color,
+  opacity = 0.9,
+  dashed = false,
+  segments = 128,
+  dashSize = 0.35,
+  gapSize = 0.22
+) {
   const pts = [];
   for (let i = 0; i <= segments; i++) {
     const a = (i / segments) * Math.PI * 2;
@@ -13,8 +21,8 @@ function createCircleRing(radius, color, opacity = 0.9, dashed = false, segments
         color,
         transparent: true,
         opacity,
-        dashSize: 0.35,
-        gapSize: 0.22,
+        dashSize,
+        gapSize,
       })
     : new THREE.LineBasicMaterial({ color, transparent: true, opacity });
   const line = new THREE.Line(geo, mat);
@@ -38,11 +46,11 @@ export function createEarthGuides(earthRadius = 5.4) {
   const equatorRing = createCircleRing(rLine, 0xf43f5e, 0.95, false);
   latitudeGroup.add(equatorRing);
 
-  // Anéis unitários (raio 1) escalados dinamicamente pela latitude
-  const unitCancer = createCircleRing(1, 0xf59e0b, 0.88, true);
-  const unitCapricorn = createCircleRing(1, 0xf59e0b, 0.88, true);
-  const unitArctic = createCircleRing(1, 0x38bdf8, 0.85, true);
-  const unitAntarctic = createCircleRing(1, 0x38bdf8, 0.85, true);
+  // Anéis unitários (raio 1) escalados dinamicamente pela latitude (~5x no mundo)
+  const unitCancer = createCircleRing(1, 0xf59e0b, 0.88, true, 128, 0.08, 0.05);
+  const unitCapricorn = createCircleRing(1, 0xf59e0b, 0.88, true, 128, 0.08, 0.05);
+  const unitArctic = createCircleRing(1, 0x38bdf8, 0.85, true, 128, 0.08, 0.05);
+  const unitAntarctic = createCircleRing(1, 0x38bdf8, 0.85, true, 128, 0.08, 0.05);
   latitudeGroup.add(unitCancer, unitCapricorn, unitArctic, unitAntarctic);
 
   // Grupo da latitude selecionada pelo usuário
@@ -82,18 +90,30 @@ export function createEarthGuides(earthRadius = 5.4) {
   southCap.position.set(0, -axisLen * 0.5, 0);
   axisGroup.add(northCap, southCap);
 
-  // Pequeno arco de rotação ao redor do Polo Norte
+  // Arco de rotação ao redor do Polo Norte (anti-horário visto de cima = Oeste -> Leste)
   const spinArcPts = [];
   const spinArcR = earthRadius * 0.34;
+  const spinArcEnd = Math.PI * 1.45;
   for (let i = 0; i <= 32; i++) {
-    const a = (i / 32) * Math.PI * 1.45;
+    const a = (i / 32) * spinArcEnd;
     spinArcPts.push(new THREE.Vector3(Math.cos(a) * spinArcR, axisLen * 0.43, -Math.sin(a) * spinArcR));
   }
   const spinArc = new THREE.Line(
     new THREE.BufferGeometry().setFromPoints(spinArcPts),
-    new THREE.LineBasicMaterial({ color: 0xf4f1ea, transparent: true, opacity: 0.7 })
+    new THREE.LineBasicMaterial({ color: 0xf4f1ea, transparent: true, opacity: 0.78 })
   );
   axisGroup.add(spinArc);
+
+  // Ponta de seta no final do arco para indicar claramente o sentido Oeste -> Leste
+  const spinArrow = new THREE.Mesh(
+    new THREE.ConeGeometry(0.14, 0.36, 10),
+    new THREE.MeshBasicMaterial({ color: 0xf4f1ea, transparent: true, opacity: 0.88 })
+  );
+  const endPt = spinArcPts[spinArcPts.length - 1];
+  const tangent = new THREE.Vector3(-Math.sin(spinArcEnd), 0, -Math.cos(spinArcEnd)).normalize();
+  spinArrow.position.copy(endPt);
+  spinArrow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent);
+  axisGroup.add(spinArrow);
 
   // Raios de luz solar paralelos (presos ao earthGroup, sempre apontando do Sol para a Terra)
   const sunRaysGroup = new THREE.Group();

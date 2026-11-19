@@ -30,7 +30,31 @@ export class UIController {
     this._cacheElements();
     this._renderStepsList();
     this._bindEvents();
+    this._applyInitialResponsiveState();
     this._setupAutoHideHint();
+  }
+
+  _isCompactViewport() {
+    return window.innerWidth <= 720;
+  }
+
+  _setRailCollapsed(collapsed) {
+    this.el.rail.classList.toggle('is-collapsed', collapsed);
+    this.el.rail.inert = collapsed;
+    this.el.btnOpenRail.hidden = !collapsed;
+  }
+
+  _setHudHidden(hidden) {
+    this.el.rightCards.hidden = hidden;
+    this.el.btnToggleHud.setAttribute('aria-expanded', String(!hidden));
+    this.el.btnToggleHud.classList.toggle('is-active', !hidden);
+  }
+
+  _applyInitialResponsiveState() {
+    if (this._isCompactViewport()) {
+      this._setRailCollapsed(true);
+      this._setHudHidden(true);
+    }
   }
 
   _cacheElements() {
@@ -114,22 +138,28 @@ export class UIController {
           <span class="step-btn__title">${step.shortTitle}</span>
         </span>
       `;
-      btn.addEventListener('click', () => this.cb.onSelectStep(step.id));
+      btn.addEventListener('click', () => {
+        this.cb.onSelectStep(step.id);
+        if (this._isCompactViewport()) {
+          this._setRailCollapsed(true);
+        }
+      });
       this.el.stepsList.appendChild(btn);
       this.stepButtons.set(step.id, btn);
     });
   }
 
   _bindEvents() {
-    // Recolher / abrir roteiro esquerdo
+    // Recolher / abrir roteiro esquerdo (no mobile, exibe um painel por vez)
     this.el.btnCloseRail.addEventListener('click', () => {
-      this.el.rail.classList.add('is-collapsed');
-      this.el.btnOpenRail.hidden = false;
+      this._setRailCollapsed(true);
     });
 
     this.el.btnOpenRail.addEventListener('click', () => {
-      this.el.rail.classList.remove('is-collapsed');
-      this.el.btnOpenRail.hidden = true;
+      if (this._isCompactViewport()) {
+        this._setHudHidden(true);
+      }
+      this._setRailCollapsed(false);
     });
 
     // Inclinação (slider + chips rápidos)
@@ -197,12 +227,13 @@ export class UIController {
       this.el.btnProjector.setAttribute('aria-pressed', String(enabled));
     });
 
-    // Alternar painel de observação direito
+    // Alternar painel de observação direito (no mobile, fecha o roteiro ao abrir)
     this.el.btnToggleHud.addEventListener('click', () => {
-      const hidden = !this.el.rightCards.hidden;
-      this.el.rightCards.hidden = hidden;
-      this.el.btnToggleHud.setAttribute('aria-expanded', String(!hidden));
-      this.el.btnToggleHud.classList.toggle('is-active', !hidden);
+      const willHide = !this.el.rightCards.hidden;
+      if (!willHide && this._isCompactViewport()) {
+        this._setRailCollapsed(true);
+      }
+      this._setHudHidden(willHide);
     });
 
     // Recolher/expandir explicação do passo
@@ -238,18 +269,22 @@ export class UIController {
       this._draggingTimeline = false;
       if (this._wasPlayingBeforeDrag) this.cb.onSetPlaying(true);
     };
-    this.el.tlRange.addEventListener('pointerup', endDrag);
-    this.el.tlRange.addEventListener('pointercancel', endDrag);
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
 
     this.el.tlRange.addEventListener('input', (e) => {
       const deg = parseFloat(e.target.value);
       this.cb.onSetEarthAngle(deg * DEG_TO_RAD);
     });
 
-    // Atalhos de teclado úteis para o professor no projetor
+    // Atalhos de teclado úteis para o professor no projetor (respeitando controles nativos focados)
     window.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) {
+        return;
+      }
       if (e.code === 'Space') {
+        if (tag === 'BUTTON' || tag === 'A') return;
         e.preventDefault();
         this.cb.onTogglePlay();
       } else if (e.key >= '1' && e.key <= String(this.steps.length)) {

@@ -593,7 +593,7 @@ button:focus-visible {
 }
 
 @media (max-width: 560px) {
-  .nav-links {
+  .nav-links a {
     display: none;
   }
 

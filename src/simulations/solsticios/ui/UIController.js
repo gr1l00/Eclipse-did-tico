@@ -22,6 +22,8 @@ export class UIController {
     this.cb = callbacks;
 
     this._lastSunSvgKey = '';
+    this._lastHudKey = '';
+    this._lastTimelineKey = '';
     this._draggingTimeline = false;
     this._wasPlayingBeforeDrag = false;
 
@@ -30,7 +32,32 @@ export class UIController {
     this._renderCityChips();
     this._renderTimelineMarkers();
     this._bindEvents();
+    this._applyInitialResponsiveState();
     this._setupAutoHideHint();
+  }
+
+  _isCompactViewport() {
+    return window.innerWidth <= 720;
+  }
+
+  _setRailCollapsed(collapsed) {
+    this.el.rail.classList.toggle('is-collapsed', collapsed);
+    this.el.rail.inert = collapsed;
+    this.el.btnOpenRail.hidden = !collapsed;
+  }
+
+  _setHudHidden(hidden) {
+    this.el.rightCards.hidden = hidden;
+    this.el.btnToggleHud.setAttribute('aria-expanded', String(!hidden));
+    this.el.btnToggleHud.classList.toggle('is-active', !hidden);
+  }
+
+  _applyInitialResponsiveState() {
+    // Em celulares, inicia ambos os painéis recolhidos para deixar o globo livre
+    if (this._isCompactViewport()) {
+      this._setRailCollapsed(true);
+      this._setHudHidden(true);
+    }
   }
 
   _cacheElements() {
@@ -76,6 +103,7 @@ export class UIController {
       lessonCard: byId('lesson-card'),
       lessonTitle: byId('lesson-title'),
       lessonBody: byId('lesson-body'),
+      lessonTiltNote: byId('lesson-tilt-note'),
       lessonSummary: byId('lesson-summary'),
       lessonTip: byId('lesson-tip'),
       btnToggleLesson: byId('btn-toggle-lesson'),
@@ -115,7 +143,12 @@ export class UIController {
           <span class="step-btn__title">${step.shortTitle}</span>
         </span>
       `;
-      btn.addEventListener('click', () => this.cb.onSelectStep(step.id));
+      btn.addEventListener('click', () => {
+        this.cb.onSelectStep(step.id);
+        if (this._isCompactViewport()) {
+          this._setRailCollapsed(true);
+        }
+      });
       this.el.stepsList.appendChild(btn);
       this.stepButtons.set(step.id, btn);
     });
@@ -152,15 +185,16 @@ export class UIController {
   }
 
   _bindEvents() {
-    // Recolher / abrir roteiro esquerdo
+    // Recolher / abrir roteiro esquerdo (no mobile, exibe um painel por vez)
     this.el.btnCloseRail.addEventListener('click', () => {
-      this.el.rail.classList.add('is-collapsed');
-      this.el.btnOpenRail.hidden = false;
+      this._setRailCollapsed(true);
     });
 
     this.el.btnOpenRail.addEventListener('click', () => {
-      this.el.rail.classList.remove('is-collapsed');
-      this.el.btnOpenRail.hidden = true;
+      if (this._isCompactViewport()) {
+        this._setHudHidden(true);
+      }
+      this._setRailCollapsed(false);
     });
 
     // Inclinação axial
@@ -222,12 +256,13 @@ export class UIController {
       this.el.btnProjector.setAttribute('aria-pressed', String(enabled));
     });
 
-    // Alternar painel de observação direito
+    // Alternar painel de observação direito (no mobile, fecha o roteiro ao abrir)
     this.el.btnToggleHud.addEventListener('click', () => {
-      const hidden = !this.el.rightCards.hidden;
-      this.el.rightCards.hidden = hidden;
-      this.el.btnToggleHud.setAttribute('aria-expanded', String(!hidden));
-      this.el.btnToggleHud.classList.toggle('is-active', !hidden);
+      const willHide = !this.el.rightCards.hidden;
+      if (!willHide && this._isCompactViewport()) {
+        this._setRailCollapsed(true);
+      }
+      this._setHudHidden(willHide);
     });
 
     // Recolher/expandir explicação
@@ -257,17 +292,21 @@ export class UIController {
       this._draggingTimeline = false;
       if (this._wasPlayingBeforeDrag) this.cb.onSetPlaying(true);
     };
-    this.el.tlRange.addEventListener('pointerup', endDrag);
-    this.el.tlRange.addEventListener('pointercancel', endDrag);
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
 
     this.el.tlRange.addEventListener('input', (e) => {
       this.cb.onSetDayOfYear(parseFloat(e.target.value));
     });
 
-    // Atalhos de teclado úteis para o professor
+    // Atalhos de teclado úteis para o professor (respeitando controles nativos focados)
     window.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) {
+        return;
+      }
       if (e.code === 'Space') {
+        if (tag === 'BUTTON' || tag === 'A') return;
         e.preventDefault();
         this.cb.onTogglePlay();
       } else if (e.key >= '1' && e.key <= String(this.steps.length)) {
@@ -307,11 +346,25 @@ export class UIController {
 
   syncTilt(tiltDegrees) {
     this.el.sliderTilt.value = String(tiltDegrees);
-    this.el.tiltVal.textContent = `${tiltDegrees.toFixed(1).replace('.', ',')}°`;
+    const tiltTxt = `${tiltDegrees.toFixed(1).replace('.', ',')}°`;
+    this.el.tiltVal.textContent = tiltTxt;
     this.el.tiltChips.forEach((chip) => {
       const target = parseFloat(chip.dataset.tilt);
       chip.classList.toggle('is-active', Math.abs(target - tiltDegrees) < 0.35);
     });
+
+    // Aviso contextual quando o eixo não está nos 23,5° reais da Terra
+    if (tiltDegrees < 0.5) {
+      this.el.lessonTiltNote.hidden = false;
+      this.el.lessonTiltNote.textContent =
+        'Modo experimental (eixo em 0°): sem inclinação, não há estações e dia e noite duram 12h o ano inteiro.';
+    } else if (Math.abs(tiltDegrees - 23.5) >= 1.0) {
+      const polarTxt = `${(90 - tiltDegrees).toFixed(1).replace('.', ',')}°`;
+      this.el.lessonTiltNote.hidden = false;
+      this.el.lessonTiltNote.textContent = `Modo experimental (eixo em ${tiltTxt}): o texto abaixo refere-se à Terra real (23,5°). Com ${tiltTxt}, os trópicos vão para ±${tiltTxt} e os círculos polares para ±${polarTxt}.`;
+    } else {
+      this.el.lessonTiltNote.hidden = true;
+    }
   }
 
   syncLatitude(latDeg) {
@@ -324,34 +377,42 @@ export class UIController {
       btn.classList.toggle('is-active', Math.abs(preset.lat - latDeg) < 0.6);
     });
 
-    return matching ? `${matching.label} (${label})` : label;
+    // No globo 3D, o pino marca o meridiano do meio-dia nessa latitude (independente do continente abaixo)
+    return `${label} · meio-dia`;
   }
 
   syncPlayback(isPlaying, speed) {
     this.el.tlIconPlay.hidden = isPlaying;
     this.el.tlIconPause.hidden = !isPlaying;
-    const formatted = Number.isInteger(speed) ? `${speed.toFixed(1)}×` : `${speed}×`;
-    this.el.tlSpeed.textContent = formatted;
+    const raw = Number.isInteger(speed) ? speed.toFixed(1) : String(speed);
+    this.el.tlSpeed.textContent = `${raw.replace('.', ',')}×`;
   }
 
   updateHUD(astro) {
-    this.el.hudSouthSeason.textContent = astro.southSeason;
-    this.el.hudNorthSeason.textContent = astro.northSeason;
-    this.el.hudSubsolar.textContent = astro.subsolarText;
+    const dayPct = ((astro.daylightHours / 24) * 100).toFixed(1);
+    const eventKey = astro.activeEvent ? `${astro.activeEvent.kind}:${astro.activeEvent.label}` : 'none';
+    const hudKey = `${astro.southSeason}|${astro.northSeason}|${astro.subsolarText}|${astro.daylightFormatted}|${astro.nightFormatted}|${dayPct}|${eventKey}`;
 
-    this.el.hudDayText.textContent = `Dia ${astro.daylightFormatted}`;
-    this.el.hudNightText.textContent = `Noite ${astro.nightFormatted}`;
-    this.el.hudDayFill.style.width = `${((astro.daylightHours / 24) * 100).toFixed(1)}%`;
+    if (hudKey !== this._lastHudKey) {
+      this._lastHudKey = hudKey;
+      this.el.hudSouthSeason.textContent = astro.southSeason;
+      this.el.hudNorthSeason.textContent = astro.northSeason;
+      this.el.hudSubsolar.textContent = astro.subsolarText;
 
-    if (astro.activeEvent) {
-      this.el.hudEvent.hidden = false;
-      this.el.hudEvent.className = `season-banner season-banner--${astro.activeEvent.kind}`;
-      this.el.hudEvent.textContent = astro.activeEvent.label;
-    } else {
-      this.el.hudEvent.hidden = true;
+      this.el.hudDayText.textContent = `Dia ${astro.daylightFormatted}`;
+      this.el.hudNightText.textContent = `Noite ${astro.nightFormatted}`;
+      this.el.hudDayFill.style.width = `${dayPct}%`;
+
+      if (astro.activeEvent) {
+        this.el.hudEvent.hidden = false;
+        this.el.hudEvent.className = `season-banner season-banner--${astro.activeEvent.kind}`;
+        this.el.hudEvent.textContent = astro.activeEvent.label;
+      } else {
+        this.el.hudEvent.hidden = true;
+      }
     }
 
-    const svgKey = `${Math.round(astro.noonElevationDeg * 2)}|${astro.polarState}`;
+    const svgKey = `${Math.round(astro.noonElevationSignedDeg * 10)}|${astro.polarState}|${astro.solarIntensityPct}`;
     if (svgKey !== this._lastSunSvgKey) {
       this._lastSunSvgKey = svgKey;
       renderSunAngleSVG(this.el.hudSunSvg, astro);
@@ -359,10 +420,15 @@ export class UIController {
   }
 
   updateTimeline(dayOfYear, astro) {
-    const pct = (dayOfYear / DAYS_PER_YEAR) * 100;
-    this.el.tlThumb.style.left = `${pct.toFixed(2)}%`;
+    const pct = ((dayOfYear / DAYS_PER_YEAR) * 100).toFixed(2);
+    const valStr = dayOfYear.toFixed(1);
+    const tlKey = `${pct}|${astro.date.label}|${astro.southSeason}|${this._draggingTimeline}`;
+    if (tlKey === this._lastTimelineKey) return;
+    this._lastTimelineKey = tlKey;
+
+    this.el.tlThumb.style.left = `${pct}%`;
     if (!this._draggingTimeline) {
-      this.el.tlRange.value = dayOfYear.toFixed(1);
+      this.el.tlRange.value = valStr;
     }
     this.el.tlDay.textContent = astro.date.label;
     this.el.tlSub.textContent = `Sul: ${astro.southSeason}`;

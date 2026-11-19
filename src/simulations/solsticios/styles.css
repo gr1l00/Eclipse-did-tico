@@ -227,3 +227,18 @@
 .timeline-date {
   min-width: 5.2rem;
 }
+
+.lesson-tilt-note {
+  margin: 0 0 0.55rem;
+  padding: 0.48rem 0.6rem;
+  border-radius: var(--radius-sm);
+  background: rgba(242, 185, 75, 0.14);
+  border: 1px solid rgba(242, 185, 75, 0.36);
+  color: #fde4a4;
+  font-size: 0.74rem;
+  line-height: 1.42;
+}
+
+.lesson-tilt-note[hidden] {
+  display: none;
+}
