@@ -42,13 +42,13 @@ export class EclipseScene {
 
   _initRenderer() {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#050811');
-    this.scene.fog = new THREE.FogExp2('#050811', 0.00085);
+    this.scene.background = new THREE.Color('#03060d');
+    this.scene.fog = new THREE.FogExp2('#03060d', 0.00055);
 
     const width = this.container.clientWidth || window.innerWidth;
     const height = this.container.clientHeight || window.innerHeight;
 
-    this.camera = new THREE.PerspectiveCamera(44, width / height, 0.2, 2200);
+    this.camera = new THREE.PerspectiveCamera(44, width / height, 0.2, 2400);
     this.camera.position.set(92, 20, 30);
 
     this.renderer = new THREE.WebGLRenderer({
@@ -60,14 +60,14 @@ export class EclipseScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.12;
     this.container.appendChild(this.renderer.domElement);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.06;
     this.controls.enablePan = false;
-    this.controls.minDistance = 4;
+    this.controls.minDistance = 7;
     this.controls.maxDistance = 520;
     this.controls.target.set(this.earthOrbitRadius, 0, 0);
 
@@ -87,15 +87,15 @@ export class EclipseScene {
   }
 
   _initLighting() {
-    // Luz ambiente suave para que o lado noturno dos astros continue legível em projetores
-    const ambient = new THREE.AmbientLight('#7a8db5', 0.52);
+    // Luz ambiente equilibrada: mantém contraste real dia/noite sem apagar o lado escuro em projetores
+    const ambient = new THREE.AmbientLight('#5e7296', 0.36);
     this.scene.add(ambient);
 
-    const hemi = new THREE.HemisphereLight('#bfd8ff', '#1c2438', 0.22);
+    const hemi = new THREE.HemisphereLight('#a8c8ff', '#101829', 0.16);
     this.scene.add(hemi);
 
-    // Luz direcional focada no sistema Terra-Lua (gera sombra real e nítida de eclipses!)
-    this.sunLight = new THREE.DirectionalLight('#fff6db', 3.1);
+    // Luz direcional focada no sistema Terra-Lua (gera sombra real e nítida de eclipses)
+    this.sunLight = new THREE.DirectionalLight('#fff8e8', 3.25);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 5;
@@ -105,8 +105,8 @@ export class EclipseScene {
     this.sunLight.shadow.camera.right = frustum;
     this.sunLight.shadow.camera.top = frustum;
     this.sunLight.shadow.camera.bottom = -frustum;
-    this.sunLight.shadow.bias = -0.0005;
-    this.sunLight.shadow.normalBias = 0.03;
+    this.sunLight.shadow.bias = -0.0004;
+    this.sunLight.shadow.normalBias = 0.025;
 
     this.sunLightTarget = new THREE.Object3D();
     this.scene.add(this.sunLightTarget);
@@ -118,17 +118,17 @@ export class EclipseScene {
     this.scene.add(createStarfield());
 
     // Sol na origem
-    const { sunMesh, innerCorona, outerCorona } = createSun(11.5);
+    const { sunMesh, updateSun } = createSun(11.5);
     this.sunMesh = sunMesh;
-    this.innerCorona = innerCorona;
-    this.outerCorona = outerCorona;
+    this.updateSun = updateSun;
     this.scene.add(this.sunMesh);
 
-    // Terra
-    const { earthGroup, earthMesh, cloudMesh } = createEarth(3.9);
+    // Terra fotorrealista (NASA Blue Marble + nuvens + atmosfera Rayleigh)
+    const { earthGroup, earthMesh, cloudMesh, setSunDirection } = createEarth(3.9);
     this.earthGroup = earthGroup;
     this.earthMesh = earthMesh;
     this.cloudMesh = cloudMesh;
+    this.setEarthSunDirection = setSunDirection;
     this.scene.add(this.earthGroup);
 
     // Lua
@@ -276,6 +276,10 @@ export class EclipseScene {
     this.sunLightTarget.position.copy(this.earthGroup.position);
     this.sunLightTarget.updateMatrixWorld();
 
+    // Atualiza direção solar na atmosfera Rayleigh da Terra (vetor Terra -> Sol)
+    this._tempVec.copy(this._sunToEarth).negate();
+    this.setEarthSunDirection(this._tempVec);
+
     // Cones de sombra apontam sempre na direção oposta ao Sol
     this.earthShadowCone.quaternion.setFromUnitVectors(Z_AXIS, this._sunToEarth);
 
@@ -284,13 +288,12 @@ export class EclipseScene {
     this.moonShadowCone.quaternion.setFromUnitVectors(Z_AXIS, this._sunToMoon);
 
     // Rotações suaves contínuas
-    this.earthMesh.rotation.y += 0.48 * dt;
-    this.cloudMesh.rotation.y += 0.56 * dt;
-    this.sunMesh.rotation.y += 0.08 * dt;
+    this.earthMesh.rotation.y += 0.34 * dt;
+    this.cloudMesh.rotation.y += 0.4 * dt;
+    this.sunMesh.rotation.y += 0.05 * dt;
 
-    // Pulso orgânico sutil na coroa solar e nos halos dos Nós
-    const coronaPulse = 1 + Math.sin(this.elapsedTime * 1.4) * 0.025;
-    this.innerCorona.scale.set(11.5 * 3.3 * coronaPulse, 11.5 * 3.3 * coronaPulse, 1);
+    // Plasma animado do Sol e pulso suave dos halos dos Nós
+    this.updateSun(this.elapsedTime);
 
     const nodePulse = 1 + Math.sin(this.elapsedTime * 2.4) * 0.12;
     this.guides.nodeAHalo.scale.set(nodePulse, nodePulse, 1);
