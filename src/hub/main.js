@@ -1,48 +1,22 @@
-import { SIMULATIONS } from '../shared/data/catalog.js';
+import { DISCIPLINE_GROUPS, SIMULATIONS } from '../shared/data/catalog.js';
+import eclipsesCoverUrl from './assets/eclipses-cover.jpg';
 
 const availableList = document.getElementById('available-list');
 const plannedBlock = document.getElementById('planned-block');
 const plannedList = document.getElementById('planned-list');
 const filterButtons = [...document.querySelectorAll('.segmented__btn')];
 
-/**
- * Miniatura vetorial limpa da simulação de Eclipses (exibida exclusivamente no catálogo).
- */
-function renderSimulationPlate(id) {
-  if (id === 'eclipses') {
-    return `
-      <svg viewBox="0 0 360 270" aria-hidden="true">
-        <rect width="360" height="270" fill="#080d18" />
-        <g fill="#f0f4fa" opacity="0.42">
-          <circle cx="42" cy="38" r="1.2" />
-          <circle cx="118" cy="28" r="1" />
-          <circle cx="286" cy="44" r="1.3" />
-          <circle cx="322" cy="96" r="1" />
-          <circle cx="64" cy="222" r="1.2" />
-          <circle cx="298" cy="224" r="1.2" />
-        </g>
-        <!-- Plano da eclíptica -->
-        <ellipse cx="184" cy="138" rx="140" ry="44" fill="rgba(92,169,255,0.08)" stroke="#5ca9ff" stroke-opacity="0.5" stroke-width="1.2" />
-        <!-- Sol -->
-        <circle cx="84" cy="138" r="38" fill="#f2b94b" opacity="0.16" />
-        <circle cx="84" cy="138" r="24" fill="#f2b94b" />
-        <!-- Sombra da Terra -->
-        <polygon points="236,125 336,134 336,142 236,151" fill="rgba(4,7,14,0.78)" />
-        <!-- Plano lunar inclinado -->
-        <ellipse cx="236" cy="138" rx="58" ry="22" transform="rotate(-17 236 138)" fill="rgba(242,185,75,0.1)" stroke="#f8e6ba" stroke-width="1.35" />
-        <!-- Linha dos nós -->
-        <line x1="176" y1="138" x2="296" y2="138" stroke="#3dd6a3" stroke-width="1.35" stroke-dasharray="4 4" />
-        <circle cx="182" cy="138" r="4" fill="#f26d6b" />
-        <circle cx="290" cy="138" r="4" fill="#3dd6a3" />
-        <!-- Terra -->
-        <circle cx="236" cy="138" r="14" fill="#2d74d6" />
-        <path d="M229,131 C234,129 240,133 238,140 C236,144 231,146 227,141 Z" fill="#2e8b57" />
-        <!-- Lua -->
-        <circle cx="277" cy="119" r="5.5" fill="#e5e9f0" />
-      </svg>
-    `;
-  }
-  return '';
+const COVER_MAP = {
+  eclipses: {
+    src: eclipsesCoverUrl,
+    alt: 'Ilustração da simulação 3D de eclipses mostrando o Sol, a Terra, a órbita inclinada da Lua e sua sombra',
+  },
+};
+
+function renderSimulationPlate(sim) {
+  const cover = COVER_MAP[sim.id];
+  if (!cover) return '';
+  return `<img src="${cover.src}" alt="${cover.alt}" loading="eager" decoding="async" />`;
 }
 
 function renderCatalog(filter = 'all') {
@@ -59,7 +33,10 @@ function renderCatalog(filter = 'all') {
   if (available.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'empty-state';
-    empty.textContent = 'Nenhuma simulação pronta para esse filtro ainda.';
+    empty.textContent =
+      planned.length > 0
+        ? `Ainda não há simulações prontas para o ${filter} — confira abaixo o que está planejado para esta série.`
+        : 'Nenhuma simulação encontrada para esse filtro.';
     availableList.appendChild(empty);
   } else {
     available.forEach((sim) => {
@@ -69,13 +46,13 @@ function renderCatalog(filter = 'all') {
 
       article.innerHTML = `
         <a class="sim-tile__plate" href="${sim.href}" aria-label="Abrir ${sim.title}">
-          ${renderSimulationPlate(sim.id)}
+          ${renderSimulationPlate(sim)}
         </a>
         <div class="sim-tile__body">
           <div class="sim-tile__meta">
             <span class="status-pill">Disponível</span>
             <span class="meta-pill">${sim.area}</span>
-            <span class="meta-pill">${sim.grades.join(' e ')}</span>
+            <span class="meta-pill">${sim.grade}</span>
           </div>
           <h3>${sim.title}</h3>
           <p class="sim-tile__desc">${sim.description}</p>
@@ -95,18 +72,41 @@ function renderCatalog(filter = 'all') {
     plannedBlock.hidden = true;
   } else {
     plannedBlock.hidden = false;
-    planned.forEach((sim) => {
-      const row = document.createElement('div');
-      row.className = 'planned-row';
-      row.innerHTML = `
-        <div class="planned-row__name">${sim.title}</div>
-        <p class="planned-row__question">${sim.subtitle}</p>
-        <div class="planned-row__meta">
-          <span>${sim.area}</span>
-          <span>${sim.grade}</span>
-        </div>
+
+    DISCIPLINE_GROUPS.forEach((group) => {
+      const items = planned.filter((sim) => sim.discipline === group.id);
+      if (items.length === 0) return;
+
+      const section = document.createElement('div');
+      section.className = 'planned-group';
+
+      const head = document.createElement('div');
+      head.className = 'planned-group__head';
+      head.innerHTML = `
+        <h4 class="planned-group__label">${group.label}</h4>
+        <span class="planned-group__note">${group.note}</span>
       `;
-      plannedList.appendChild(row);
+      section.appendChild(head);
+
+      const rowsWrap = document.createElement('div');
+      rowsWrap.className = 'planned-group__rows';
+
+      items.forEach((sim) => {
+        const row = document.createElement('div');
+        row.className = 'planned-row';
+        row.innerHTML = `
+          <div class="planned-row__name">${sim.title}</div>
+          <p class="planned-row__question">${sim.subtitle}</p>
+          <div class="planned-row__meta">
+            <span>${sim.area}</span>
+            <span>${sim.grade}</span>
+          </div>
+        `;
+        rowsWrap.appendChild(row);
+      });
+
+      section.appendChild(rowsWrap);
+      plannedList.appendChild(section);
     });
   }
 }
