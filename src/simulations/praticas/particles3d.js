@@ -48,6 +48,26 @@ export function mountParticles3D(container) {
   waterBox.position.y = -HALF + (HALF * 1.05) / 2;
   scene.add(waterBox);
 
+  // Bloco translúcido de gelo / sólido cristalino (visível no sólido e na fusão)
+  const solidBlockGroup = new THREE.Group();
+  const solidBlockMat = new THREE.MeshPhysicalMaterial({
+    color: 0xbae6fd,
+    transparent: true,
+    opacity: 0.24,
+    roughness: 0.12,
+    metalness: 0.05,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const solidBlockMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), solidBlockMat);
+  const solidBlockEdgeMat = new THREE.LineBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.72 });
+  const solidBlockEdges = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
+    solidBlockEdgeMat,
+  );
+  solidBlockGroup.add(solidBlockMesh, solidBlockEdges);
+  scene.add(solidBlockGroup);
+
   // 64 partículas em InstancedMesh (4x4x4)
   const COUNT = 64;
   const sphereGeo = new THREE.SphereGeometry(0.13, 14, 12);
@@ -86,17 +106,45 @@ export function mountParticles3D(container) {
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
 
-  let state = { phase: 'liquid', normT: 0.32, solidFloats: true, paused: false };
+  let state = { phase: 'liquid', normT: 0.32, solidFloats: true, solidStyle: 'ice', paused: false };
   let rafId = null;
   let lastTime;
   let elapsed = 0;
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
   function step(dt) {
-    const { phase, normT, solidFloats, paused } = state;
+    const { phase, normT, solidFloats, solidStyle, paused } = state;
     const speedScale = 0.5 + normT * 2.4;
     const waterTop = phase === 'boiling' ? -0.35 : -0.05;
     waterBox.visible = phase === 'liquid' || phase === 'melting' || phase === 'boiling';
+
+    // Posiciona e estiliza o bloco 3D de gelo / cristal no sólido e na fusão
+    const hasSolidBlock = phase === 'solid' || phase === 'melting';
+    solidBlockGroup.visible = hasSolidBlock;
+    if (hasSolidBlock) {
+      const styleColors = {
+        ice: [0xbae6fd, 0xe0f2fe],
+        cryo: [0x93c5fd, 0xdbeafe],
+        metal: [0xcbd5e1, 0xf1f5f9],
+        salt: [0xf8fafc, 0xe2e8f0],
+        crystal: [0xa5f3fc, 0xcffafe],
+      };
+      const [fillHex, edgeHex] = styleColors[solidStyle] || styleColors.ice;
+      solidBlockMat.color.setHex(fillHex);
+      solidBlockEdgeMat.color.setHex(edgeHex);
+
+      const dim = phase === 'melting' ? 3 : 4;
+      const sp = solidFloats ? 0.58 : 0.48;
+      const spanXZ = (dim - 1) * sp + 0.44;
+      const stepY = phase === 'melting' ? (solidFloats ? 0.44 : 0.42) : sp;
+      const spanY = (dim - 1) * stepY + 0.44;
+      const baseY0 = phase === 'melting'
+        ? (solidFloats ? waterTop - 0.35 : -HALF + 0.25)
+        : -HALF + 0.3;
+      const bob = phase === 'melting' && solidFloats ? Math.sin(elapsed * 2.1) * 0.04 : 0;
+      solidBlockGroup.scale.set(spanXZ, spanY, spanXZ);
+      solidBlockGroup.position.set(0, baseY0 + ((dim - 1) * stepY) / 2 + bob, 0);
+    }
 
     const solidCoords = [];
     for (let i = 0; i < COUNT; i += 1) {

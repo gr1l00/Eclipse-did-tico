@@ -997,6 +997,11 @@ function launchLab({ form, visual, result }) {
       <span id="lan-badge" class="lab-badge lab-badge--accent">g = 9,8 m/s²</span>
     </div>
     <canvas id="lan-canvas" width="${W}" height="${H}" class="phys-canvas" role="img" aria-label="Simulação de lançamento oblíquo, vertical e horizontal"></canvas>
+    <div class="lan-vec-legend" aria-label="Legenda dos vetores de velocidade">
+      <span class="lan-vec-item"><i class="lan-vec-dot" style="background:#34d399"></i><strong>vₓ (verde):</strong> velocidade horizontal — permanece constante no ar.</span>
+      <span class="lan-vec-item"><i class="lan-vec-dot" style="background:#fb7185"></i><strong>vᵧ (vermelho):</strong> velocidade vertical — varia pela gravidade e zera no ponto mais alto.</span>
+      <span class="lan-vec-item"><i class="lan-vec-dot" style="background:#fbbf24"></i><strong>v (amarelo):</strong> velocidade resultante — soma de vₓ e vᵧ, tangente à trajetória.</span>
+    </div>
     <div class="phys-metrics">
       <div class="phys-metric"><span>Tempo de voo</span><strong id="l-time">3,17 s</strong></div>
       <div class="phys-metric"><span>Altura máxima</span><strong id="l-hmax">12,3 m</strong></div>
@@ -1047,8 +1052,9 @@ function launchLab({ form, visual, result }) {
     return { type, speed, deg, height0, landY, g, vx, vy0, flightTime, apexT, hMax, rangeM };
   }
 
-  function drawVector(x1, y1, dx, dy, color) {
-    if (Math.hypot(dx, dy) < 3) return;
+  function drawVector(x1, y1, dx, dy, color, label = '') {
+    const len = Math.hypot(dx, dy);
+    if (len < 3) return;
     const x2 = x1 + dx;
     const y2 = y1 + dy;
     const ang = Math.atan2(dy, dx);
@@ -1065,6 +1071,14 @@ function launchLab({ form, visual, result }) {
     ctx.lineTo(x2 - 7 * Math.cos(ang + 0.48), y2 - 7 * Math.sin(ang + 0.48));
     ctx.closePath();
     ctx.fill();
+    if (label && len >= 14) {
+      ctx.font = '700 10.5px system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const lx = clamp(x2 + Math.cos(ang) * 11, 16, W - 16);
+      const ly = clamp(y2 + Math.sin(ang) * 11, 14, H - 42);
+      ctx.fillText(label, lx, ly);
+    }
   }
 
   function drawScene(p, now = performance.now(), forceVel = false) {
@@ -1192,9 +1206,13 @@ function launchLab({ form, visual, result }) {
 
     // Vetores velocidade (vx constante verde, vy variável coral, resultante amarelo)
     const vScale = 1.65;
-    drawVector(px, py, p.vx * vScale, 0, '#34d399');
-    drawVector(px, py, 0, -curVy * vScale, '#fb7185');
-    drawVector(px, py, p.vx * vScale, -curVy * vScale, '#fbbf24');
+    drawVector(px, py, p.vx * vScale, 0, '#34d399', 'vₓ');
+    drawVector(px, py, 0, -curVy * vScale, '#fb7185', 'vᵧ');
+    if (p.vx > 0.5 && Math.abs(curVy) > 0.5) {
+      drawVector(px, py, p.vx * vScale, -curVy * vScale, '#fbbf24', 'v');
+    } else {
+      drawVector(px, py, p.vx * vScale, -curVy * vScale, '#fbbf24', '');
+    }
 
     // Projétil
     ctx.fillStyle = '#e0f2fe';

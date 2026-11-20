@@ -24,10 +24,11 @@ const ELEMENTS = [
 
 const MODELS = {
   builder: ['Montar átomo (Bohr)', 'O número de prótons (Z) identifica o elemento. Nêutrons definem o isótopo e a massa (A). Elétrons definem a carga elétrica.'],
-  dalton: ['Dalton (1803)', 'Esfera maciça, homogênea e indivisível ("bola de bilhar"). Explicava a conservação das massas e as proporções fixas das reações.'],
-  thomson: ['Thomson (1897)', 'Após descobrir o elétron, propôs uma esfera positiva com elétrons negativos incrustados ("pudim de passas"), ainda sem núcleo.'],
+  dalton: ['Dalton (1803)', 'Esferas maciças e indivisíveis ("bola de bilhar"): cada elemento tem sua massa característica e, nas reações químicas, os átomos apenas se rearranjam sem se partir (conservação de massa e proporções fixas).'],
+  thomson: ['Thomson (1897)', 'Após descobrir o elétron no tubo de raios catódicos, propôs uma esfera positiva com elétrons negativos incrustados ("pudim de passas"). Ative o campo elétrico para ver os elétrons sendo atraídos pela placa positiva!'],
   rutherford: ['Rutherford (1911)', 'No experimento da folha de ouro, a maioria das partículas alfa atravessou o espaço vazio e poucas sofreram forte desvio — revelando um núcleo minúsculo, denso e positivo.'],
   bohr: ['Bohr (1913)', 'Elétrons ocupam níveis discretos de energia (camadas). Ao absorver um fóton, saltam para um nível mais externo; ao retornar, emitem luz.'],
+  cloud: ['Nuvem Eletrônica (Schrödinger, 1926)', 'No modelo quântico atual, não existem órbitas fixas como trilhos: descrevemos o elétron por orbitais — regiões tridimensionais onde há maior probabilidade de encontrá-lo.'],
 };
 
 const SIZE = 340;
@@ -111,7 +112,7 @@ function drawElectron(ctx, x, y) {
 }
 
 function drawScene(ctx, state, t) {
-  const { mode, protons, neutrons, electrons, bohrLevel, photonAnim } = state;
+  const { mode, protons, neutrons, electrons, bohrLevel, photonAnim, daltonDemo, thomsonField, cloudOrbital } = state;
 
   ctx.fillStyle = '#0c1526';
   ctx.fillRect(0, 0, SIZE, SIZE);
@@ -143,42 +144,125 @@ function drawScene(ctx, state, t) {
 
     drawNucleusCluster(ctx, protons, neutrons, t);
   } else if (mode === 'dalton') {
-    const grad = ctx.createRadialGradient(CX - 32, CY - 34, 10, CX, CY, 96);
-    grad.addColorStop(0, '#93c5fd');
-    grad.addColorStop(0.55, '#2563eb');
-    grad.addColorStop(1, '#1e3a8a');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(CX, CY, 92, 0, Math.PI * 2);
-    ctx.fill();
+    const drawSphere = (x, y, r, cLight, cDark, sym) => {
+      const grad = ctx.createRadialGradient(x - r * 0.32, y - r * 0.34, r * 0.1, x, y, r);
+      grad.addColorStop(0, cLight);
+      grad.addColorStop(1, cDark);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      if (sym) {
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `700 ${Math.max(10, Math.round(r * 0.6))}px system-ui`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(sym, x, y + 0.5);
+      }
+    };
 
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.font = '600 13px system-ui';
-    ctx.textAlign = 'center';
-    ctx.fillText('Esfera maciça e indivisível', CX, SIZE - 26);
+    if (daltonDemo === 'elements') {
+      const list = [
+        { x: 64, r: 16, l: '#e2e8f0', d: '#64748b', s: 'H', m: '1 u' },
+        { x: 126, r: 26, l: '#94a3b8', d: '#1e293b', s: 'C', m: '12 u' },
+        { x: 200, r: 30, l: '#fca5a5', d: '#b91c1c', s: 'O', m: '16 u' },
+        { x: 282, r: 38, l: '#fde047', d: '#a16207', s: 'Au', m: '197 u' },
+      ];
+      list.forEach((it, idx) => {
+        const bob = Math.sin(t * 1.8 + idx) * 4;
+        drawSphere(it.x, CY - 8 + bob, it.r, it.l, it.d, it.s);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 10.5px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillText(it.m, it.x, CY + 54);
+      });
+      ctx.fillStyle = 'rgba(226,232,240,0.85)';
+      ctx.font = '600 11.5px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('Cada elemento tem esferas de massa própria', CX, SIZE - 20);
+    } else {
+      // Reação 2 H₂ + O₂ -> 2 H₂O (átomos indivisíveis apenas se rearranjam!)
+      const phase = (Math.sin(t * 0.9 - Math.PI / 2) + 1) / 2; // 0 = reagentes, 1 = produtos
+      const ease = phase * phase * (3 - 2 * phase);
+      const lerp = (a, b) => a + (b - a) * ease;
+
+      // Dois oxigênios (O) e quatro hidrogênios (H)
+      const atomsList = [
+        { s: 'O', r: 24, l: '#fca5a5', d: '#dc2626', x0: 215, y0: CY - 24, x1: 112, y1: CY },
+        { s: 'O', r: 24, l: '#fca5a5', d: '#dc2626', x0: 215, y0: CY + 24, x1: 236, y1: CY },
+        { s: 'H', r: 14, l: '#e0f2fe', d: '#0284c7', x0: 96, y0: CY - 52, x1: 86, y1: CY - 26 },
+        { s: 'H', r: 14, l: '#e0f2fe', d: '#0284c7', x0: 124, y0: CY - 52, x1: 86, y1: CY + 26 },
+        { s: 'H', r: 14, l: '#e0f2fe', d: '#0284c7', x0: 96, y0: CY + 52, x1: 262, y1: CY - 26 },
+        { s: 'H', r: 14, l: '#e0f2fe', d: '#0284c7', x0: 124, y0: CY + 52, x1: 262, y1: CY + 26 },
+      ];
+      for (const a of atomsList) {
+        drawSphere(lerp(a.x0, a.x1), lerp(a.y0, a.y1), a.r, a.l, a.d, a.s);
+      }
+
+      ctx.fillStyle = ease > 0.55 ? '#34d399' : '#93c5fd';
+      ctx.font = '600 12px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText(ease > 0.55 ? 'Produtos: 2 H₂O (mesmos 6 átomos!)' : 'Reagentes: 2 H₂ + O₂', CX, SIZE - 20);
+    }
   } else if (mode === 'thomson') {
-    const grad = ctx.createRadialGradient(CX - 20, CY - 20, 12, CX, CY, 98);
+    const fieldOn = Boolean(thomsonField);
+    if (fieldOn) {
+      // Placas do campo elétrico (- esquerda, + direita)
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+      ctx.fillRect(16, 46, 14, SIZE - 92);
+      ctx.fillStyle = 'rgba(248, 113, 113, 0.28)';
+      ctx.fillRect(SIZE - 30, 46, 14, SIZE - 92);
+      ctx.font = '700 15px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText('−', 23, 34);
+      ctx.fillStyle = '#f87171';
+      ctx.fillText('+', SIZE - 23, 34);
+    }
+
+    const grad = ctx.createRadialGradient(CX - 20, CY - 20, 12, CX, CY, 94);
     grad.addColorStop(0, 'rgba(244, 114, 182, 0.78)');
     grad.addColorStop(1, 'rgba(157, 23, 77, 0.78)');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(CX, CY, 94, 0, Math.PI * 2);
+    ctx.arc(CX, CY, 88, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = 'rgba(255, 228, 230, 0.75)';
-    ctx.font = '700 18px system-ui';
+    ctx.fillStyle = 'rgba(255, 228, 230, 0.78)';
+    ctx.font = '700 17px system-ui';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    for (const [px, py] of [[-46, -18], [4, -52], [44, 14], [-10, 48], [16, -4]]) {
-      ctx.fillText('+', CX + px, CY + py);
+    for (const [px, py] of [[-44, -18], [4, -48], [40, 14], [-10, 44], [14, -4]]) {
+      ctx.fillText('+', CX + px - (fieldOn ? 6 : 0), CY + py);
     }
 
-    const spots = [[-44, -46], [42, -38], [-54, 24], [38, 48], [-8, -22], [12, 26], [-24, 52], [58, -4]];
+    const spots = [[-42, -44], [38, -36], [-50, 22], [36, 44], [-8, -20], [12, 24], [-22, 48], [54, -4]];
     spots.forEach(([ox, oy], i) => {
-      const ex = CX + ox + Math.sin(t * 2.2 + i) * 3;
-      const ey = CY + oy + Math.cos(t * 2 + i * 1.4) * 3;
+      const shiftX = fieldOn ? 22 : 0;
+      const ex = CX + ox + shiftX + Math.sin(t * 2.4 + i) * 3;
+      const ey = CY + oy + Math.cos(t * 2.2 + i * 1.4) * 3;
       drawElectron(ctx, ex, ey);
     });
+
+    // Feixe de raios catódicos desviando para a placa positiva (+) quando o campo está ligado
+    if (fieldOn) {
+      for (let k = 0; k < 4; k += 1) {
+        const u = (t * 0.8 + k * 0.25) % 1;
+        const bx = CX + 40 + u * (SIZE - 78 - CX);
+        const by = CY + (k - 1.5) * 18 * (1 - u * 0.35);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.38)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(CX + 40, CY + (k - 1.5) * 18);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+        drawElectron(ctx, bx, by);
+      }
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = '600 10.5px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('Raios catódicos (e⁻) atraídos pela placa +', CX, SIZE - 16);
+    }
   } else if (mode === 'rutherford') {
     // Feixe animado de partículas alfa (experimento da folha de ouro)
     const lanes = [-108, -72, -36, -11, 13, 44, 80, 112];
@@ -304,6 +388,64 @@ function drawScene(ctx, state, t) {
       ctx.stroke();
       ctx.restore();
     }
+  } else if (mode === 'cloud') {
+    const orb = cloudOrbital || '1s';
+    // Halo de densidade de probabilidade + centenas de pontos cintilantes (orbital quântico)
+    if (orb === '1s') {
+      const g = ctx.createRadialGradient(CX, CY, 6, CX, CY, 128);
+      g.addColorStop(0, 'rgba(56, 189, 248, 0.52)');
+      g.addColorStop(0.5, 'rgba(99, 102, 241, 0.22)');
+      g.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(CX, CY, 128, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const totalPts = 360;
+    for (let i = 0; i < totalPts; i += 1) {
+      const h1 = Math.abs(Math.sin(i * 12.9898 + 4.1414) * 43758.5453) % 1;
+      const h2 = Math.abs(Math.sin(i * 78.233 + 1.2345) * 29713.1234) % 1;
+      const shimmer = 0.45 + 0.55 * Math.sin(t * 3.2 + i * 0.7);
+      let px;
+      let py;
+      if (orb === '1s') {
+        const r = Math.pow(h1, 1.45) * 126;
+        const a = h2 * Math.PI * 2 + t * 0.14;
+        px = CX + Math.cos(a) * r;
+        py = CY + Math.sin(a) * r;
+      } else if (orb === '2p') {
+        const sign = i % 2 === 0 ? 1 : -1;
+        const r = 18 + Math.pow(h1, 0.9) * 96;
+        const spread = (h2 - 0.5) * 1.15;
+        px = CX + Math.sin(spread) * r * 0.62;
+        py = CY + sign * Math.cos(spread) * r;
+      } else {
+        const lobe = i % 4;
+        const baseAng = lobe * (Math.PI / 2) + Math.PI / 4;
+        const r = 20 + Math.pow(h1, 0.95) * 102;
+        const a = baseAng + (h2 - 0.5) * 0.62;
+        px = CX + Math.cos(a) * r;
+        py = CY + Math.sin(a) * r;
+      }
+      ctx.fillStyle = orb === '2p' && i % 2 === 0
+        ? `rgba(167, 139, 250, ${0.22 + shimmer * 0.68})`
+        : `rgba(56, 189, 248, ${0.22 + shimmer * 0.68})`;
+      ctx.beginPath();
+      ctx.arc(px, py, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Núcleo diminuto no centro
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(CX, CY, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.85)';
+    ctx.font = '600 11px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText(`Orbital ${orb} · densidade de probabilidade (|ψ|²)`, CX, SIZE - 16);
   }
 }
 
@@ -329,11 +471,30 @@ export function atoms({ form, visual, result, example }) {
       <button type="button" class="lab-btn-primary" data-bohr="absorb">Absorver fóton (subir nível)</button>
       <button type="button" data-bohr="emit">Emitir fóton (descer nível)</button>
     </div>
+    <div id="dalton-controls" hidden>
+      ${select('daltonDemo', 'Demonstração de Dalton', [
+        ['reaction', 'Reação 2 H₂ + O₂ → 2 H₂O (rearranjo)'],
+        ['elements', 'Comparar massas (H, C, O, Au)'],
+      ])}
+    </div>
+    <div id="thomson-controls" hidden class="lab-actions" style="margin-bottom:0.85rem">
+      <button type="button" class="lab-btn-primary" data-thomson="field">Ativar campo elétrico (+ / −)</button>
+    </div>
+    <div id="cloud-controls" hidden>
+      ${select('cloudOrbital', 'Orbital quântico (probabilidade)', [
+        ['1s', 'Orbital 1s (nuvem esférica)'],
+        ['2p', 'Orbital 2p (dois lóbulos)'],
+        ['3d', 'Orbital 3d (quatro lóbulos)'],
+      ])}
+    </div>
     ${resetButton}`;
 
-  const { renderMode, model, protons, neutrons, electrons } = form.elements;
+  const { renderMode, model, protons, neutrons, electrons, daltonDemo, cloudOrbital } = form.elements;
   const builderControls = form.querySelector('#build-controls');
   const bohrControls = form.querySelector('#bohr-controls');
+  const daltonControls = form.querySelector('#dalton-controls');
+  const thomsonControls = form.querySelector('#thomson-controls');
+  const cloudControls = form.querySelector('#cloud-controls');
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
   const animState = {
@@ -342,6 +503,9 @@ export function atoms({ form, visual, result, example }) {
     neutrons: 6,
     electrons: 6,
     bohrLevel: 1,
+    daltonDemo: 'reaction',
+    thomsonField: false,
+    cloudOrbital: '1s',
     photonAnim: null,
   };
 
@@ -422,17 +586,30 @@ export function atoms({ form, visual, result, example }) {
     animState.protons = z;
     animState.neutrons = n;
     animState.electrons = e;
+    animState.daltonDemo = daltonDemo.value;
+    animState.cloudOrbital = cloudOrbital.value;
 
     const [name, description] = MODELS[model.value];
     const isBuild = model.value === 'builder';
     const isBohr = model.value === 'bohr';
+    const isDalton = model.value === 'dalton';
+    const isThomson = model.value === 'thomson';
+    const isCloud = model.value === 'cloud';
     const is3D = renderMode.value === '3d';
 
     builderControls.hidden = !isBuild;
     bohrControls.hidden = !isBohr;
+    daltonControls.hidden = !isDalton;
+    thomsonControls.hidden = !isThomson;
+    cloudControls.hidden = !isCloud;
     host3D.hidden = !is3D;
     hint3D.hidden = !is3D;
     stage2D.hidden = is3D;
+
+    const fieldBtn = thomsonControls.querySelector('[data-thomson="field"]');
+    if (fieldBtn) {
+      fieldBtn.textContent = animState.thomsonField ? 'Desligar campo elétrico' : 'Ativar campo elétrico (+ / −)';
+    }
 
     visual.querySelector('#atom-model-name').textContent = name;
     const details = visual.querySelector('#atom-details');
@@ -457,6 +634,15 @@ export function atoms({ form, visual, result, example }) {
       absorbBtn.disabled = animState.bohrLevel >= 3;
       emitBtn.disabled = animState.bohrLevel <= 1;
       details.innerHTML = `<p class="atom-shells">Elétron atualmente no nível <strong>n = ${animState.bohrLevel}</strong> (estado ${animState.bohrLevel === 1 ? 'fundamental' : 'excitado'}).</p>`;
+      result.textContent = description;
+    } else if (isCloud) {
+      details.innerHTML = `<p class="atom-shells">Orbital selecionado: <strong>${animState.cloudOrbital}</strong> — regiões mais densas indicam maior probabilidade de encontrar o elétron.</p>`;
+      result.textContent = description;
+    } else if (isThomson) {
+      details.innerHTML = `<p class="atom-shells">Campo elétrico: <strong>${animState.thomsonField ? 'Ligado — elétrons (raios catódicos) atraídos para a placa positiva (+)' : 'Desligado — elétrons distribuídos na esfera positiva'}</strong>.</p>`;
+      result.textContent = description;
+    } else if (isDalton) {
+      details.innerHTML = `<p class="atom-shells">${animState.daltonDemo === 'reaction' ? 'Demonstração: <strong>2 H₂ + O₂ → 2 H₂O</strong> (os mesmos 6 átomos se recombinam sem se dividir).' : 'Demonstração: elementos distintos possuem esferas de massas diferentes (H, C, O, Au).'}</p>`;
       result.textContent = description;
     } else {
       details.innerHTML = '';
@@ -499,6 +685,13 @@ export function atoms({ form, visual, result, example }) {
       }
       update();
       if (photonKind && atom3d) atom3d.triggerPhoton(photonKind);
+      return;
+    }
+
+    const thomsonBtn = event.target.closest('[data-thomson="field"]');
+    if (thomsonBtn) {
+      animState.thomsonField = !animState.thomsonField;
+      update();
     }
   };
 
@@ -509,6 +702,9 @@ export function atoms({ form, visual, result, example }) {
     protons.value = '6';
     neutrons.value = '6';
     electrons.value = '6';
+    daltonDemo.value = 'reaction';
+    cloudOrbital.value = '1s';
+    animState.thomsonField = false;
     animState.bohrLevel = 1;
     update();
   };

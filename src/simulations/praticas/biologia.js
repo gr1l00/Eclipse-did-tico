@@ -643,53 +643,129 @@ function drawRabbit(ctx, x, y, dir, hopPhase) {
 
 function drawFox(ctx, x, y, dir, stride) {
   ctx.save();
-  ctx.translate(x, y - Math.abs(Math.sin(stride)) * 2);
+  const bob = Math.abs(Math.sin(stride)) * 2.2;
+  ctx.translate(x, y - bob);
   ctx.scale(dir >= 0 ? 1 : -1, 1);
+  const legSwing = Math.sin(stride) * 2.6;
 
-  // Sombra
-  ctx.fillStyle = 'rgba(0,0,0,0.32)';
+  // Sombra no solo
+  ctx.fillStyle = 'rgba(0,0,0,0.34)';
   ctx.beginPath();
-  ctx.ellipse(0, 6, 9, 2.8, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 7.2 + bob * 0.5, 11.5, 3, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Cauda felpuda laranja com ponta clara
-  ctx.fillStyle = '#f97316';
+  // Patas escuras (característica marcante da raposa-vermelha)
+  ctx.strokeStyle = '#3b1506';
+  ctx.lineWidth = 2.1;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.ellipse(-9, 0, 5.8, 2.8, -0.25, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#fef3c7';
-  ctx.beginPath();
-  ctx.arc(-13.2, -1.2, 2.1, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.moveTo(-5.5, 2.5);
+  ctx.lineTo(-6.2 - legSwing, 7.2);
+  ctx.moveTo(-2.5, 2.8);
+  ctx.lineTo(-2.2 + legSwing * 0.8, 7.2);
+  ctx.moveTo(4.2, 2.6);
+  ctx.lineTo(4.8 - legSwing * 0.8, 7.2);
+  ctx.moveTo(6.6, 2.2);
+  ctx.lineTo(7.4 + legSwing, 7.0);
+  ctx.stroke();
 
-  // Corpo esguio + cabeça pontuda
-  ctx.fillStyle = '#fb7185';
-  ctx.beginPath();
-  ctx.ellipse(0, 0.5, 8.2, 4.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#f97316';
-  ctx.beginPath();
-  ctx.moveTo(5, -4);
-  ctx.lineTo(13, -1);
-  ctx.lineTo(6, 3.2);
-  ctx.closePath();
-  ctx.fill();
-
-  // Orelhas pontudas
+  // Cauda longa e felpuda laranja-ferrugem com ponta branca bem marcada
+  ctx.save();
+  ctx.translate(-8.2, 0.5);
+  ctx.rotate(-0.28 + Math.sin(stride * 0.6) * 0.1);
   ctx.fillStyle = '#ea580c';
   ctx.beginPath();
-  ctx.moveTo(4.5, -3.5);
-  ctx.lineTo(6.2, -8);
-  ctx.lineTo(8.2, -3.5);
+  ctx.moveTo(2, 0);
+  ctx.quadraticCurveTo(-5, -5.2, -13, -1.6);
+  ctx.quadraticCurveTo(-7, 4.8, 2, 1.8);
+  ctx.closePath();
+  ctx.fill();
+  // Ponta branca da cauda
+  ctx.fillStyle = '#fffbeb';
+  ctx.beginPath();
+  ctx.moveTo(-9.2, -2.5);
+  ctx.quadraticCurveTo(-13.8, -1.6, -13.2, -0.4);
+  ctx.quadraticCurveTo(-11.4, 2.2, -8.4, 1.4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Corpo esguio laranja-avermelhado
+  ctx.fillStyle = '#ea580c';
+  ctx.beginPath();
+  ctx.ellipse(0.5, 0.4, 8.6, 4.2, -0.05, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Peito/barriga creme
+  ctx.fillStyle = '#fef3c7';
+  ctx.beginPath();
+  ctx.ellipse(4.8, 2.0, 4.4, 2.1, -0.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Orelha de trás (pontuda, laranja com ponta preta)
+  ctx.fillStyle = '#c2410c';
+  ctx.beginPath();
+  ctx.moveTo(7.2, -4.5);
+  ctx.lineTo(9.0, -10.2);
+  ctx.lineTo(10.8, -4.4);
   ctx.closePath();
   ctx.fill();
 
-  // Olho
+  // Cabeça triangular de raposa + focinho afilado
+  ctx.fillStyle = '#f97316';
+  ctx.beginPath();
+  ctx.moveTo(5.2, -4.8);
+  ctx.quadraticCurveTo(9.8, -5.8, 15.8, -1.4);
+  ctx.lineTo(14.8, 0.4);
+  ctx.quadraticCurveTo(9.5, 2.4, 5.4, 0.8);
+  ctx.closePath();
+  ctx.fill();
+
+  // Bochecha branca característica da raposa
+  ctx.fillStyle = '#fffbeb';
+  ctx.beginPath();
+  ctx.moveTo(6.6, -0.6);
+  ctx.quadraticCurveTo(10.6, -0.4, 14.5, 0.1);
+  ctx.quadraticCurveTo(10.2, 2.2, 6.2, 0.9);
+  ctx.closePath();
+  ctx.fill();
+
+  // Orelha da frente (grande, triangular, interior claro e ponta preta)
+  ctx.fillStyle = '#ea580c';
+  ctx.beginPath();
+  ctx.moveTo(5.6, -4.2);
+  ctx.lineTo(6.8, -10.4);
+  ctx.lineTo(9.4, -4.8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#fde68a';
+  ctx.beginPath();
+  ctx.moveTo(6.4, -4.8);
+  ctx.lineTo(7.1, -8.3);
+  ctx.lineTo(8.5, -5.1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#1c1917';
+  ctx.beginPath();
+  ctx.moveTo(6.5, -8.6);
+  ctx.lineTo(6.8, -10.4);
+  ctx.lineTo(7.8, -8.5);
+  ctx.closePath();
+  ctx.fill();
+
+  // Narizinho preto na ponta do focinho + olho expressivo
   ctx.fillStyle = '#0f172a';
   ctx.beginPath();
-  ctx.arc(8.5, -1.6, 1, 0, Math.PI * 2);
+  ctx.arc(15.6, -1.0, 1.25, 0, Math.PI * 2);
   ctx.fill();
+  ctx.beginPath();
+  ctx.arc(10.4, -2.4, 1.05, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(10.7, -2.7, 0.35, 0, Math.PI * 2);
+  ctx.fill();
+
   ctx.restore();
 }
 
@@ -851,16 +927,17 @@ function ecosystemLab({ form, visual, result }) {
 
   function stepEco(dt) {
     const climate = climateSelect.value;
-    const carry = climate === 'drought' ? 38 : climate === 'abundant' ? 115 : 85;
-    const growth = climate === 'drought' ? 0.34 : climate === 'abundant' ? 0.85 : 0.62;
+    const carry = climate === 'drought' ? 42 : climate === 'abundant' ? 145 : 92;
+    const growth = climate === 'drought' ? 0.34 : climate === 'abundant' ? 0.88 : 0.62;
 
-    const dPlants = growth * plants * (1 - plants / carry) - 0.014 * plants * prey + (plants < 4 ? 0.8 : 0);
-    const dPrey = 0.011 * plants * prey - 0.038 * prey * pred - 0.14 * prey;
-    const dPred = 0.018 * prey * pred - 0.32 * pred;
+    const dPlants = growth * plants * (1 - plants / carry) - 0.013 * plants * prey + (plants < 4 ? 0.9 : 0);
+    const dPrey = 0.011 * plants * prey - 0.036 * prey * pred - 0.13 * prey;
+    // Competição territorial suave evita explosão artificial sem travar em teto fixo
+    const dPred = 0.017 * prey * pred - 0.34 * pred - 0.0045 * pred * pred;
 
-    plants = clamp(plants + dPlants * dt * 2.1, 2, 120);
-    prey = clamp(prey + dPrey * dt * 2.1, 0, 90);
-    pred = clamp(pred + dPred * dt * 2.1, 0, 45);
+    plants = clamp(plants + dPlants * dt * 2.1, 2, 180);
+    prey = clamp(prey + dPrey * dt * 2.1, 0, 180);
+    pred = clamp(pred + dPred * dt * 2.1, 0, 100);
     if (prey < 0.4) prey = 0;
     if (pred < 0.3) pred = 0;
     syncAgents();
@@ -944,7 +1021,8 @@ function ecosystemLab({ form, visual, result }) {
     const pad = 12;
     const pw = width - pad * 2;
     const ph = height - pad * 2;
-    const yOf = (val) => pad + ph * (1 - clamp(val / 120, 0, 1));
+    const peak = Math.max(120, ...history.map((pt) => Math.max(pt.plants, pt.prey * 1.15, pt.pred * 1.8)));
+    const yOf = (val) => pad + ph * (1 - clamp(val / peak, 0, 1));
 
     ctx.strokeStyle = dark ? 'rgba(255,255,255,0.08)' : '#e2e8f0';
     ctx.lineWidth = 1;
@@ -1053,8 +1131,8 @@ function ecosystemLab({ form, visual, result }) {
     const btn = event.target.closest('[data-eco]');
     if (!btn) return;
     const act = btn.dataset.eco;
-    if (act === 'add-prey') prey = clamp(prey + 12, 0, 90);
-    if (act === 'add-pred') pred = clamp(pred + 5, 0, 45);
+    if (act === 'add-prey') prey = clamp(prey + 12, 0, 180);
+    if (act === 'add-pred') pred = clamp(pred + 5, 0, 100);
     if (act === 'remove-pred') pred = 0;
     if (act === 'pause') {
       paused = !paused;
@@ -1414,59 +1492,208 @@ function naturalSelectionLab({ form, visual, result }) {
   let generation = 1;
   let alleleA = 0.5;
   let population = [];
+  let dyingMoths = [];
   let history = [];
-  let autoTimer = null;
+  let autoRunning = false;
+  let autoAccum = 0;
+  let lastFrameNow;
   let rafId = null;
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const POP_SIZE = 44;
+
+  function makeMoth(a1, a2, x, y, born = false) {
+    const dark = a1 === 'A' || a2 === 'A';
+    const ang = Math.random() * Math.PI * 2;
+    const spd = 16 + Math.random() * 20;
+    return {
+      genotype: a1 === 'a' && a2 === 'A' ? 'Aa' : `${a1}${a2}`,
+      dark,
+      x: clamp(x, 22, W - 22),
+      y: clamp(y, 22, ENV_H - 22),
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      seed: Math.random() * 100,
+      alpha: born ? 0.05 : 1,
+    };
+  }
 
   function buildPopulation(freqA) {
     const pop = [];
-    for (let i = 0; i < 36; i += 1) {
+    for (let i = 0; i < POP_SIZE; i += 1) {
       const a1 = Math.random() < freqA ? 'A' : 'a';
       const a2 = Math.random() < freqA ? 'A' : 'a';
       const dark = a1 === 'A' || a2 === 'A';
-      pop.push({
-        genotype: a1 === 'a' && a2 === 'A' ? 'Aa' : `${a1}${a2}`,
-        dark,
-        x: 28 + Math.random() * (W - 56),
-        y: 26 + Math.random() * (ENV_H - 52),
-        seed: i * 1.9,
-      });
+      // No ambiente misto inicial, distribui metade em cada habitat para facilitar a visualização
+      const x = env.value === 'mixed'
+        ? (dark ? W * 0.45 + Math.random() * (W * 0.5 - 24) : 24 + Math.random() * (W * 0.55 - 24))
+        : 24 + Math.random() * (W - 48);
+      const y = 24 + Math.random() * (ENV_H - 48);
+      pop.push(makeMoth(a1, a2, x, y, false));
     }
     return pop;
   }
 
   function recordGen() {
     const darkCount = population.filter((p) => p.dark).length;
-    const darkFrac = darkCount / population.length;
+    const darkFrac = darkCount / Math.max(1, population.length);
     history.push({ gen: generation, darkFrac, alleleA });
-    if (history.length > 40) history.shift();
+    if (history.length > 48) history.shift();
   }
 
   function nextGeneration() {
     const mode = env.value;
-    const survDark = mode === 'dark' ? 0.92 : mode === 'light' ? 0.42 : 0.72;
-    const survLight = mode === 'light' ? 0.92 : mode === 'dark' ? 0.42 : 0.72;
+    const survivors = [];
+    const eaten = [];
 
-    const survivors = population.filter((ind) => Math.random() < (ind.dark ? survDark : survLight));
-    const pool = survivors.length >= 4 ? survivors : population;
+    // Avalia sobrevivência por camuflagem real no habitat
+    for (const ind of population) {
+      let survProb;
+      if (mode === 'dark') {
+        survProb = ind.dark ? 0.92 : 0.42;
+      } else if (mode === 'light') {
+        survProb = ind.dark ? 0.42 : 0.92;
+      } else {
+        // Ambiente misto: metade esquerda clara (refúgio das claras), metade direita escura (refúgio das escuras)
+        const onDarkSide = ind.x >= W / 2;
+        const camouflaged = (ind.dark && onDarkSide) || (!ind.dark && !onDarkSide);
+        survProb = camouflaged ? 0.9 : 0.45;
+      }
+      if (Math.random() < survProb) {
+        survivors.push(ind);
+      } else {
+        eaten.push({ ...ind, life: 0.45 });
+      }
+    }
+
+    // Adiciona animações de predação suave (sem teleporte brusco)
+    dyingMoths.push(...eaten);
+    if (dyingMoths.length > 60) dyingMoths = dyingMoths.slice(-60);
+
+    const pool = survivors.length >= 6 ? survivors : population;
+
+    // Reprodução mendeliana com nichos no ambiente misto para manter polimorfismo estável
+    const nextPop = [...survivors];
+    const lightPool = pool.filter((m) => !m.dark);
+    const darkPool = pool.filter((m) => m.dark);
+
+    while (nextPop.length < POP_SIZE) {
+      let p1;
+      let p2;
+      if (mode === 'mixed' && lightPool.length > 0 && darkPool.length > 0) {
+        // Cada nicho (troncos claros à esquerda, escuros à direita) repõe sua metade do ecossistema
+        const curLight = nextPop.filter((m) => !m.dark).length;
+        const preferLight = curLight < POP_SIZE * 0.48;
+        const chosenPool = preferLight ? lightPool : darkPool;
+        p1 = chosenPool[Math.floor(Math.random() * chosenPool.length)];
+        // 80% cruzamento no mesmo habitat, 20% fluxo gênico entre habitats
+        const matePool = Math.random() < 0.8 ? chosenPool : pool;
+        p2 = matePool[Math.floor(Math.random() * matePool.length)];
+      } else {
+        p1 = pool[Math.floor(Math.random() * pool.length)];
+        p2 = pool[Math.floor(Math.random() * pool.length)];
+      }
+      const a1 = p1.genotype[Math.random() < 0.5 ? 0 : 1];
+      const a2 = p2.genotype[Math.random() < 0.5 ? 0 : 1];
+      const spawnX = p1.x + (Math.random() - 0.5) * 44;
+      const spawnY = p1.y + (Math.random() - 0.5) * 34;
+      nextPop.push(makeMoth(a1, a2, spawnX, spawnY, true));
+    }
+
+    // Limita exatamente a POP_SIZE preservando a fluidez
+    if (nextPop.length > POP_SIZE) nextPop.length = POP_SIZE;
+    population = nextPop;
 
     let countA = 0;
-    for (const ind of pool) {
+    for (const ind of population) {
       if (ind.genotype[0] === 'A') countA += 1;
       if (ind.genotype[1] === 'A') countA += 1;
     }
-    alleleA = clamp(countA / (pool.length * 2), 0.02, 0.98);
+    alleleA = clamp(countA / (population.length * 2), 0.02, 0.98);
     generation += 1;
-    population = buildPopulation(alleleA);
     recordGen();
     updateUI();
   }
 
-  function drawEnvironment(now) {
-    const t = reduceMotion.matches ? 0 : now / 1000;
+  function stepMoths60fps(dt) {
     const mode = env.value;
+    for (const ind of population) {
+      // Fade-in suave de recém-nascidas
+      if (ind.alpha < 1) ind.alpha = Math.min(1, ind.alpha + dt * 2.8);
 
+      // Movimento orgânico suave com leve preferência pelo habitat camuflado no modo misto
+      ind.vx += (Math.random() - 0.5) * 42 * dt;
+      ind.vy += (Math.random() - 0.5) * 42 * dt;
+      if (mode === 'mixed') {
+        const targetX = ind.dark ? W * 0.76 : W * 0.24;
+        ind.vx += Math.sign(targetX - ind.x) * 14 * dt;
+      }
+      ind.vx = clamp(ind.vx, -36, 36);
+      ind.vy = clamp(ind.vy, -28, 28);
+      ind.x += ind.vx * dt;
+      ind.y += ind.vy * dt;
+
+      if (ind.x < 18) { ind.x = 18; ind.vx = Math.abs(ind.vx); }
+      if (ind.x > W - 18) { ind.x = W - 18; ind.vx = -Math.abs(ind.vx); }
+      if (ind.y < 18) { ind.y = 18; ind.vy = Math.abs(ind.vy); }
+      if (ind.y > ENV_H - 18) { ind.y = ENV_H - 18; ind.vy = -Math.abs(ind.vy); }
+    }
+
+    for (let i = dyingMoths.length - 1; i >= 0; i -= 1) {
+      dyingMoths[i].life -= dt;
+      if (dyingMoths[i].life <= 0) dyingMoths.splice(i, 1);
+    }
+  }
+
+  function drawMoth(ind, t, alpha, scale = 1, flashRed = false) {
+    const wing = 1 + Math.sin(t * 9 + ind.seed) * 0.2;
+    const heading = Math.atan2(ind.vy, ind.vx) * 0.12;
+    ctx.save();
+    ctx.globalAlpha = clamp(alpha, 0, 1);
+    ctx.translate(ind.x, ind.y);
+    ctx.rotate(heading);
+    ctx.scale(scale, scale);
+
+    if (flashRed) {
+      ctx.strokeStyle = 'rgba(248, 113, 113, 0.75)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 11, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = ind.dark ? '#1f2937' : '#f1f5f9';
+    ctx.strokeStyle = ind.dark ? '#475569' : '#94a3b8';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(-6, 0, 7.5, 5 * wing, -0.35, 0, Math.PI * 2);
+    ctx.ellipse(6, 0, 7.5, 5 * wing, 0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Corpinho central
+    ctx.fillStyle = ind.dark ? '#0f172a' : '#cbd5e1';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 1.8, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawEnvironment(now) {
+    const dt = lastFrameNow === undefined ? 0 : Math.min(0.05, (now - lastFrameNow) / 1000);
+    lastFrameNow = now;
+    const t = reduceMotion.matches ? 0 : now / 1000;
+
+    if (!reduceMotion.matches) {
+      stepMoths60fps(dt);
+      if (autoRunning) {
+        autoAccum += dt;
+        if (autoAccum >= 0.72) {
+          autoAccum = 0;
+          nextGeneration();
+        }
+      }
+    }
+
+    const mode = env.value;
     if (mode === 'light') {
       ctx.fillStyle = '#d6d3cb';
       ctx.fillRect(0, 0, W, ENV_H);
@@ -1480,26 +1707,21 @@ function naturalSelectionLab({ form, visual, result }) {
     } else {
       ctx.fillStyle = '#d6d3cb';
       ctx.fillRect(0, 0, W / 2, ENV_H);
+      ctx.fillStyle = 'rgba(120, 113, 108, 0.14)';
+      for (let x = 18; x < W / 2 - 20; x += 64) ctx.fillRect(x, 0, 24, ENV_H);
       ctx.fillStyle = '#1c1917';
       ctx.fillRect(W / 2, 0, W / 2, ENV_H);
+      ctx.fillStyle = 'rgba(68, 64, 60, 0.35)';
+      for (let x = W / 2 + 18; x < W; x += 64) ctx.fillRect(x, 0, 24, ENV_H);
+    }
+
+    for (const dead of dyingMoths) {
+      const f = clamp(dead.life / 0.45, 0, 1);
+      drawMoth(dead, t, f * 0.85, 0.7 + f * 0.35, true);
     }
 
     for (const ind of population) {
-      const mx = ind.x + Math.sin(t * 1.4 + ind.seed) * 4;
-      const my = ind.y + Math.cos(t * 1.2 + ind.seed) * 3;
-      const wing = 1 + Math.sin(t * 5 + ind.seed) * 0.14;
-
-      ctx.save();
-      ctx.translate(mx, my);
-      ctx.fillStyle = ind.dark ? '#1f2937' : '#f1f5f9';
-      ctx.strokeStyle = ind.dark ? '#475569' : '#94a3b8';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.ellipse(-6, 0, 7.5, 5 * wing, -0.35, 0, Math.PI * 2);
-      ctx.ellipse(6, 0, 7.5, 5 * wing, 0.35, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
+      drawMoth(ind, t, ind.alpha, 0.78 + ind.alpha * 0.22, false);
     }
 
     if (!reduceMotion.matches) rafId = requestAnimationFrame(drawEnvironment);
@@ -1571,10 +1793,8 @@ function naturalSelectionLab({ form, visual, result }) {
   }
 
   function stopAuto() {
-    if (autoTimer) {
-      clearInterval(autoTimer);
-      autoTimer = null;
-    }
+    autoRunning = false;
+    autoAccum = 0;
     const btn = form.querySelector('[data-sel="auto"]');
     if (btn) {
       btn.setAttribute('aria-pressed', 'false');
@@ -1586,6 +1806,7 @@ function naturalSelectionLab({ form, visual, result }) {
     stopAuto();
     generation = 1;
     alleleA = Number(initA.value) / 100;
+    dyingMoths = [];
     population = buildPopulation(alleleA);
     history = [];
     recordGen();
@@ -1602,9 +1823,10 @@ function naturalSelectionLab({ form, visual, result }) {
     if (btn.dataset.sel === 'step') {
       nextGeneration();
     } else if (btn.dataset.sel === 'auto') {
-      if (autoTimer) stopAuto();
+      if (autoRunning) stopAuto();
       else {
-        autoTimer = setInterval(nextGeneration, 650);
+        autoRunning = true;
+        autoAccum = 0;
         btn.setAttribute('aria-pressed', 'true');
         btn.textContent = 'Pausar automático';
       }

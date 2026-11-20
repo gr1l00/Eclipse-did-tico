@@ -31,21 +31,109 @@ function fractionBar(numerator, denominator, label, barId, interactive, groupSiz
   </div>`;
 }
 
+function radialSlicePath(cx, cy, r, startAng, endAng) {
+  const x1 = cx + Math.cos(startAng) * r;
+  const y1 = cy + Math.sin(startAng) * r;
+  const x2 = cx + Math.cos(endAng) * r;
+  const y2 = cy + Math.sin(endAng) * r;
+  const largeArc = endAng - startAng > Math.PI ? 1 : 0;
+  return `M ${cx} ${cy} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`;
+}
+
+function foodFractionVisual(numerator, denominator, label, barId, interactive, foodStyle) {
+  const pct = percent(numerator / denominator);
+  const dec = fmt(numerator / denominator);
+
+  if (foodStyle === 'chocolate') {
+    return `<div class="fraction-item food-card">
+      <div class="lab-caption">
+        <span>${label}</span>
+        <strong>${numerator}/${denominator} · ${dec} (${pct})</strong>
+      </div>
+      <div class="choc-bar${interactive ? ' is-interactive' : ''}" style="--segments:${denominator}" data-bar="${barId}">
+        ${Array.from({ length: denominator }, (_, index) => {
+          const filled = index < numerator;
+          const cls = `choc-piece${filled ? ' filled' : ''}`;
+          if (interactive) {
+            return `<button type="button" class="${cls}" data-bar="${barId}" data-seg="${index + 1}" aria-label="Selecionar ${index + 1} de ${denominator} quadradinhos de chocolate"><span></span></button>`;
+          }
+          return `<span class="${cls}" aria-hidden="true"><span></span></span>`;
+        }).join('')}
+      </div>
+    </div>`;
+  }
+
+  // Pizza ou Laranja (SVG circular interativo com fatias / gomos)
+  const isPizza = foodStyle === 'pizza';
+  const cx = 84;
+  const cy = 84;
+  const outerR = 72;
+  const innerR = isPizza ? 62 : 63;
+
+  const slices = Array.from({ length: denominator }, (_, i) => {
+    const a0 = -Math.PI / 2 + (i * Math.PI * 2) / denominator;
+    const a1 = -Math.PI / 2 + ((i + 1) * Math.PI * 2) / denominator;
+    const mid = (a0 + a1) / 2;
+    const filled = i < numerator;
+    const crustD = radialSlicePath(cx, cy, outerR, a0, a1);
+    const bodyD = radialSlicePath(cx, cy, innerR, a0, a1);
+    const pepX = cx + Math.cos(mid) * 35;
+    const pepY = cy + Math.sin(mid) * 35;
+    const pep2X = cx + Math.cos(mid + 0.14) * 48;
+    const pep2Y = cy + Math.sin(mid + 0.14) * 48;
+    const seedX = cx + Math.cos(mid) * 24;
+    const seedY = cy + Math.sin(mid) * 24;
+
+    const innerDetails = isPizza
+      ? `<path d="${crustD}" fill="${filled ? '#d97706' : 'rgba(148,163,184,0.18)'}" />
+         <path d="${bodyD}" fill="${filled ? '#facc15' : 'rgba(148,163,184,0.08)'}" stroke="${filled ? '#b45309' : 'rgba(148,163,184,0.35)'}" stroke-width="1.4" />
+         ${filled ? `<circle cx="${pepX.toFixed(1)}" cy="${pepY.toFixed(1)}" r="${denominator > 9 ? 4.2 : 6}" fill="#dc2626" />` : ''}
+         ${filled && denominator <= 8 ? `<circle cx="${pep2X.toFixed(1)}" cy="${pep2Y.toFixed(1)}" r="4.5" fill="#dc2626" />` : ''}`
+      : `<path d="${crustD}" fill="${filled ? '#f97316' : 'rgba(148,163,184,0.18)'}" />
+         <path d="${bodyD}" fill="${filled ? '#fdba74' : 'rgba(148,163,184,0.08)'}" stroke="${filled ? '#fff7ed' : 'rgba(148,163,184,0.35)'}" stroke-width="2.2" />
+         ${filled ? `<path d="${radialSlicePath(cx, cy, innerR - 5, a0 + 0.04, a1 - 0.04)}" fill="#fb923c" />` : ''}
+         ${filled ? `<ellipse cx="${seedX.toFixed(1)}" cy="${seedY.toFixed(1)}" rx="2.8" ry="1.6" fill="#fef3c7" transform="rotate(${((mid * 180) / Math.PI).toFixed(1)} ${seedX.toFixed(1)} ${seedY.toFixed(1)})" />` : ''}`;
+
+    return `<g class="food-slice${filled ? ' is-filled' : ''}${interactive ? ' is-interactive' : ''}" ${interactive ? `data-food-bar="${barId}" data-food-seg="${i + 1}" role="button" tabindex="0" aria-label="Selecionar ${i + 1} de ${denominator} ${isPizza ? 'fatias de pizza' : 'gomos de laranja'}"` : ''}>
+      ${innerDetails}
+    </g>`;
+  }).join('');
+
+  return `<div class="fraction-item food-card">
+    <div class="lab-caption">
+      <span>${label}</span>
+      <strong>${numerator}/${denominator} · ${dec} (${pct})</strong>
+    </div>
+    <svg class="food-svg" viewBox="0 0 168 168" role="img" aria-label="${isPizza ? 'Pizza' : 'Laranja'} dividida em ${denominator} partes com ${numerator} selecionadas">
+      <circle cx="${cx}" cy="${cy}" r="${outerR + 4}" fill="none" stroke="rgba(148,163,184,0.22)" stroke-dasharray="4 4" />
+      ${slices}
+      <circle cx="${cx}" cy="${cy}" r="${isPizza ? 3 : 6}" fill="${isPizza ? '#b45309' : '#fff7ed'}" />
+    </svg>
+  </div>`;
+}
+
 function fractions({ form, visual, result, example }) {
   form.innerHTML = [
+    select('visualStyle', 'Representação visual', [
+      ['bar', 'Barras geométricas'],
+      ['pizza', 'Pizza (fatias)'],
+      ['chocolate', 'Barra de chocolate'],
+      ['orange', 'Laranja (gomos)'],
+    ]),
     select('mode', 'Modo', [['equivalent', 'Gerar equivalentes'], ['compare', 'Comparar duas frações']]),
-    range('den', 'Partes da primeira barra', 2, 12, 3),
-    range('num', 'Partes pintadas na primeira', 0, 3, 2),
+    range('den', 'Partes do primeiro inteiro', 2, 12, 3),
+    range('num', 'Partes escolhidas no primeiro', 0, 3, 2),
     range('factor', 'Multiplicar por (k)', 1, 4, 2),
-    range('otherDen', 'Partes da segunda barra', 2, 12, 8),
-    range('otherNum', 'Partes pintadas na segunda', 0, 8, 5),
+    range('otherDen', 'Partes do segundo inteiro', 2, 12, 8),
+    range('otherNum', 'Partes escolhidas no segundo', 0, 8, 5),
     resetButton,
   ].join('');
 
-  const { mode, den, num, factor, otherDen, otherNum } = form.elements;
+  const { visualStyle, mode, den, num, factor, otherDen, otherNum } = form.elements;
 
   function update() {
     const automatic = mode.value === 'equivalent';
+    const style = visualStyle.value;
     fieldWrap(factor).hidden = !automatic;
     fieldWrap(otherDen).hidden = automatic;
     fieldWrap(otherNum).hidden = automatic;
@@ -67,12 +155,22 @@ function fractions({ form, visual, result, example }) {
     const g = gcd(a, b);
     const irred = a === 0 ? '0' : `${a / g}/${b / g}`;
 
+    const firstLabel = style === 'bar' ? 'Primeira fração (clique para pintar)' : 'Primeira fração (clique nas partes)';
+    const secondLabel = automatic ? `Fração equivalente (×${k})` : 'Segunda fração (clique nas partes)';
+
+    const mainVisual = style === 'bar'
+      ? `<div class="fraction-bars-wrap">
+          <div class="fraction-guide" style="--pos:${posA}%" aria-hidden="true"></div>
+          ${fractionBar(a, b, firstLabel, 1, true, 1)}
+          ${fractionBar(c, d, secondLabel, 2, !automatic, automatic ? k : 1)}
+        </div>`
+      : `<div class="food-grid${style === 'chocolate' ? ' food-grid--stack' : ''}">
+          ${foodFractionVisual(a, b, firstLabel, 1, true, style)}
+          ${foodFractionVisual(c, d, secondLabel, 2, !automatic, style)}
+        </div>`;
+
     visual.innerHTML = `<div class="fraction-board">
-      <div class="fraction-bars-wrap">
-        <div class="fraction-guide" style="--pos:${posA}%" aria-hidden="true"></div>
-        ${fractionBar(a, b, 'Primeira fração (clique para pintar)', 1, true, 1)}
-        ${fractionBar(c, d, automatic ? `Fração equivalente (×${k})` : 'Segunda fração (clique para pintar)', 2, !automatic, automatic ? k : 1)}
-      </div>
+      ${mainVisual}
 
       <div class="number-line" aria-label="Reta numérica de 0 a 1">
         <div class="number-line__track">
@@ -91,24 +189,35 @@ function fractions({ form, visual, result, example }) {
         <span class="lab-badge">Forma irredutível: ${irred}</span>
       </div>
       <p>${automatic
-        ? `Cada uma das ${b} partes originais foi subdividida em ${k} parte${k === 1 ? '' : 's'} igual${k === 1 ? '' : 'is'}. O comprimento pintado na reta e na barra permanece idêntico.`
+        ? `Cada uma das ${b} partes originais foi subdividida em ${k} parte${k === 1 ? '' : 's'} igual${k === 1 ? '' : 'is'}. A quantidade do inteiro e a posição na reta permanecem idênticas.`
         : `Produtos cruzados: ${a} × ${d} = ${left} e ${c} × ${b} = ${right}.`}</p>
     </div>`;
 
     result.textContent = left === right
-      ? `Equivalentes! ${a}/${b} e ${c}/${d} ocupam exatamente a mesma posição na reta numérica (${percent(a / b)}).`
+      ? `Equivalentes! ${a}/${b} e ${c}/${d} representam exatamente a mesma quantidade do inteiro (${percent(a / b)}).`
       : `A ${left < right ? 'segunda' : 'primeira'} fração é maior (diferença de ${percent(Math.abs(a / b - c / d))} do inteiro).`;
   }
 
   visual.onclick = (event) => {
-    const cell = event.target.closest('button.fraction-cell');
-    if (!cell) return;
-    const bar = Number(cell.dataset.bar);
-    const seg = Number(cell.dataset.seg);
-    const targetInput = bar === 1 ? num : otherNum;
-    const current = Number(targetInput.value);
-    targetInput.value = String(seg === current ? seg - 1 : seg);
-    update();
+    const cell = event.target.closest('button.fraction-cell, button.choc-piece');
+    if (cell) {
+      const bar = Number(cell.dataset.bar);
+      const seg = Number(cell.dataset.seg);
+      const targetInput = bar === 1 ? num : otherNum;
+      const current = Number(targetInput.value);
+      targetInput.value = String(seg === current ? seg - 1 : seg);
+      update();
+      return;
+    }
+    const slice = event.target.closest('[data-food-bar]');
+    if (slice) {
+      const bar = Number(slice.dataset.foodBar);
+      const seg = Number(slice.dataset.foodSeg);
+      const targetInput = bar === 1 ? num : otherNum;
+      const current = Number(targetInput.value);
+      targetInput.value = String(seg === current ? seg - 1 : seg);
+      update();
+    }
   };
 
   bind(form, update);

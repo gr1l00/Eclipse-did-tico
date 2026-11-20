@@ -197,7 +197,7 @@ function drawBeaker(ctx, x, y, w, h, layers, t, ink, glassFill) {
   ctx.globalAlpha = 1;
 }
 
-function drawApparatus(ctx, technique, remaining, t, activeAnim) {
+function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, products) {
   const dark = isDarkTheme();
   const bg = dark ? '#101827' : '#f4f7fb';
   const glassStroke = dark ? '#94a3b8' : '#475569';
@@ -220,7 +220,30 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim) {
   ctx.fillStyle = textCol;
   ctx.font = '600 11.5px -apple-system, BlinkMacSystemFont, Inter Variable, system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(remaining.length ? 'Recipiente atual' : 'Recipiente vazio', 118, 56);
+  ctx.fillText(remaining.length ? 'Recipiente atual' : 'Mistura separada ✓', 118, 56);
+
+  if (complete) {
+    // Mostra frascos finais com todos os componentes separados em destaque
+    ctx.fillStyle = '#22c55e';
+    ctx.font = '700 12.5px -apple-system, BlinkMacSystemFont, Inter Variable, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('✓ Todos os componentes separados!', 370, 40);
+
+    const n = Math.max(1, products.length);
+    const areaX = 232;
+    const areaW = W - areaX - 20;
+    const slotW = areaW / n;
+    const bw = Math.min(62, slotW - 14);
+    products.forEach((item, idx) => {
+      const bx = areaX + slotW * idx + (slotW - bw) / 2;
+      drawBeaker(ctx, bx, 126, bw, 110, [[item.short || item.name.split(' ')[0], item.kind, 62]], t, glassStroke, glassFill);
+      ctx.fillStyle = textCol;
+      ctx.font = '600 10px -apple-system, BlinkMacSystemFont, Inter Variable, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(item.short || item.name.split(' ')[0], bx + bw / 2, 114);
+    });
+    return;
+  }
 
   // Seta central
   ctx.strokeStyle = dark ? '#475569' : '#94a3b8';
@@ -509,10 +532,13 @@ export function mixtures({ form, visual, result, example }) {
 
   let step = 0;
   let products = [];
+  let completedMethods = [];
+  let feedback = { kind: 'info', title: '', text: '' };
   let activeAnim = null;
   let rafId = null;
   const startTime = performance.now();
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const methodLabelMap = Object.fromEntries(methods);
 
   function renderFrame(now) {
     const canvas = visual.querySelector('#mixture-canvas');
@@ -528,8 +554,9 @@ export function mixtures({ form, visual, result, example }) {
 
     const material = materials[mixture.value];
     const remaining = step ? material.steps[step - 1].remaining : material.layers;
+    const complete = step === material.steps.length;
     const t = reduceMotion.matches ? 1.2 : (now - startTime) / 1000;
-    drawApparatus(ctx, method.value, remaining, t, activeAnim);
+    drawApparatus(ctx, method.value, remaining, t, activeAnim, complete, products);
 
     if (!reduceMotion.matches) {
       rafId = requestAnimationFrame(renderFrame);
@@ -541,37 +568,66 @@ export function mixtures({ form, visual, result, example }) {
     renderFrame(performance.now());
   }
 
-  function render(message) {
+  function render() {
     const material = materials[mixture.value];
     const totalSteps = material.steps.length;
     const complete = step === totalSteps;
     const stepBadge = complete
       ? `Concluída (${totalSteps}/${totalSteps})`
-      : `Etapa ${step + 1} de ${totalSteps}`;
+      : totalSteps > 1
+        ? `Etapa ${step + 1} de ${totalSteps} (${totalSteps} técnicas necessárias)`
+        : '1 técnica necessária';
+
+    const stepperHtml = `<div class="mix-stepper" aria-label="Progresso das etapas">
+      ${material.steps.map((_, idx) => {
+        const done = idx < step;
+        const current = idx === step && !complete;
+        const stateCls = done ? 'is-done' : current ? 'is-current' : '';
+        const text = done
+          ? `✓ Etapa ${idx + 1}: ${methodLabelMap[completedMethods[idx]]}`
+          : current
+            ? `Etapa ${idx + 1} (agora)`
+            : `Etapa ${idx + 1}`;
+        return `<span class="mix-step-pill ${stateCls}">${text}</span>`;
+      }).join('')}
+    </div>`;
+
+    const feedbackHtml = feedback.title
+      ? `<div class="mix-feedback mix-feedback--${feedback.kind}" role="status" aria-live="polite">
+          <strong>${feedback.title}</strong>
+          <span>${feedback.text}</span>
+        </div>`
+      : '';
 
     visual.innerHTML = `
       <div class="lab-caption">
         <strong>${material.label}</strong>
         <span class="lab-badge${complete ? ' lab-badge--accent' : ''}">${stepBadge}</span>
       </div>
-      <p class="lab-note">${step ? 'Acompanhe o aparato e o que resta no recipiente.' : material.type}</p>
+      ${stepperHtml}
+      ${feedbackHtml}
+      <p class="lab-note">${step ? (complete ? 'Todos os componentes da mistura foram separados com sucesso.' : `Falta${totalSteps - step === 1 ? '' : 'm'} ${totalSteps - step} etapa${totalSteps - step === 1 ? '' : 's'} — veja o que ainda restou no recipiente à esquerda.`) : material.type}</p>
       <canvas id="mixture-canvas" width="${W}" height="${H}" class="mix-canvas" role="img" aria-label="Aparato de separação de misturas"></canvas>
       <div class="collected-section">
-        <span class="collected-title">Frações recolhidas</span>
+        <span class="collected-title">Frações já separadas (${products.length})</span>
         ${products.length
           ? `<div class="collected-grid">${products.map((item) =>
               `<div class="collected-chip"><span class="chip-swatch" style="background:${LAYER_COLORS[item.kind] || '#60a5fa'}"></span><span>${item.name}</span></div>`).join('')}</div>`
-          : '<p class="lab-note">Nenhuma fração separada ainda. Selecione uma técnica e clique em "Aplicar técnica".</p>'}
+          : '<p class="lab-note">Nenhuma fração separada ainda. Escolha uma técnica ao lado e clique em "Aplicar técnica".</p>'}
       </div>`;
 
     form.querySelector('[data-action="apply"]').disabled = complete;
-    result.textContent = message || 'Observe o aspecto da mistura, escolha a técnica adequada e clique em "Aplicar técnica".';
+    result.textContent = feedback.text || (totalSteps > 1
+      ? `Esta mistura precisa de ${totalSteps} técnicas em sequência. Observe o recipiente atual, escolha a técnica para a etapa 1 e clique em "Aplicar técnica".`
+      : 'Observe o aspecto da mistura, escolha a técnica adequada e clique em "Aplicar técnica".');
     startLoop();
   }
 
   function reset() {
     step = 0;
     products = [];
+    completedMethods = [];
+    feedback = { kind: 'info', title: '', text: '' };
     activeAnim = null;
     method.selectedIndex = 0;
     render();
@@ -595,14 +651,35 @@ export function mixtures({ form, visual, result, example }) {
 
     if (method.value !== currentStep.expected) {
       activeAnim = null;
-      render(`Essa técnica não resolve a etapa atual. Dica: ${material.hints[step]}`);
+      feedback = {
+        kind: 'error',
+        title: `✗ Não funcionou com ${methodLabelMap[method.value]}`,
+        text: `Dica para a etapa ${step + 1}: ${material.hints[step]}`,
+      };
+      render();
       return;
     }
 
     activeAnim = currentStep.expected;
+    completedMethods.push(currentStep.expected);
     step += 1;
     products.push(...currentStep.collected);
-    render(step === material.steps.length ? `Separação concluída! ${currentStep.message}` : currentStep.message);
+    const totalSteps = material.steps.length;
+    if (step === totalSteps) {
+      feedback = {
+        kind: 'done',
+        title: '✓ Mistura 100% separada!',
+        text: currentStep.message,
+      };
+    } else {
+      const remainingSteps = totalSteps - step;
+      feedback = {
+        kind: 'success',
+        title: `✓ Deu certo! Etapa ${step} de ${totalSteps} concluída (${methodLabelMap[currentStep.expected]})`,
+        text: `${currentStep.message} Agora escolha a próxima técnica (falta${remainingSteps === 1 ? '' : 'm'} ${remainingSteps}).`,
+      };
+    }
+    render();
   };
 
   form.onreset = (event) => {

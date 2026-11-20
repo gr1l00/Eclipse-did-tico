@@ -411,6 +411,173 @@
   color: #4ade80;
 }
 
+/* ---- Frações com Comidas (Pizza, Chocolate, Laranja) ---- */
+.food-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.food-grid--stack {
+  grid-template-columns: 1fr;
+}
+
+.food-card {
+  padding: 0.75rem 0.85rem;
+  border-radius: 12px;
+  background: var(--lab-card-tint);
+  border: 1px solid var(--hairline);
+}
+
+.food-svg {
+  display: block;
+  width: min(100%, 11.2rem);
+  height: auto;
+  margin: 0.6rem auto 0.1rem;
+}
+
+.food-slice.is-interactive {
+  cursor: pointer;
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.food-slice.is-interactive:hover {
+  filter: brightness(1.08);
+}
+
+.choc-bar {
+  display: grid;
+  grid-template-columns: repeat(var(--segments), minmax(0, 1fr));
+  gap: 3px;
+  padding: 5px;
+  margin-top: 0.45rem;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #cbd5e1, #94a3b8);
+}
+
+:root[data-dark-theme] .choc-bar {
+  background: linear-gradient(135deg, #334155, #1e293b);
+}
+
+.choc-piece {
+  min-height: 2.7rem !important;
+  padding: 4px !important;
+  border: 1px dashed rgba(100, 116, 139, 0.45) !important;
+  border-radius: 6px !important;
+  background: rgba(148, 163, 184, 0.18) !important;
+  display: grid;
+  place-items: stretch;
+}
+
+.choc-piece.filled {
+  border: 1px solid #451a03 !important;
+  background: linear-gradient(145deg, #78350f, #451a03) !important;
+  box-shadow: inset 0 2px 3px rgba(251, 191, 36, 0.25), inset 0 -2px 3px rgba(0, 0, 0, 0.45);
+}
+
+.choc-piece.filled > span {
+  display: block;
+  border-radius: 3px;
+  border: 1px solid rgba(217, 119, 6, 0.3);
+  background: linear-gradient(145deg, #92400e, #5c2808);
+}
+
+/* ---- Feedback claro e trilha de etapas em Misturas ---- */
+.mix-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.55rem 0 0.45rem;
+}
+
+.mix-step-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.24rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: var(--lab-card-tint);
+  border: 1px solid var(--hairline);
+  color: var(--ink-secondary);
+}
+
+.mix-step-pill.is-current {
+  background: var(--lab-highlight-bg);
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+.mix-step-pill.is-done {
+  background: var(--lab-accent-bg);
+  border-color: rgba(34, 197, 94, 0.4);
+  color: var(--lab-accent-ink);
+}
+
+.mix-feedback {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.65rem 0.85rem;
+  margin: 0.45rem 0 0.55rem;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  border: 1px solid transparent;
+}
+
+.mix-feedback strong {
+  font-size: 0.9rem;
+}
+
+.mix-feedback--success,
+.mix-feedback--done {
+  background: var(--lab-accent-bg);
+  border-color: rgba(34, 197, 94, 0.45);
+  color: var(--lab-accent-ink);
+}
+
+.mix-feedback--error {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: var(--lab-error-ink);
+}
+
+/* ---- Legenda dos vetores em Lançamentos ---- */
+.lan-vec-legend {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: 0.55rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  background: var(--lab-card-tint);
+  border: 1px solid var(--hairline);
+  font-size: 0.81rem;
+  color: var(--ink-secondary);
+}
+
+.lan-vec-item {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.lan-vec-item strong {
+  color: var(--ink);
+}
+
+.lan-vec-dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  flex: none;
+}
+
+@media (max-width: 540px) {
+  .food-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .fraction-summary {
   display: flex;
   flex-wrap: wrap;

@@ -49,7 +49,16 @@ export function mountAtom3D(container) {
   let animEntries = [];
   let photonMesh = null;
   let photonState = null;
-  let state = { mode: 'builder', protons: 6, neutrons: 6, electrons: 6, bohrLevel: 1 };
+  let state = {
+    mode: 'builder',
+    protons: 6,
+    neutrons: 6,
+    electrons: 6,
+    bohrLevel: 1,
+    daltonDemo: 'reaction',
+    thomsonField: false,
+    cloudOrbital: '1s',
+  };
 
   function clearWorld() {
     while (world.children.length) world.remove(world.children[0]);
@@ -129,34 +138,100 @@ export function mountAtom3D(container) {
         world.add(ringGroup);
       });
     } else if (mode === 'dalton') {
-      const m = new THREE.Mesh(
-        new THREE.SphereGeometry(1.7, 36, 28),
-        new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.32, metalness: 0.15 }),
-      );
-      world.add(m);
+      if (state.daltonDemo === 'elements') {
+        // Comparação 3D de esferas maciças de elementos distintos (H, C, O, Au)
+        const specs = [
+          { x: -2.55, r: 0.34, color: 0xe2e8f0 },
+          { x: -1.15, r: 0.56, color: 0x475569 },
+          { x: 0.45, r: 0.68, color: 0xdc2626 },
+          { x: 2.25, r: 0.92, color: 0xeab308 },
+        ];
+        specs.forEach((sp, idx) => {
+          const m = new THREE.Mesh(
+            new THREE.SphereGeometry(sp.r, 30, 22),
+            new THREE.MeshStandardMaterial({ color: sp.color, roughness: 0.28, metalness: sp.color === 0xeab308 ? 0.5 : 0.15 }),
+          );
+          m.position.set(sp.x, 0, 0);
+          world.add(m);
+          animEntries.push({ kind: 'vibrate', obj: m, base: new THREE.Vector3(sp.x, 0, 0), phase: idx * 1.4 });
+        });
+      } else {
+        // Reação 2 H₂ + O₂ -> 2 H₂O (esferas indivisíveis se rearranjando!)
+        const oMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.28, metalness: 0.12 });
+        const hMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.25, metalness: 0.1 });
+        const oGeo = new THREE.SphereGeometry(0.54, 28, 20);
+        const hGeo = new THREE.SphereGeometry(0.32, 22, 16);
+        const specs = [
+          { geo: oGeo, mat: oMat, from: [1.35, 0.54, 0], to: [-1.45, 0, 0] },
+          { geo: oGeo, mat: oMat, from: [1.35, -0.54, 0], to: [1.45, 0, 0] },
+          { geo: hGeo, mat: hMat, from: [-1.85, 1.05, 0.25], to: [-2.05, 0.55, 0.2] },
+          { geo: hGeo, mat: hMat, from: [-1.2, 1.05, 0.25], to: [-2.05, -0.55, -0.2] },
+          { geo: hGeo, mat: hMat, from: [-1.85, -1.05, -0.25], to: [2.05, 0.55, -0.2] },
+          { geo: hGeo, mat: hMat, from: [-1.2, -1.05, -0.25], to: [2.05, -0.55, 0.2] },
+        ];
+        specs.forEach((sp) => {
+          const m = new THREE.Mesh(sp.geo, sp.mat);
+          world.add(m);
+          animEntries.push({
+            kind: 'daltonReact',
+            obj: m,
+            from: new THREE.Vector3(...sp.from),
+            to: new THREE.Vector3(...sp.to),
+          });
+        });
+      }
     } else if (mode === 'thomson') {
+      const fieldOn = Boolean(state.thomsonField);
       const body = new THREE.Mesh(
-        new THREE.SphereGeometry(1.75, 36, 28),
+        new THREE.SphereGeometry(1.65, 36, 28),
         new THREE.MeshPhysicalMaterial({
           color: 0xdb2777,
           transparent: true,
-          opacity: 0.42,
-          roughness: 0.18,
+          opacity: 0.38,
+          roughness: 0.15,
           side: THREE.DoubleSide,
         }),
       );
+      body.position.x = fieldOn ? -0.18 : 0;
       world.add(body);
-      const eGeo = new THREE.SphereGeometry(0.16, 14, 12);
+
+      const eGeo = new THREE.SphereGeometry(0.15, 14, 12);
       const pts = [
-        [0.8, 0.5, 0.6], [-0.9, 0.4, 0.5], [0.2, -0.9, 0.7], [-0.5, -0.6, -0.8],
-        [0.9, -0.3, -0.6], [-0.2, 1.0, -0.5], [0.1, 0.1, 1.1], [-0.3, 0.2, -1.0],
+        [0.75, 0.45, 0.55], [-0.82, 0.38, 0.45], [0.2, -0.82, 0.65], [-0.48, -0.55, -0.72],
+        [0.82, -0.28, -0.55], [-0.18, 0.92, -0.45], [0.1, 0.1, 1.02], [-0.28, 0.18, -0.92],
       ];
       pts.forEach(([x, y, z], idx) => {
         const m = new THREE.Mesh(eGeo, electronMat);
-        m.position.set(x, y, z);
+        const sx = x + (fieldOn ? 0.55 : 0);
+        m.position.set(sx, y, z);
         world.add(m);
-        animEntries.push({ kind: 'vibrate', obj: m, base: new THREE.Vector3(x, y, z), phase: idx });
+        animEntries.push({ kind: 'vibrate', obj: m, base: new THREE.Vector3(sx, y, z), phase: idx });
       });
+
+      if (fieldOn) {
+        // Placas do campo elétrico (- azul à esquerda, + vermelha à direita)
+        const negPlate = new THREE.Mesh(
+          new THREE.BoxGeometry(0.14, 3.2, 2.2),
+          new THREE.MeshStandardMaterial({ color: 0x0284c7, transparent: true, opacity: 0.42 }),
+        );
+        negPlate.position.set(-3.1, 0, 0);
+        world.add(negPlate);
+
+        const posPlate = new THREE.Mesh(
+          new THREE.BoxGeometry(0.14, 3.2, 2.2),
+          new THREE.MeshStandardMaterial({ color: 0xef4444, transparent: true, opacity: 0.48 }),
+        );
+        posPlate.position.set(3.1, 0, 0);
+        world.add(posPlate);
+
+        // Feixe de raios catódicos (elétrons puxados para a placa positiva +)
+        const beamGeo = new THREE.SphereGeometry(0.09, 10, 10);
+        for (let k = 0; k < 6; k += 1) {
+          const m = new THREE.Mesh(beamGeo, electronMat);
+          world.add(m);
+          animEntries.push({ kind: 'cathode', obj: m, laneY: (k - 2.5) * 0.34, laneZ: ((k % 3) - 1) * 0.3, phase: k * 0.17 });
+        }
+      }
     } else if (mode === 'rutherford') {
       const nuc = new THREE.Mesh(new THREE.SphereGeometry(0.24, 20, 16), protonMat);
       world.add(nuc);
@@ -212,6 +287,84 @@ export function mountAtom3D(container) {
       );
       photonMesh.visible = false;
       world.add(photonMesh);
+    } else if (mode === 'cloud') {
+      // Núcleo minúsculo no centro da nuvem eletrônica
+      const nuc = new THREE.Mesh(new THREE.SphereGeometry(0.16, 18, 14), protonMat);
+      world.add(nuc);
+
+      const orb = state.cloudOrbital || '1s';
+      const count = 1500;
+      const positions = new Float32Array(count * 3);
+      const colors = new Float32Array(count * 3);
+      const cA = new THREE.Color(0x38bdf8);
+      const cB = new THREE.Color(0xa855f7);
+      const tmp = new THREE.Color();
+
+      for (let i = 0; i < count; i += 1) {
+        const u1 = Math.random();
+        const u2 = Math.random();
+        const u3 = Math.random();
+        let x;
+        let y;
+        let z;
+        let mix = 0;
+
+        if (orb === '1s') {
+          // Distribuição esférica exponencial (mais densa perto do núcleo)
+          const r = -Math.log(Math.max(0.02, 1 - u1 * 0.96)) * 0.82;
+          const cosT = 2 * u2 - 1;
+          const sinT = Math.sqrt(Math.max(0, 1 - cosT * cosT));
+          const phi = u3 * Math.PI * 2;
+          x = r * sinT * Math.cos(phi);
+          y = r * cosT;
+          z = r * sinT * Math.sin(phi);
+          mix = Math.min(1, r / 2.8);
+        } else if (orb === '2p') {
+          // Dois lóbulos opostos ao longo do eixo Y (com plano nodal no centro)
+          const sign = i % 2 === 0 ? 1 : -1;
+          const r = 0.4 + Math.pow(u1, 0.72) * 2.35;
+          const theta = Math.acos(Math.pow(u2, 0.45)); // concentrado perto dos polos
+          const phi = u3 * Math.PI * 2;
+          x = r * Math.sin(theta) * Math.cos(phi) * 0.65;
+          y = sign * r * Math.cos(theta);
+          z = r * Math.sin(theta) * Math.sin(phi) * 0.65;
+          mix = sign > 0 ? 0.15 : 0.85;
+        } else {
+          // Orbital 3d (quatro lóbulos em trevo no plano XY com volume em Z)
+          const lobe = i % 4;
+          const baseAng = lobe * (Math.PI / 2) + Math.PI / 4;
+          const r = 0.45 + Math.pow(u1, 0.75) * 2.4;
+          const spread = (u2 - 0.5) * 0.68;
+          const zOff = (u3 - 0.5) * 0.85 * (r / 2.4);
+          x = Math.cos(baseAng + spread) * r;
+          y = Math.sin(baseAng + spread) * r;
+          z = zOff;
+          mix = lobe % 2 === 0 ? 0.15 : 0.85;
+        }
+
+        positions[i * 3] = x;
+        positions[i * 3 + 1] = y;
+        positions[i * 3 + 2] = z;
+        tmp.copy(cA).lerp(cB, mix);
+        colors[i * 3] = tmp.r;
+        colors[i * 3 + 1] = tmp.g;
+        colors[i * 3 + 2] = tmp.b;
+      }
+
+      const cloudGeo = new THREE.BufferGeometry();
+      cloudGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      cloudGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const cloudMat = new THREE.PointsMaterial({
+        size: 0.085,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const cloudPoints = new THREE.Points(cloudGeo, cloudMat);
+      world.add(cloudPoints);
+      animEntries.push({ kind: 'cloud', obj: cloudPoints });
     }
   }
 
@@ -244,6 +397,16 @@ export function mountAtom3D(container) {
         } else {
           item.obj.position.set(x, item.laneY, 0);
         }
+      } else if (item.kind === 'daltonReact') {
+        const phase = (Math.sin(t * 0.9 - Math.PI / 2) + 1) / 2;
+        const ease = phase * phase * (3 - 2 * phase);
+        item.obj.position.lerpVectors(item.from, item.to, ease);
+      } else if (item.kind === 'cathode') {
+        const u = (t * 0.75 + item.phase) % 1;
+        item.obj.position.set(0.6 + u * 2.35, item.laneY * (1 - u * 0.3), item.laneZ * (1 - u * 0.3));
+      } else if (item.kind === 'cloud') {
+        item.obj.rotation.y = t * 0.26;
+        item.obj.rotation.x = Math.sin(t * 0.18) * 0.16;
       }
     }
 
@@ -284,7 +447,10 @@ export function mountAtom3D(container) {
         nextState.protons !== state.protons ||
         nextState.neutrons !== state.neutrons ||
         nextState.electrons !== state.electrons ||
-        nextState.bohrLevel !== state.bohrLevel;
+        nextState.bohrLevel !== state.bohrLevel ||
+        nextState.daltonDemo !== state.daltonDemo ||
+        nextState.thomsonField !== state.thomsonField ||
+        nextState.cloudOrbital !== state.cloudOrbital;
       state = { ...state, ...nextState };
       if (changed) rebuild();
     },

@@ -10,29 +10,31 @@ const SUBSTANCES = {
     max: 140,
     initial: 25,
     solidFloats: true,
+    solidStyle: 'ice',
     presets: [
-      [-20, '−20 °C (Sólido)'],
+      [-20, '−20 °C (Gelo)'],
       [0, '0 °C (Fusão)'],
       [25, '25 °C (Líquido)'],
       [100, '100 °C (Ebulição)'],
-      [120, '120 °C (Gasoso)'],
+      [120, '120 °C (Vapor)'],
     ],
     notes: {
-      solid: 'As moléculas de água formam um retículo hexagonal aberto (por ligações de hidrogênio) e vibram em posições fixas. Por ser mais aberto, o gelo é menos denso que a água líquida.',
-      melting: 'A 0 °C (1 atm), gelo e água líquida coexistem — e o gelo flutua! Durante a fusão, a energia fornecida rompe parte da rede cristalina sem elevar a temperatura.',
+      solid: 'Abaixo de 0 °C, a água forma gelo: um retículo hexagonal aberto (por ligações de hidrogênio) no qual as moléculas vibram em posições fixas. Por ser mais aberto, o gelo é menos denso que a água líquida.',
+      melting: 'A 0 °C (1 atm), o cubo de gelo e a água líquida coexistem — e o gelo flutua! Durante a fusão, a energia fornecida rompe parte da rede cristalina sem elevar a temperatura.',
       liquid: 'As partículas ficam próximas, mas deslizam continuamente umas sobre as outras. O líquido tem volume definido e assume o formato do recipiente.',
       boiling: 'A 100 °C (1 atm), líquido e vapor coexistem no patamar de ebulição. As partículas mais energéticas vencem as atrações e escapam como gás.',
-      gas: 'Acima de 100 °C, as partículas movem-se rapidamente em todas as direções, muito mais afastadas, ocupando todo o volume do recipiente.',
+      gas: 'Acima de 100 °C, o vapor de água move-se rapidamente em todas as direções, muito mais afastado, ocupando todo o volume do recipiente.',
     },
   },
   ethanol: {
-    name: 'Etanol (C₂H₅OH)',
+    name: 'Álcool etílico / Etanol (C₂H₅OH)',
     mp: -114,
     bp: 78,
     min: -140,
     max: 115,
     initial: 25,
     solidFloats: false,
+    solidStyle: 'crystal',
     presets: [
       [-130, '−130 °C (Sólido)'],
       [-114, '−114 °C (Fusão)'],
@@ -41,11 +43,108 @@ const SUBSTANCES = {
       [100, '100 °C (Gasoso)'],
     ],
     notes: {
-      solid: 'Abaixo de −114 °C, o etanol solidifica com partículas compactas vibrando em posições organizadas.',
-      melting: 'A −114 °C, etanol sólido e líquido coexistem. Diferente da água, o etanol sólido é mais denso e fica na parte inferior.',
-      liquid: 'Entre −114 °C e 78 °C, o etanol é líquido — suas moléculas escorregam com facilidade umas sobre as outras.',
-      boiling: 'A 78 °C (1 atm), o etanol entra em ebulição — bem abaixo da água (100 °C), o que permite separá-los por destilação.',
+      solid: 'Abaixo de −114 °C, o etanol solidifica em um bloco compacto com partículas vibrando em posições organizadas.',
+      melting: 'A −114 °C, etanol sólido e líquido coexistem. Diferente da água, o etanol sólido é mais denso e fica no fundo.',
+      liquid: 'Entre −114 °C e 78 °C (inclusive a 25 °C), o etanol é líquido — suas moléculas escorregam com facilidade umas sobre as outras.',
+      boiling: 'A 78 °C (1 atm), o etanol entra em ebulição bem abaixo da água (100 °C), o que permite separá-los por destilação.',
       gas: 'Acima de 78 °C, o vapor de etanol preenche todo o recipiente com grande agitação térmica.',
+    },
+  },
+  acetone: {
+    name: 'Acetona (C₃H₆O)',
+    mp: -95,
+    bp: 56,
+    min: -120,
+    max: 90,
+    initial: 25,
+    solidFloats: false,
+    solidStyle: 'crystal',
+    presets: [
+      [-110, '−110 °C (Sólido)'],
+      [-95, '−95 °C (Fusão)'],
+      [25, '25 °C (Líquido)'],
+      [56, '56 °C (Ebulição)'],
+      [75, '75 °C (Gasoso)'],
+    ],
+    notes: {
+      solid: 'Abaixo de −95 °C, a acetona forma um sólido cristalino rígido com baixa agitação térmica.',
+      melting: 'A −95 °C, o bloco sólido de acetona funde gradualmente mantendo a temperatura constante.',
+      liquid: 'À temperatura ambiente (25 °C), a acetona é um líquido bastante volátil porque suas atrações intermoleculares são mais fracas que as da água.',
+      boiling: 'A apenas 56 °C (1 atm), a acetona já entra em ebulição — por isso evapora tão rápido na pele.',
+      gas: 'Acima de 56 °C, as moléculas de acetona movem-se livremente na fase gasosa.',
+    },
+  },
+  oxygen: {
+    name: 'Oxigênio (O₂)',
+    mp: -219,
+    bp: -183,
+    min: -240,
+    max: 40,
+    initial: 25,
+    solidFloats: false,
+    solidStyle: 'cryo',
+    presets: [
+      [-230, '−230 °C (Sólido)'],
+      [-219, '−219 °C (Fusão)'],
+      [-200, '−200 °C (Líquido)'],
+      [-183, '−183 °C (Ebulição)'],
+      [25, '25 °C (Gasoso)'],
+    ],
+    notes: {
+      solid: 'Somente em temperaturas criogênicas (abaixo de −219 °C) o oxigênio forma um sólido cristalino azulado.',
+      melting: 'A −219 °C, o oxigênio sólido funde no patamar de fusão formando oxigênio líquido.',
+      liquid: 'Entre −219 °C e −183 °C, o oxigênio existe como líquido azul-claro (usado em cilindros hospitalares e foguetes).',
+      boiling: 'A −183 °C, o oxigênio líquido entra em ebulição e vaporiza rapidamente.',
+      gas: 'À temperatura ambiente (25 °C), o oxigênio já está muito acima do ponto de ebulição (−183 °C) — por isso é um gás no ar que respiramos.',
+    },
+  },
+  mercury: {
+    name: 'Mercúrio (Hg)',
+    mp: -39,
+    bp: 357,
+    min: -70,
+    max: 420,
+    initial: 25,
+    solidFloats: false,
+    solidStyle: 'metal',
+    presets: [
+      [-55, '−55 °C (Sólido)'],
+      [-39, '−39 °C (Fusão)'],
+      [25, '25 °C (Líquido)'],
+      [357, '357 °C (Ebulição)'],
+      [390, '390 °C (Gasoso)'],
+    ],
+    notes: {
+      solid: 'Abaixo de −39 °C, o mercúrio solidifica formando um bloco metálico prateado rígido.',
+      melting: 'A −39 °C, o mercúrio sólido funde — um ponto de fusão baixíssimo para um metal.',
+      liquid: 'Entre −39 °C e 357 °C, o mercúrio é o único metal líquido à temperatura ambiente (25 °C), muito citado em termômetros antigos.',
+      boiling: 'A 357 °C (1 atm), o mercúrio entra em ebulição no patamar de mudança de estado.',
+      gas: 'Acima de 357 °C, os átomos de mercúrio formam vapor metálico preenchendo toda a câmara.',
+    },
+  },
+  salt: {
+    name: 'Sal de cozinha (NaCl)',
+    mp: 801,
+    bp: 1465,
+    min: 20,
+    max: 1650,
+    initial: 25,
+    step: 1,
+    solidFloats: false,
+    solidStyle: 'salt',
+    presets: [
+      [25, '25 °C (Sólido)'],
+      [801, '801 °C (Fusão)'],
+      [1100, '1100 °C (Líquido)'],
+      [1465, '1465 °C (Ebulição)'],
+      [1580, '1580 °C (Gasoso)'],
+    ],
+    notes: {
+      solid: 'À temperatura ambiente até 800 °C, o sal de cozinha (NaCl) forma cristais cúbicos rígidos mantidos por fortes ligações iônicas.',
+      melting: 'Somente a 801 °C o sal puro atinge o ponto de fusão e começa a derreter em sal fundido (diferente de dissolver na água!).',
+      liquid: 'Entre 801 °C e 1464 °C, o NaCl fundido é um líquido incandescente com íons móveis.',
+      boiling: 'A 1465 °C, o cloreto de sódio líquido entra em ebulição mantendo a temperatura constante no patamar.',
+      gas: 'Acima de 1465 °C, as partículas se dispersam em estado gasoso de altíssima energia.',
     },
   },
   iron: {
@@ -57,6 +156,7 @@ const SUBSTANCES = {
     initial: 25,
     step: 1,
     solidFloats: false,
+    solidStyle: 'metal',
     presets: [
       [25, '25 °C (Sólido)'],
       [1538, '1538 °C (Fusão)'],
@@ -65,7 +165,7 @@ const SUBSTANCES = {
       [3050, '3050 °C (Gasoso)'],
     ],
     notes: {
-      solid: 'A temperatura ambiente até 1537 °C, o ferro mantém uma rede metálica rígida; aquecê-lo aumenta a vibração dos átomos.',
+      solid: 'Da temperatura ambiente até 1537 °C, o ferro mantém uma rede metálica rígida; aquecê-lo aumenta a vibração dos átomos no bloco.',
       melting: 'A 1538 °C, o ferro atinge o ponto de fusão: a rede metálica se desfaz gradualmente mantendo a temperatura constante.',
       liquid: 'Entre 1538 °C e 2861 °C, o ferro fundido flui como líquido incandescente, com átomos muito próximos mas móveis.',
       boiling: 'A 2862 °C, o ferro líquido vaporiza no patamar de ebulição.',
@@ -349,7 +449,7 @@ export function particles({ form, visual, result, example }) {
   function sync3DState() {
     if (!part3d) return;
     const normT = clamp((temperature - sub.min) / (sub.max - sub.min), 0, 1);
-    part3d.update({ phase, normT, solidFloats: sub.solidFloats, paused });
+    part3d.update({ phase, normT, solidFloats: sub.solidFloats, solidStyle: sub.solidStyle || 'ice', paused });
   }
 
   async function ensurePart3D() {
@@ -449,9 +549,83 @@ export function particles({ form, visual, result, example }) {
       }
     }
 
-    // Linhas sutis de ligação cristalina entre vizinhos sólidos
+    // Bloco macroscópico de gelo / cristal sólido envolvendo as partículas sólidas
     if (solidCoords.length > 1) {
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.28)';
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const sc of solidCoords) {
+        if (sc.x < minX) minX = sc.x;
+        if (sc.x > maxX) maxX = sc.x;
+        if (sc.y < minY) minY = sc.y;
+        if (sc.y > maxY) maxY = sc.y;
+      }
+      const pad = 16;
+      const bx = minX - pad;
+      const by = minY - pad;
+      const bw = maxX - minX + pad * 2;
+      const bh = maxY - minY + pad * 2;
+      const st = sub.solidStyle || 'ice';
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, st === 'salt' ? 6 : 12);
+      const blockGrad = ctx.createLinearGradient(bx, by, bx + bw, by + bh);
+      if (st === 'ice' || st === 'cryo') {
+        blockGrad.addColorStop(0, 'rgba(186, 230, 253, 0.34)');
+        blockGrad.addColorStop(0.5, 'rgba(125, 211, 252, 0.22)');
+        blockGrad.addColorStop(1, 'rgba(56, 189, 248, 0.30)');
+      } else if (st === 'metal') {
+        blockGrad.addColorStop(0, 'rgba(203, 213, 225, 0.34)');
+        blockGrad.addColorStop(1, 'rgba(100, 116, 139, 0.28)');
+      } else if (st === 'salt') {
+        blockGrad.addColorStop(0, 'rgba(248, 250, 252, 0.32)');
+        blockGrad.addColorStop(1, 'rgba(203, 213, 225, 0.22)');
+      } else {
+        blockGrad.addColorStop(0, 'rgba(165, 243, 252, 0.28)');
+        blockGrad.addColorStop(1, 'rgba(99, 102, 241, 0.20)');
+      }
+      ctx.fillStyle = blockGrad;
+      ctx.fill();
+
+      // Reflexos diagonais cristalinos de cubo de gelo
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.beginPath();
+      ctx.moveTo(bx + bw * 0.12, by);
+      ctx.lineTo(bx + bw * 0.34, by);
+      ctx.lineTo(bx + bw * 0.08, by + bh);
+      ctx.lineTo(bx - bw * 0.06, by + bh);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(bx + bw * 0.52, by);
+      ctx.lineTo(bx + bw * 0.62, by);
+      ctx.lineTo(bx + bw * 0.38, by + bh);
+      ctx.lineTo(bx + bw * 0.28, by + bh);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      ctx.strokeStyle = st === 'metal' ? 'rgba(226, 232, 240, 0.65)' : 'rgba(186, 230, 253, 0.72)';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      // Rótulo discreto no canto do bloco ("Cubo de gelo" para água, "Bloco sólido" para os demais)
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.9)';
+      ctx.font = '600 10px -apple-system, BlinkMacSystemFont, Inter Variable, system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      const solidLabel = subKey === 'water'
+        ? (phase === 'melting' ? 'Gelo flutuando' : 'Bloco de gelo')
+        : (st === 'salt' ? 'Cristal de sal' : st === 'metal' ? 'Bloco metálico' : 'Bloco sólido');
+      ctx.fillText(solidLabel, bx + 8, by + 6);
+      ctx.restore();
+
+      // Linhas sutis de ligação cristalina entre vizinhos sólidos
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.36)';
       ctx.lineWidth = 1.2;
       for (let i = 0; i < solidCoords.length; i += 1) {
         for (let j = i + 1; j < solidCoords.length; j += 1) {
