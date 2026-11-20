@@ -74,13 +74,13 @@ export const SIMULATIONS = [
   {
     id: 'lancamentos',
     title: 'Lançamento Oblíquo, Vertical e Horizontal',
-    subtitle: 'Como ângulo, velocidade inicial e gravidade definem trajetória, altura máxima e alcance',
+    subtitle: 'Compare trajetórias, vetores vₓ e vᵧ, altura máxima e alcance sob diferentes ângulos e gravidades.',
     grade: '9º ano',
     grades: ['9º ano'],
     discipline: 'Física',
     area: 'Mecânica',
-    status: 'planned',
-    href: null,
+    status: 'available',
+    href: './simulacoes/praticas/index.html#lancamentos',
   },
   {
     id: 'optica-lentes-corretivas',
@@ -140,7 +140,7 @@ export const SIMULATIONS = [
   {
     id: 'ondas-luz-cores',
     title: 'Ondas, Luz, Cores e Espectro Eletromagnético',
-    subtitle: 'Varie frequência e comprimento de onda no espectro eletromagnético e misture luzes RGB.',
+    subtitle: 'Explore a decomposição da luz em um prisma 3D, ondas no espectro eletromagnético e mistura RGB.',
     grade: '9º ano',
     grades: ['9º ano'],
     discipline: 'Física',
