@@ -23,6 +23,16 @@ export function initLabShell() {
   const themeBtn = document.getElementById('btn-theme');
   const projectorBtn = document.getElementById('btn-projector');
   const fullscreenBtn = document.getElementById('btn-fullscreen');
+  const backBtn = document.getElementById('btn-back');
+
+  if (backBtn) {
+    backBtn.addEventListener('click', (event) => {
+      if (document.referrer && new URL(document.referrer).origin === window.location.origin && window.history.length > 1) {
+        event.preventDefault();
+        window.history.back();
+      }
+    });
+  }
 
   if (themeBtn) {
     themeBtn.setAttribute('aria-pressed', String(isDarkTheme()));

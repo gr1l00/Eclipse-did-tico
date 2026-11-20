@@ -285,6 +285,7 @@ function drawHeatingCurve(canvas, temperature, phase, sub) {
 }
 
 export function particles({ form, visual, result, example }) {
+  let renderMode = '3d';
   let subKey = 'water';
   let sub = SUBSTANCES[subKey];
   const state = createParticlesState();
@@ -292,7 +293,11 @@ export function particles({ form, visual, result, example }) {
   let paused = reduceMotion.matches;
 
   function buildForm() {
-    form.innerHTML = `${select('substance', 'Substância', Object.entries(SUBSTANCES).map(([k, s]) => [k, s.name]))}
+    form.innerHTML = `${select('renderMode', 'Visualização', [
+      ['3d', '3D · Câmara de vidro'],
+      ['2d', '2D · Termômetro + Câmara'],
+    ])}
+      ${select('substance', 'Substância', Object.entries(SUBSTANCES).map(([k, s]) => [k, s.name]))}
       ${range('temperature', 'Temperatura (°C)', sub.min, sub.max, sub.initial, sub.step || 1)}
       <div class="lab-actions" id="temp-presets">
         ${sub.presets.map(([temp, label]) => `<button type="button" data-temperature="${temp}">${label}</button>`).join('')}
@@ -301,6 +306,7 @@ export function particles({ form, visual, result, example }) {
         <button type="button" data-action="pause" aria-pressed="${paused}">${paused ? 'Animar' : 'Pausar'}</button>
         ${resetButton}
       </div>`;
+    form.elements.renderMode.value = renderMode;
     form.elements.substance.value = subKey;
   }
 
@@ -311,13 +317,17 @@ export function particles({ form, visual, result, example }) {
       <strong id="phase-name"></strong>
       <span id="sub-badge" class="lab-badge"></span>
     </div>
-    <canvas id="particle-view" width="${W * 1.5}" height="${H * 1.5}" role="img" aria-label="Simulação das partículas e termômetro" aria-describedby="result"></canvas>
+    <div id="part-3d-host" style="width:100%;height:310px;border-radius:10px;overflow:hidden;cursor:grab"></div>
+    <p id="part-3d-hint" class="lab-note">Arraste para girar a câmara de vidro em 3D e observe o retículo cristalino e a agitação térmica.</p>
+    <canvas id="particle-view" width="${W * 1.5}" height="${H * 1.5}" hidden role="img" aria-label="Simulação das partículas e termômetro" aria-describedby="result"></canvas>
     <div class="heating-curve-wrap">
       <div class="lab-caption"><span>Curva de aquecimento (1 atm)</span><span id="kinetic-readout"></span></div>
       <canvas id="heating-curve" height="104" aria-label="Curva de aquecimento mostrando os patamares de fusão e ebulição"></canvas>
     </div>
     <p class="lab-note">Modelo submicroscópico esquemático (fora de escala). Na água, o gelo forma uma rede hexagonal aberta e menos densa que o líquido.</p>`;
 
+  const host3D = visual.querySelector('#part-3d-host');
+  const hint3D = visual.querySelector('#part-3d-hint');
   const canvas = visual.querySelector('#particle-view');
   const ctx = canvas.getContext('2d');
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -332,6 +342,32 @@ export function particles({ form, visual, result, example }) {
   let elapsed = 0;
   let temperature = sub.initial;
   let phase = phaseAt(temperature, sub);
+  let part3d = null;
+  let part3dLoading = false;
+  let disposed = false;
+
+  function sync3DState() {
+    if (!part3d) return;
+    const normT = clamp((temperature - sub.min) / (sub.max - sub.min), 0, 1);
+    part3d.update({ phase, normT, solidFloats: sub.solidFloats, paused });
+  }
+
+  async function ensurePart3D() {
+    if (part3d) {
+      sync3DState();
+      return;
+    }
+    if (part3dLoading || disposed) return;
+    part3dLoading = true;
+    try {
+      const mod = await import('./particles3d.js');
+      if (disposed) return;
+      part3d = mod.mountParticles3D(host3D);
+      sync3DState();
+    } finally {
+      part3dLoading = false;
+    }
+  }
 
   function stepAndDraw(dt) {
     const dark = isDarkTheme();
@@ -458,6 +494,7 @@ export function particles({ form, visual, result, example }) {
   }
 
   function animate(now) {
+    if (renderMode === '3d') return;
     const dt = lastTime === undefined ? 0 : Math.min(0.05, (now - lastTime) / 1000);
     elapsed += dt;
     lastTime = now;
@@ -473,14 +510,20 @@ export function particles({ form, visual, result, example }) {
       pauseBtn.setAttribute('aria-pressed', String(paused));
       pauseBtn.textContent = paused ? 'Animar' : 'Pausar';
     }
-    if (!paused) {
-      frame = requestAnimationFrame(animate);
-    } else {
-      stepAndDraw(0);
+    sync3DState();
+    if (renderMode === '2d') {
+      if (!paused) {
+        frame = requestAnimationFrame(animate);
+      } else {
+        stepAndDraw(0);
+      }
     }
   }
 
   function update(event) {
+    if (event?.target === form.elements.renderMode) {
+      renderMode = form.elements.renderMode.value;
+    }
     if (event?.target === form.elements.substance) {
       subKey = form.elements.substance.value;
       sub = SUBSTANCES[subKey];
@@ -492,8 +535,13 @@ export function particles({ form, visual, result, example }) {
     phase = phaseAt(temperature, sub);
     setSlider(slider);
 
+    const is3D = renderMode === '3d';
+    host3D.hidden = !is3D;
+    hint3D.hidden = !is3D;
+    canvas.hidden = is3D;
+
     visual.querySelector('#phase-name').textContent = PHASE_LABELS[phase];
-    visual.querySelector('#sub-badge').textContent = `${sub.name} · 1 atm`;
+    visual.querySelector('#sub-badge').textContent = `${sub.name} · ${fmt(temperature)} °C`;
     const agitation = phase === 'solid' ? 'Agitação baixa (vibração fixa)'
       : phase === 'melting' ? 'Fusão: temperatura constante no patamar'
       : phase === 'liquid' ? 'Agitação média (deslizamento)'
@@ -503,7 +551,12 @@ export function particles({ form, visual, result, example }) {
     result.textContent = sub.notes[phase];
 
     drawHeatingCurve(curveCanvas, temperature, phase, sub);
-    stepAndDraw(0);
+    if (is3D) {
+      cancelAnimationFrame(frame);
+      ensurePart3D();
+    } else {
+      playback();
+    }
   }
 
   function bindHandlers() {
@@ -523,6 +576,7 @@ export function particles({ form, visual, result, example }) {
     };
     form.onreset = (event) => {
       event.preventDefault();
+      renderMode = '3d';
       subKey = 'water';
       sub = SUBSTANCES.water;
       buildForm();
@@ -543,14 +597,16 @@ export function particles({ form, visual, result, example }) {
 
   const stopTheme = onThemeChange(() => {
     drawHeatingCurve(curveCanvas, temperature, phase, sub);
-    stepAndDraw(0);
+    if (renderMode === '2d') stepAndDraw(0);
   });
 
   update();
   playback();
 
   return () => {
+    disposed = true;
     cancelAnimationFrame(frame);
+    part3d?.dispose();
     stopTheme();
   };
 }

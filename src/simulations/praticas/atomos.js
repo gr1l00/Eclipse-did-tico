@@ -308,7 +308,11 @@ function drawScene(ctx, state, t) {
 }
 
 export function atoms({ form, visual, result, example }) {
-  form.innerHTML = `${select('model', 'Modelo atômico', Object.entries(MODELS).map(([id, [name]]) => [id, name]))}
+  form.innerHTML = `${select('renderMode', 'Visualização', [
+    ['3d', '3D Interativo'],
+    ['2d', '2D Plano'],
+  ])}
+    ${select('model', 'Modelo atômico', Object.entries(MODELS).map(([id, [name]]) => [id, name]))}
     <div id="build-controls">
       ${range('protons', 'Prótons (Z)', 1, 18, 6)}
       ${range('neutrons', 'Nêutrons (N)', 0, 24, 6)}
@@ -327,7 +331,7 @@ export function atoms({ form, visual, result, example }) {
     </div>
     ${resetButton}`;
 
-  const { model, protons, neutrons, electrons } = form.elements;
+  const { renderMode, model, protons, neutrons, electrons } = form.elements;
   const builderControls = form.querySelector('#build-controls');
   const bohrControls = form.querySelector('#bohr-controls');
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -342,6 +346,9 @@ export function atoms({ form, visual, result, example }) {
   };
 
   let rafId = null;
+  let atom3d = null;
+  let atom3dLoading = false;
+  let disposed = false;
   const startTime = performance.now();
 
   visual.innerHTML = `
@@ -349,11 +356,16 @@ export function atoms({ form, visual, result, example }) {
       <strong id="atom-model-name"></strong>
       <span id="atom-scale-tag" class="lab-badge">Fora de escala</span>
     </div>
-    <div class="atom-stage-wrap">
+    <div id="atom-3d-host" style="width:100%;height:340px;border-radius:10px;overflow:hidden;cursor:grab"></div>
+    <p id="atom-3d-hint" class="lab-note">Arraste para girar o átomo em 3D e use o scroll para dar zoom.</p>
+    <div class="atom-stage-wrap" hidden>
       <canvas id="atom-canvas" width="${SIZE}" height="${SIZE}" role="img" aria-label="Representação animada do átomo"></canvas>
     </div>
     <div id="atom-details" class="atom-reading"></div>`;
 
+  const host3D = visual.querySelector('#atom-3d-host');
+  const hint3D = visual.querySelector('#atom-3d-hint');
+  const stage2D = visual.querySelector('.atom-stage-wrap');
   const canvas = visual.querySelector('#atom-canvas');
   const ctx = canvas.getContext('2d');
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -361,7 +373,25 @@ export function atoms({ form, visual, result, example }) {
   canvas.height = Math.round(SIZE * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+  async function ensureAtom3D() {
+    if (atom3d) {
+      atom3d.update(animState);
+      return;
+    }
+    if (atom3dLoading || disposed) return;
+    atom3dLoading = true;
+    try {
+      const mod = await import('./atom3d.js');
+      if (disposed) return;
+      atom3d = mod.mountAtom3D(host3D);
+      atom3d.update(animState);
+    } finally {
+      atom3dLoading = false;
+    }
+  }
+
   function renderFrame(now) {
+    if (renderMode.value === '3d') return;
     const t = reduceMotion.matches ? 0.5 : (now - startTime) / 1000;
     drawScene(ctx, animState, t);
     if (!reduceMotion.matches) {
@@ -396,9 +426,13 @@ export function atoms({ form, visual, result, example }) {
     const [name, description] = MODELS[model.value];
     const isBuild = model.value === 'builder';
     const isBohr = model.value === 'bohr';
+    const is3D = renderMode.value === '3d';
 
     builderControls.hidden = !isBuild;
     bohrControls.hidden = !isBohr;
+    host3D.hidden = !is3D;
+    hint3D.hidden = !is3D;
+    stage2D.hidden = is3D;
 
     visual.querySelector('#atom-model-name').textContent = name;
     const details = visual.querySelector('#atom-details');
@@ -429,7 +463,10 @@ export function atoms({ form, visual, result, example }) {
       result.textContent = description;
     }
 
-    if (reduceMotion.matches) {
+    cancelAnimationFrame(rafId);
+    if (is3D) {
+      ensureAtom3D();
+    } else {
       renderFrame(performance.now());
     }
   }
@@ -450,15 +487,30 @@ export function atoms({ form, visual, result, example }) {
     const bohrBtn = event.target.closest('[data-bohr]');
     if (bohrBtn) {
       const nowSec = (performance.now() - startTime) / 1000;
+      let photonKind = null;
       if (bohrBtn.dataset.bohr === 'absorb' && animState.bohrLevel < 3) {
         animState.bohrLevel += 1;
         animState.photonAnim = { kind: 'absorb', start: nowSec, angle: -0.4 };
+        photonKind = 'absorb';
       } else if (bohrBtn.dataset.bohr === 'emit' && animState.bohrLevel > 1) {
         animState.bohrLevel -= 1;
         animState.photonAnim = { kind: 'emit', start: nowSec, angle: -0.4 };
+        photonKind = 'emit';
       }
       update();
+      if (photonKind && atom3d) atom3d.triggerPhoton(photonKind);
     }
+  };
+
+  form.onreset = (event) => {
+    event.preventDefault();
+    renderMode.value = '3d';
+    model.value = 'builder';
+    protons.value = '6';
+    neutrons.value = '6';
+    electrons.value = '6';
+    animState.bohrLevel = 1;
+    update();
   };
 
   example.onclick = () => {
@@ -470,14 +522,15 @@ export function atoms({ form, visual, result, example }) {
   };
 
   const stopTheme = onThemeChange(() => {
-    if (reduceMotion.matches) renderFrame(performance.now());
+    if (renderMode.value === '2d' && reduceMotion.matches) renderFrame(performance.now());
   });
 
   update();
-  renderFrame(performance.now());
 
   return () => {
+    disposed = true;
     cancelAnimationFrame(rafId);
+    atom3d?.dispose();
     stopTheme();
   };
 }

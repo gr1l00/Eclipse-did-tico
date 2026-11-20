@@ -229,9 +229,11 @@ function roundedHexPath(ctx, cx, cy, rx, ry, corner = 16) {
 
 function cellsLab({ form, visual, result }) {
   form.innerHTML = `${select('view', 'Visualização', [
-    ['both', 'Comparar lado a lado'],
-    ['animal', 'Célula Animal'],
-    ['plant', 'Célula Vegetal'],
+    ['3d-plant', '3D · Célula Vegetal (corte)'],
+    ['3d-animal', '3D · Célula Animal (corte)'],
+    ['both', '2D · Comparar lado a lado'],
+    ['animal', '2D · Célula Animal'],
+    ['plant', '2D · Célula Vegetal'],
   ])}
   <div class="lab-field"><label>Organela em destaque</label></div>
   <div class="bio-chips" id="org-chips">
@@ -244,12 +246,16 @@ function cellsLab({ form, visual, result }) {
   const H = 326;
   visual.innerHTML = `
     <div class="lab-caption">
-      <strong id="cell-title">Célula Animal × Célula Vegetal</strong>
-      <span id="cell-tag" class="lab-badge">Clique nas organelas</span>
+      <strong id="cell-title">Célula Vegetal 3D (corte)</strong>
+      <span id="cell-tag" class="lab-badge">Presente em ambas</span>
     </div>
-    <canvas id="cell-canvas" width="${W}" height="${H}" class="bio-canvas bio-canvas--interactive" role="img" aria-label="Ilustração interativa de célula animal e célula vegetal"></canvas>
+    <div id="cell-3d-host" class="bio-canvas" style="height:340px;overflow:hidden;cursor:grab"></div>
+    <canvas id="cell-canvas" width="${W}" height="${H}" class="bio-canvas bio-canvas--interactive" hidden role="img" aria-label="Ilustração interativa de célula animal e célula vegetal"></canvas>
+    <p id="cell-3d-hint" class="lab-note">Arraste para girar a célula em 3D, use o scroll para zoom e clique nas organelas ao lado para destacar.</p>
     <p class="lab-note">* Exclusivas da célula vegetal: parede celular de celulose, cloroplastos e grande vacúolo central.</p>`;
 
+  const host3D = visual.querySelector('#cell-3d-host');
+  const hint3D = visual.querySelector('#cell-3d-hint');
   const canvas = visual.querySelector('#cell-canvas');
   const ctx = canvas.getContext('2d');
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -262,7 +268,29 @@ function cellsLab({ form, visual, result }) {
   let selectedOrg = 'nucleo';
   let hitZones = [];
   let rafId = null;
+  let cell3d = null;
+  let cell3dLoading = false;
+  let disposed = false;
   const startTime = performance.now();
+
+  async function ensureCell3D(type) {
+    if (cell3d) {
+      cell3d.setCellType(type);
+      cell3d.setHighlight(selectedOrg);
+      return;
+    }
+    if (cell3dLoading || disposed) return;
+    cell3dLoading = true;
+    try {
+      const mod = await import('./cell3d.js');
+      if (disposed) return;
+      cell3d = mod.mountCell3D(host3D);
+      cell3d.setCellType(viewSelect.value === '3d-animal' ? 'animal' : 'plant');
+      cell3d.setHighlight(selectedOrg);
+    } finally {
+      cell3dLoading = false;
+    }
+  }
 
   function drawAnimalCell(cx, cy, scale, t, zones) {
     const hl = (id) => selectedOrg === id;
@@ -434,6 +462,7 @@ function cellsLab({ form, visual, result }) {
   }
 
   function renderFrame(now) {
+    if (viewSelect.value.startsWith('3d-')) return;
     const t = reduceMotion.matches ? 0 : (now - startTime) / 1000;
     const bg = ctx.createRadialGradient(W / 2, H / 2, 24, W / 2, H / 2, W * 0.75);
     bg.addColorStop(0, '#0e1a2e');
@@ -463,11 +492,22 @@ function cellsLab({ form, visual, result }) {
     });
 
     const view = viewSelect.value;
-    visual.querySelector('#cell-title').textContent =
-      view === 'both' ? 'Célula Animal × Célula Vegetal' : view === 'animal' ? 'Célula Animal' : 'Célula Vegetal';
+    const is3D = view.startsWith('3d-');
+    host3D.hidden = !is3D;
+    hint3D.hidden = !is3D;
+    canvas.hidden = is3D;
+
+    const titles = {
+      '3d-plant': 'Célula Vegetal 3D (corte)',
+      '3d-animal': 'Célula Animal 3D (corte)',
+      both: 'Célula Animal × Célula Vegetal',
+      animal: 'Célula Animal',
+      plant: 'Célula Vegetal',
+    };
+    visual.querySelector('#cell-title').textContent = titles[view] || 'Célula';
 
     const tag = visual.querySelector('#cell-tag');
-    if (org.plantOnly && view === 'animal') {
+    if (org.plantOnly && (view === 'animal' || view === '3d-animal')) {
       tag.textContent = 'Ausente na célula animal';
       tag.className = 'lab-badge lab-badge--warn';
     } else if (org.plantOnly) {
@@ -479,7 +519,13 @@ function cellsLab({ form, visual, result }) {
     }
 
     result.textContent = `${org.name}: ${org.desc}`;
-    if (reduceMotion.matches) renderFrame(performance.now());
+
+    cancelAnimationFrame(rafId);
+    if (is3D) {
+      ensureCell3D(view === '3d-animal' ? 'animal' : 'plant');
+    } else {
+      renderFrame(performance.now());
+    }
   }
 
   canvas.addEventListener('click', (event) => {
@@ -511,19 +557,20 @@ function cellsLab({ form, visual, result }) {
   };
   form.onreset = (event) => {
     event.preventDefault();
-    viewSelect.value = 'both';
+    viewSelect.value = '3d-plant';
     selectedOrg = 'nucleo';
     updateUI();
   };
 
   const stopTheme = onThemeChange(() => {
-    if (reduceMotion.matches) renderFrame(performance.now());
+    if (!viewSelect.value.startsWith('3d-') && reduceMotion.matches) renderFrame(performance.now());
   });
   updateUI();
-  renderFrame(performance.now());
 
   return () => {
+    disposed = true;
     cancelAnimationFrame(rafId);
+    cell3d?.dispose();
     stopTheme();
   };
 }

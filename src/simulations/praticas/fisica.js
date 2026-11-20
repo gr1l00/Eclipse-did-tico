@@ -260,7 +260,6 @@ function circuitsLab({ form, visual, result }) {
       <span id="cir-badge" class="lab-badge lab-badge--accent">Ligado</span>
     </div>
     <canvas id="cir-canvas" width="${W}" height="${H}" class="phys-canvas bio-canvas--interactive" role="img" aria-label="Simulação animada de circuito elétrico em série ou paralelo"></canvas>
-    <p class="lab-note">Dica: você também pode clicar direto no interruptor ou em qualquer lâmpada no circuito.</p>
     <div class="phys-metrics">
       <div class="phys-metric"><span>Resistência eq.</span><strong id="m-req">24 Ω</strong></div>
       <div class="phys-metric"><span>Corrente total</span><strong id="m-cur">0,5 A</strong></div>
@@ -447,6 +446,15 @@ function circuitsLab({ form, visual, result }) {
       ctx.lineTo(rightX, branchYs[0]);
       ctx.stroke();
 
+      const activeIndices = c.lamps.map((l, i) => (l.on ? i : -1)).filter((i) => i >= 0);
+      if (activeIndices.length > 0) {
+        const topActiveY = branchYs[activeIndices[0]];
+        drawElectronsAlong(
+          [[rightX, topActiveY], [rightX, botY], [leftX, botY], [leftX, topActiveY]],
+          c.totalI * 0.65,
+        );
+      }
+
       branchYs.forEach((by, idx) => {
         ctx.strokeStyle = c.lamps[idx].broken ? 'rgba(239, 68, 68, 0.35)' : 'rgba(148, 163, 184, 0.55)';
         ctx.beginPath();
@@ -457,7 +465,6 @@ function circuitsLab({ form, visual, result }) {
         if (c.lamps[idx].on) drawElectronsAlong([[leftX, by], [rightX, by]], c.lamps[idx].current);
         drawBulb(W / 2, by, idx, c.lamps[idx]);
       });
-      drawElectronsAlong([[rightX, branchYs[branchYs.length - 1]], [rightX, botY], [leftX, botY], [leftX, branchYs[branchYs.length - 1]]], c.totalI * 0.6);
     }
 
     // Fonte (bateria)
@@ -481,12 +488,6 @@ function circuitsLab({ form, visual, result }) {
     const swRight = swX + 24;
     ctx.fillStyle = '#0c1526';
     ctx.fillRect(swLeft - 2, botY - 26, 52, 34);
-
-    // Base do interruptor
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
-    ctx.beginPath();
-    ctx.roundRect(swLeft - 6, botY + 6, 60, 12, 5);
-    ctx.fill();
 
     // Alavanca articulada girando de 0 rad (fechado) até -0.72 rad (aberto)
     const leverAngle = -switchAnim * 0.72;
@@ -528,10 +529,6 @@ function circuitsLab({ form, visual, result }) {
       }
     }
 
-    ctx.fillStyle = 'rgba(203, 213, 225, 0.75)';
-    ctx.font = '500 10.5px system-ui';
-    ctx.textAlign = 'center';
-    ctx.fillText(switchOn ? 'Interruptor: ON' : 'Interruptor: OFF', swX, botY + 28);
     hitTargets.push({ kind: 'switch', x: swX, y: botY - 4, r: 34 });
   }
 
@@ -979,8 +976,14 @@ function launchLab({ form, visual, result }) {
   ${range('theta', 'Ângulo de lançamento (°)', 10, 85, 45, 5)}
   ${range('h0', 'Altura inicial h₀ (m)', 0, 35, 0, 1)}
   ${select('planet', 'Gravidade (g)', Object.entries(GRAVITIES).map(([k, v]) => [k, v.label]))}
+  ${select('speedRate', 'Velocidade da animação', [
+    ['0.25', '0,25× (câmera lenta)'],
+    ['0.5', '0,5× (didático)'],
+    ['1', '1× (tempo real)'],
+  ])}
   <div class="lab-actions" style="margin-bottom:0.55rem">
     <button type="button" class="lab-btn-primary" data-lan="fire">Lançar</button>
+    <button type="button" data-lan="pause">Pausar</button>
     <button type="button" data-lan="save">Guardar curva</button>
     <button type="button" data-lan="clear">Limpar rastro</button>
   </div>
@@ -998,7 +1001,7 @@ function launchLab({ form, visual, result }) {
       <div class="phys-metric"><span>Tempo de voo</span><strong id="l-time">3,17 s</strong></div>
       <div class="phys-metric"><span>Altura máxima</span><strong id="l-hmax">12,3 m</strong></div>
       <div class="phys-metric"><span>Alcance</span><strong id="l-range">49,4 m</strong></div>
-      <div class="phys-metric"><span>vₓ / vᵧ atuais</span><strong id="l-vel">15,6 / 0 m/s</strong></div>
+      <div class="phys-metric"><span>vₓ / vᵧ atuais</span><strong id="l-vel" style="font-variant-numeric:tabular-nums">15,6 / 0,0 m/s</strong></div>
     </div>`;
 
   const canvas = visual.querySelector('#lan-canvas');
@@ -1008,14 +1011,22 @@ function launchLab({ form, visual, result }) {
   canvas.height = H * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  const { launchType, v0, theta, h0, planet } = form.elements;
+  const { launchType, v0, theta, h0, planet, speedRate } = form.elements;
+  speedRate.value = '0.5';
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const velReadoutEl = visual.querySelector('#l-vel');
 
   let simTime = 0;
   let flying = true;
   let ghosts = [];
   let rafId = null;
   let lastNow;
+  let lastVelUpdate = 0;
+
+  function formatVel(v) {
+    const clean = Math.abs(v) < 0.05 ? 0 : v;
+    return clean.toFixed(1).replace('.', ',');
+  }
 
   function getParams() {
     const type = launchType.value;
@@ -1024,13 +1035,16 @@ function launchLab({ form, visual, result }) {
     const height0 = type === 'horizontal' ? Math.max(5, Number(h0.value)) : Number(h0.value);
     const g = GRAVITIES[planet.value].g;
     const rad = (deg * Math.PI) / 180;
-    const vx = speed * Math.cos(rad);
+    const vx = type === 'vertical' ? 0 : speed * Math.cos(rad);
     const vy0 = speed * Math.sin(rad);
-    const flightTime = (vy0 + Math.sqrt(vy0 * vy0 + 2 * g * height0)) / g;
+    const landY = type === 'vertical' ? height0 : 0;
+    const flightTime = type === 'vertical'
+      ? (2 * vy0) / g
+      : (vy0 + Math.sqrt(vy0 * vy0 + 2 * g * height0)) / g;
     const apexT = Math.max(0, vy0 / g);
     const hMax = height0 + (vy0 * vy0) / (2 * g);
     const rangeM = vx * flightTime;
-    return { type, speed, deg, height0, g, vx, vy0, flightTime, apexT, hMax, rangeM };
+    return { type, speed, deg, height0, landY, g, vx, vy0, flightTime, apexT, hMax, rangeM };
   }
 
   function drawVector(x1, y1, dx, dy, color) {
@@ -1053,11 +1067,11 @@ function launchLab({ form, visual, result }) {
     ctx.fill();
   }
 
-  function drawScene(p) {
+  function drawScene(p, now = performance.now(), forceVel = false) {
     ctx.fillStyle = '#070c17';
     ctx.fillRect(0, 0, W, H);
 
-    const padL = 46;
+    const padL = 50;
     const padR = 26;
     const padT = 26;
     const groundY = H - 36;
@@ -1072,16 +1086,20 @@ function launchLab({ form, visual, result }) {
     const sx = (m) => padL + m * scale;
     const sy = (m) => groundY - m * scale;
 
-    // Grade sutil + solo
-    const stepM = maxX > 160 ? 40 : maxX > 80 ? 20 : 10;
+    // Grade com passo calculado em pixels para os rótulos nunca se sobreporem
+    const rawStep = 64 / Math.max(scale, 0.001);
+    const niceSteps = [2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
+    const stepM = niceSteps.find((s) => s >= rawStep) || Math.ceil(rawStep / 100) * 100;
+    const maxGridX = plotW / scale;
+
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.1)';
     ctx.lineWidth = 1;
     ctx.font = '500 10px system-ui';
     ctx.fillStyle = '#64748b';
     ctx.textAlign = 'center';
-    for (let xm = 0; xm <= maxX; xm += stepM) {
+    for (let xm = 0; xm <= maxGridX + 0.001; xm += stepM) {
       const px = sx(xm);
-      if (px > W - padR) break;
+      if (px > W - padR + 4) break;
       ctx.beginPath();
       ctx.moveTo(px, padT);
       ctx.lineTo(px, groundY);
@@ -1092,16 +1110,20 @@ function launchLab({ form, visual, result }) {
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(24, groundY);
+    ctx.moveTo(20, groundY);
     ctx.lineTo(W - 18, groundY);
     ctx.stroke();
 
-    // Plataforma (se h0 > 0)
+    // Plataforma (se h0 > 0) — posicionada sob/antes do ponto de lançamento sem cruzar a trajetória
     if (p.height0 > 0) {
-      ctx.fillStyle = 'rgba(51, 65, 85, 0.72)';
-      ctx.fillRect(padL - 20, sy(p.height0), 26, groundY - sy(p.height0));
+      const platX = p.type === 'vertical' ? padL - 14 : padL - 26;
+      const platW = p.type === 'vertical' ? 28 : 26;
+      const platTop = sy(p.height0);
+      ctx.fillStyle = 'rgba(51, 65, 85, 0.85)';
+      ctx.fillRect(platX, platTop, platW, groundY - platTop);
       ctx.strokeStyle = '#64748b';
-      ctx.strokeRect(padL - 20, sy(p.height0), 26, groundY - sy(p.height0));
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(platX, platTop, platW, groundY - platTop);
     }
 
     // Curvas guardadas (fantasmas para comparação)
@@ -1113,7 +1135,7 @@ function launchLab({ form, visual, result }) {
       for (let i = 0; i <= 60; i += 1) {
         const gt = (i / 60) * gh.flightTime;
         const gx = sx(gh.vx * gt);
-        const gy = sy(Math.max(0, gh.height0 + gh.vy0 * gt - 0.5 * gh.g * gt * gt));
+        const gy = sy(Math.max(gh.landY ?? 0, gh.height0 + gh.vy0 * gt - 0.5 * gh.g * gt * gt));
         if (i === 0) ctx.moveTo(gx, gy);
         else ctx.lineTo(gx, gy);
       }
@@ -1121,7 +1143,7 @@ function launchLab({ form, visual, result }) {
       ctx.setLineDash([]);
     }
 
-    // Trajetória completa teórica (tracejada)
+    // Trajetória completa teórica (tracejada) — sempre acima da plataforma
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
     ctx.setLineDash([6, 5]);
     ctx.lineWidth = 2;
@@ -1129,7 +1151,7 @@ function launchLab({ form, visual, result }) {
     for (let i = 0; i <= 70; i += 1) {
       const tt = (i / 70) * p.flightTime;
       const tx = sx(p.vx * tt);
-      const ty = sy(Math.max(0, p.height0 + p.vy0 * tt - 0.5 * p.g * tt * tt));
+      const ty = sy(Math.max(p.landY, p.height0 + p.vy0 * tt - 0.5 * p.g * tt * tt));
       if (i === 0) ctx.moveTo(tx, ty);
       else ctx.lineTo(tx, ty);
     }
@@ -1145,12 +1167,12 @@ function launchLab({ form, visual, result }) {
     ctx.fill();
     ctx.font = '600 10.5px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText(`Hₘáₓ = ${fmt(p.hMax)} m`, apexX, Math.max(16, apexY - 10));
+    ctx.fillText(`Hₘáₓ = ${fmt(p.hMax)} m`, clamp(apexX, 62, W - 64), Math.max(16, apexY - 10));
 
     // Posição atual do projétil + trilha percorrida
     const curT = clamp(simTime, 0, p.flightTime);
     const curX = p.vx * curT;
-    const curY = Math.max(0, p.height0 + p.vy0 * curT - 0.5 * p.g * curT * curT);
+    const curY = Math.max(p.landY, p.height0 + p.vy0 * curT - 0.5 * p.g * curT * curT);
     const curVy = p.vy0 - p.g * curT;
 
     ctx.strokeStyle = '#38bdf8';
@@ -1159,7 +1181,7 @@ function launchLab({ form, visual, result }) {
     for (let i = 0; i <= 40; i += 1) {
       const tt = (i / 40) * curT;
       const tx = sx(p.vx * tt);
-      const ty = sy(Math.max(0, p.height0 + p.vy0 * tt - 0.5 * p.g * tt * tt));
+      const ty = sy(Math.max(p.landY, p.height0 + p.vy0 * tt - 0.5 * p.g * tt * tt));
       if (i === 0) ctx.moveTo(tx, ty);
       else ctx.lineTo(tx, ty);
     }
@@ -1183,10 +1205,20 @@ function launchLab({ form, visual, result }) {
     ctx.fill();
     ctx.stroke();
 
-    visual.querySelector('#l-vel').textContent = `${fmt(p.vx)} / ${fmt(curVy)} m/s`;
+    // Atualiza leitura de velocidade em ritmo legível (~140 ms) ou imediatamente quando pausado
+    if (forceVel || !flying || now - lastVelUpdate >= 140) {
+      lastVelUpdate = now;
+      velReadoutEl.textContent = `${formatVel(p.vx)} / ${formatVel(curVy)} m/s`;
+    }
+  }
+
+  function syncPauseButton() {
+    const pauseBtn = form.querySelector('[data-lan="pause"]');
+    if (pauseBtn) pauseBtn.textContent = flying ? 'Pausar' : 'Retomar';
   }
 
   function updateUI(event) {
+    if (event?.target === speedRate) return;
     if (event?.target === launchType) {
       if (launchType.value === 'horizontal' && Number(h0.value) < 5) h0.value = '18';
       if (launchType.value === 'vertical') h0.value = '0';
@@ -1203,27 +1235,29 @@ function launchLab({ form, visual, result }) {
     visual.querySelector('#l-range').textContent = `${fmt(p.rangeM)} m`;
 
     result.textContent = p.type === 'vertical'
-      ? `No lançamento vertical (90°), toda a velocidade v₀ = ${p.speed} m/s sobe contra a gravidade até parar no topo (Hₘáₓ = ${fmt(p.hMax)} m) e cair de volta.`
+      ? `No lançamento vertical (90°), toda a velocidade v₀ = ${p.speed} m/s sobe contra a gravidade até parar no topo (Hₘáₓ = ${fmt(p.hMax)} m) e retornar ao ponto de lançamento.`
       : p.type === 'horizontal'
         ? `No lançamento horizontal (0°), a componente vₓ = ${fmt(p.vx)} m/s permanece constante enquanto a gravidade acelera a queda a partir de ${p.height0} m.`
-        : `A velocidade horizontal vₓ (${fmt(p.vx)} m/s, verde) não muda no ar; apenas vᵧ (coral) varia pela gravidade. Experimente comparar 30° e 60° guardando a curva!`;
+        : `A velocidade horizontal vₓ (${fmt(p.vx)} m/s, verde) não muda no ar; apenas vᵧ (coral) varia pela gravidade. Use Pausar ou 0,25× para ler os valores no ponto mais alto!`;
 
     simTime = 0;
     flying = true;
-    drawScene(p);
+    syncPauseButton();
+    drawScene(p, performance.now(), true);
   }
 
   function animate(now) {
     const dt = lastNow === undefined ? 0 : Math.min(0.05, (now - lastNow) / 1000);
     lastNow = now;
     const p = getParams();
+    const rate = Number(speedRate.value) || 0.5;
     if (flying && !reduceMotion.matches) {
-      simTime += dt * 1.15;
-      if (simTime > p.flightTime + 0.7) simTime = 0;
+      simTime += dt * rate;
+      if (simTime > p.flightTime + 0.8) simTime = 0;
     } else if (reduceMotion.matches) {
       simTime = p.flightTime * 0.45;
     }
-    drawScene(p);
+    drawScene(p, now, false);
     if (!reduceMotion.matches) rafId = requestAnimationFrame(animate);
   }
 
@@ -1234,13 +1268,19 @@ function launchLab({ form, visual, result }) {
     if (btn.dataset.lan === 'fire') {
       simTime = 0;
       flying = true;
+      syncPauseButton();
+      drawScene(getParams(), performance.now(), true);
+    } else if (btn.dataset.lan === 'pause') {
+      flying = !flying;
+      syncPauseButton();
+      drawScene(getParams(), performance.now(), true);
     } else if (btn.dataset.lan === 'save') {
       ghosts.push(getParams());
       if (ghosts.length > 4) ghosts.shift();
-      drawScene(getParams());
+      drawScene(getParams(), performance.now(), true);
     } else if (btn.dataset.lan === 'clear') {
       ghosts = [];
-      drawScene(getParams());
+      drawScene(getParams(), performance.now(), true);
     }
   };
   form.onreset = (event) => {
@@ -1250,11 +1290,12 @@ function launchLab({ form, visual, result }) {
     theta.value = '45';
     h0.value = '0';
     planet.value = 'earth';
+    speedRate.value = '0.5';
     ghosts = [];
     updateUI();
   };
 
-  const stopTheme = onThemeChange(() => drawScene(getParams()));
+  const stopTheme = onThemeChange(() => drawScene(getParams(), performance.now(), true));
   updateUI();
   if (!reduceMotion.matches) rafId = requestAnimationFrame(animate);
 
