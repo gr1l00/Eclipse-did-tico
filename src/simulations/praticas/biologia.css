@@ -1,0 +1,89 @@
+.bio-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 0.6rem;
+  border-radius: 12px;
+  border: 1px solid var(--hairline);
+}
+
+.bio-canvas--interactive {
+  cursor: pointer;
+}
+
+.bio-chart {
+  display: block;
+  width: 100%;
+  height: 124px;
+  margin-top: 0.45rem;
+  border-radius: 10px;
+  border: 1px solid var(--hairline);
+}
+
+.bio-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.75rem;
+}
+
+.bio-metric {
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  background: var(--lab-card-tint);
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.bio-metric span {
+  font-size: 0.74rem;
+  color: var(--ink-secondary);
+}
+
+.bio-metric strong {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.bio-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.9rem;
+  margin-top: 0.6rem;
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+}
+
+.bio-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.bio-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  flex: none;
+}
+
+.bio-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.85rem;
+}
+
+.bio-chips button.is-selected {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #ffffff;
+}
+
+@media (max-width: 560px) {
+  .bio-metrics {
+    grid-template-columns: 1fr;
+  }
+}
