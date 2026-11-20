@@ -2,7 +2,10 @@ import { DISCIPLINE_GROUPS, SIMULATIONS } from '../shared/data/catalog.js';
 import { initPwa } from '../shared/pwa/registerPwa.js';
 import { createPreviewEngine } from './previews.js';
 
-initPwa({ installButton: document.getElementById('btn-install-pwa') });
+initPwa({
+  installButton: document.getElementById('btn-install-pwa'),
+  installHelp: document.getElementById('install-help'),
+});
 
 const workspaceEl = document.getElementById('workspace');
 const subjectsEl = document.getElementById('subjects');
@@ -38,14 +41,6 @@ function getGroupSimulations(disciplineId) {
   const available = sortByGradeAsc(all.filter((sim) => sim.status === 'available'));
   const planned = sortByGradeAsc(all.filter((sim) => sim.status !== 'available'));
   return { available, planned, ordered: [...available, ...planned] };
-}
-
-function formatSubjectMeta(availableCount, totalCount) {
-  if (availableCount === 0) return 'Em breve';
-  if (availableCount === totalCount) {
-    return `${availableCount}`;
-  }
-  return `${availableCount} ${availableCount === 1 ? 'disponível' : 'disponíveis'}`;
 }
 
 function createChevronSvg() {
@@ -103,7 +98,7 @@ function toggleSubject(disciplineId) {
     const isOpen = id === openSubjectId;
     root.classList.toggle('is-open', isOpen);
     button.setAttribute('aria-expanded', String(isOpen));
-    body.hidden = !isOpen;
+    body.inert = !isOpen;
   });
 
   if (!openSubjectId) {
@@ -169,17 +164,17 @@ function buildSubjects() {
     button.setAttribute('aria-expanded', 'false');
     button.setAttribute('aria-controls', panelId);
     button.innerHTML = `
-      <span class="subject-toggle__left">
-        <span class="subject-name">${group.label}</span>
-        <span class="subject-meta">${formatSubjectMeta(available.length, ordered.length)}</span>
-      </span>
+      <span class="subject-name">${group.label}</span>
       ${createChevronSvg()}
     `;
 
     const body = document.createElement('div');
     body.id = panelId;
     body.className = 'subject-body';
-    body.hidden = true;
+    body.inert = true;
+
+    const content = document.createElement('div');
+    content.className = 'subject-body__content';
 
     const list = document.createElement('ul');
     list.className = 'sim-list';
@@ -204,7 +199,8 @@ function buildSubjects() {
       list.appendChild(li);
     });
 
-    body.appendChild(list);
+    content.appendChild(list);
+    body.appendChild(content);
     section.appendChild(button);
     section.appendChild(body);
     subjectsEl.appendChild(section);

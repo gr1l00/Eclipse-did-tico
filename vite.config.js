@@ -37,6 +37,7 @@ export default defineConfig({
         description:
           'Prisma: simulações interativas de Ciências para o Ensino Fundamental, prontas para projetor e modo offline.',
         lang: 'pt-BR',
+        id: base,
         start_url: './',
         scope: './',
         display: 'standalone',
@@ -74,8 +75,11 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'index.html'),
+        catalog: resolve(__dirname, 'simulacoes/index.html'),
         eclipses: resolve(__dirname, 'simulacoes/eclipses/index.html'),
         solsticios: resolve(__dirname, 'simulacoes/solsticios/index.html'),
+        matematica: resolve(__dirname, 'simulacoes/matematica/index.html'),
+        praticas: resolve(__dirname, 'simulacoes/praticas/index.html'),
       },
     },
   },

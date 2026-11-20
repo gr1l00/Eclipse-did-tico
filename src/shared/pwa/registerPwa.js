@@ -112,32 +112,62 @@ function showToast({ message, actionLabel, onAction, autoDismissMs = 0 }) {
  * Registra o Service Worker do PWA com:
  * - Cache completo offline das simulações
  * - Notificação de nova versão com atualização em 1 clique
- * - Botão opcional "Instalar app" quando suportado pelo navegador
+ * - Instalação opcional com instruções quando o navegador não oferece um prompt
  */
-export function initPwa({ installButton = null } = {}) {
-  let deferredInstallPrompt = null;
+export function initPwa({ installButton = null, installHelp = null } = {}) {
+  if (installButton && !window.matchMedia('(display-mode: standalone)').matches && !navigator.standalone) {
+    let deferredInstallPrompt = null;
 
-  if (installButton) {
+    function setInstallHelpVisible(visible) {
+      if (!installHelp) return;
+      installHelp.hidden = !visible;
+      installButton.setAttribute('aria-expanded', String(visible));
+    }
+
+    function hideInstallButton() {
+      deferredInstallPrompt = null;
+      setInstallHelpVisible(false);
+      installButton.hidden = true;
+    }
+
+    if (installHelp) {
+      installButton.hidden = false;
+      installButton.setAttribute('aria-controls', installHelp.id);
+      setInstallHelpVisible(false);
+    }
+
     window.addEventListener('beforeinstallprompt', (event) => {
       event.preventDefault();
       deferredInstallPrompt = event;
+      setInstallHelpVisible(false);
       installButton.hidden = false;
     });
 
     installButton.addEventListener('click', async () => {
-      if (!deferredInstallPrompt) return;
-      deferredInstallPrompt.prompt();
-      const { outcome } = await deferredInstallPrompt.userChoice;
+      const prompt = deferredInstallPrompt;
       deferredInstallPrompt = null;
-      if (outcome === 'accepted') {
-        installButton.hidden = true;
+
+      try {
+        if (prompt) {
+          await prompt.prompt();
+          const { outcome } = await prompt.userChoice;
+          if (outcome === 'accepted' || !installHelp) hideInstallButton();
+          return;
+        }
+
+        if (typeof navigator.install === 'function') {
+          await navigator.install();
+          hideInstallButton();
+          return;
+        }
+      } catch (error) {
+        if (error.name === 'AbortError') return;
       }
+
+      if (installHelp) setInstallHelpVisible(installHelp.hidden);
     });
 
-    window.addEventListener('appinstalled', () => {
-      deferredInstallPrompt = null;
-      installButton.hidden = true;
-    });
+    window.addEventListener('appinstalled', hideInstallButton);
   }
 
   const updateSW = registerSW({

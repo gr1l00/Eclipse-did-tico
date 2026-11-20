@@ -1,0 +1,126 @@
+.grid-catalog {
+  padding-block: clamp(2.25rem, 6vw, 4.25rem) 4rem;
+}
+
+.catalog-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.grid-catalog h1 {
+  margin: 0;
+  font-size: clamp(2rem, 4vw, 3.1rem);
+  line-height: 1.1;
+  letter-spacing: -0.036em;
+}
+
+.catalog-filters {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+}
+
+.catalog-filter-btn {
+  padding: 0.36rem 0.85rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.catalog-filter-btn:hover {
+  color: var(--ink);
+}
+
+.catalog-filter-btn.is-active {
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08), 0 0 0 0.5px var(--hairline);
+}
+
+.simulation-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.simulation-grid li[hidden] {
+  display: none;
+}
+
+.simulation-card {
+  display: block;
+  min-height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 16px;
+  background: var(--bg);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+a.simulation-card:hover h3 {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.simulation-card__cover {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  background: #070b14;
+}
+
+.simulation-card__cover img,
+.simulation-card__cover canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.simulation-card__cover canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.simulation-card__cover canvas[hidden] {
+  display: none;
+}
+
+.simulation-card__body {
+  padding: 1rem;
+}
+
+.simulation-card h3 {
+  margin: 0.3rem 0;
+  font-size: 1.05rem;
+  line-height: 1.25;
+}
+
+.simulation-card p {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: 0.87rem;
+}
+
+.simulation-card .simulation-card__meta {
+  font-size: 0.76rem;
+}

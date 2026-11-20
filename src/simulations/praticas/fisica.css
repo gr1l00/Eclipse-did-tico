@@ -1,0 +1,60 @@
+.phys-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 0.6rem;
+  border-radius: 12px;
+  border: 1px solid var(--hairline);
+}
+
+.phys-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.phys-metric {
+  padding: 0.52rem 0.65rem;
+  border-radius: 10px;
+  background: var(--lab-card-tint);
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+}
+
+.phys-metric span {
+  font-size: 0.72rem;
+  color: var(--ink-secondary);
+}
+
+.phys-metric strong {
+  font-size: 0.96rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.phys-rgb-swatch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  background: var(--lab-card-tint);
+}
+
+.phys-swatch-dot {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  border: 1px solid var(--hairline-strong);
+  flex: none;
+}
+
+@media (max-width: 640px) {
+  .phys-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

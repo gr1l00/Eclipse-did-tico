@@ -1,0 +1,976 @@
+/* Prisma — Estilos unificados dos laboratórios práticos (Claro, Escuro e Modo Projetor) */
+
+:root {
+  --lab-card-tint: #f4f6fa;
+  --lab-track: #e6ebf2;
+  --lab-border-soft: #cfd8e4;
+  --lab-highlight-bg: #eef5ff;
+  --lab-accent-bg: #e3f5ec;
+  --lab-accent-ink: #166534;
+  --lab-warn-bg: #fef3c7;
+  --lab-warn-ink: #92400e;
+  --lab-error-ink: #b91c1c;
+}
+
+:root[data-dark-theme] {
+  --lab-card-tint: #1f2229;
+  --lab-track: #2b303c;
+  --lab-border-soft: #3a4252;
+  --lab-highlight-bg: rgba(56, 139, 253, 0.14);
+  --lab-accent-bg: rgba(34, 197, 94, 0.16);
+  --lab-accent-ink: #4ade80;
+  --lab-warn-bg: rgba(245, 158, 11, 0.16);
+  --lab-warn-ink: #fbbf24;
+  --lab-error-ink: #f87171;
+}
+
+.lab [hidden] {
+  display: none !important;
+}
+
+.lab {
+  padding-block: clamp(1.75rem, 4vw, 3.25rem);
+}
+
+.lab-subject,
+.lab-intro,
+.lab-note {
+  color: var(--ink-secondary);
+}
+
+.lab-subject {
+  margin: 0 0 0.45rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.lab h1 {
+  margin: 0;
+  font-size: clamp(1.85rem, 4.2vw, 2.85rem);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.lab-intro {
+  margin: 0.6rem 0 1.45rem;
+}
+
+.lab-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16.5rem, 19.5rem);
+  align-items: start;
+  gap: 1.1rem;
+}
+
+.lab-panel {
+  padding: clamp(0.85rem, 2vw, 1.25rem);
+  min-width: 0;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 16px;
+  background: var(--bg);
+}
+
+.lab-panel h2 {
+  margin: 0 0 0.7rem;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+
+.lab-panel p {
+  margin: 0.5rem 0;
+}
+
+.lab-result {
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--hairline);
+  color: var(--ink);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.lab-challenge {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--hairline);
+}
+
+.lab-challenge p,
+.lab-note {
+  font-size: 0.85rem;
+  line-height: 1.48;
+}
+
+.lab-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.55rem;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.lab-badge--accent {
+  background: var(--lab-accent-bg);
+  color: var(--lab-accent-ink);
+}
+
+.lab-badge--warn {
+  background: var(--lab-warn-bg);
+  color: var(--lab-warn-ink);
+}
+
+/* ---- Campos e steppers ---- */
+.lab-field {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.3rem 0.5rem;
+  margin-bottom: 0.95rem;
+  font-size: 0.88rem;
+}
+
+.lab-field[hidden] {
+  display: none;
+}
+
+.lab-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+}
+
+.lab-field output {
+  min-width: 2.35rem;
+  text-align: center;
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-panel .stepper-btn {
+  width: 1.65rem;
+  height: 1.65rem;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1;
+  display: inline-grid;
+  place-items: center;
+}
+
+.lab-field input,
+.lab-field select {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+  accent-color: var(--blue);
+}
+
+.lab-field select,
+.lab-panel button {
+  min-height: 2.3rem;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.lab-panel button {
+  font: inherit;
+  font-size: 0.83rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.lab-panel button:hover:not(:disabled) {
+  background: var(--surface);
+}
+
+.lab-panel button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+.lab-panel .lab-btn-primary {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #ffffff;
+}
+
+.lab-panel .lab-btn-primary:hover:not(:disabled) {
+  background: var(--blue-hover);
+  border-color: var(--blue-hover);
+}
+
+.lab input:focus-visible,
+.lab select:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+.lab-actions,
+.lab-caption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.75rem;
+  align-items: center;
+}
+
+.lab-caption {
+  justify-content: space-between;
+  font-size: 0.86rem;
+}
+
+.lab-caption span {
+  color: var(--ink-secondary);
+}
+
+/* ---- Frações Equivalentes ---- */
+.fraction-board {
+  display: grid;
+  gap: 1.05rem;
+}
+
+.fraction-bars-wrap {
+  position: relative;
+  display: grid;
+  gap: 1rem;
+}
+
+.fraction-guide {
+  position: absolute;
+  top: 1.65rem;
+  bottom: 0;
+  left: var(--pos);
+  width: 0;
+  border-left: 2px dashed var(--ink-muted);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.fraction-bar {
+  display: grid;
+  grid-template-columns: repeat(var(--segments), minmax(0, 1fr));
+  height: 2.85rem;
+  margin-top: 0.35rem;
+  overflow: hidden;
+  border: 1px solid var(--lab-border-soft);
+  border-radius: 8px;
+}
+
+.fraction-cell {
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--lab-track) !important;
+  border-inline-end: 1px solid var(--lab-border-soft) !important;
+  transition: background 120ms ease, filter 120ms ease;
+}
+
+.fraction-cell:last-child {
+  border-inline-end: 0 !important;
+}
+
+.fraction-bar.is-interactive .fraction-cell {
+  cursor: pointer;
+}
+
+.fraction-bar.is-interactive .fraction-cell:hover {
+  filter: brightness(0.94);
+}
+
+.fraction-cell.filled {
+  background: #146ecc !important;
+  border-inline-end-color: rgba(255, 255, 255, 0.38) !important;
+}
+
+.fraction-item:nth-of-type(2) .fraction-cell.filled {
+  background: #228056 !important;
+  border-inline-end-color: rgba(255, 255, 255, 0.38) !important;
+}
+
+.fraction-cell.group-edge {
+  box-shadow: inset 2px 0 0 rgba(15, 23, 42, 0.45);
+}
+
+:root[data-dark-theme] .fraction-cell.group-edge {
+  box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.45);
+}
+
+.number-line {
+  padding: 1.45rem 0.65rem 1.8rem;
+  border-radius: 10px;
+  background: var(--lab-card-tint);
+}
+
+.number-line__track {
+  position: relative;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--lab-border-soft);
+}
+
+.number-line__tick {
+  position: absolute;
+  top: -4px;
+  width: 1px;
+  height: 12px;
+  background: var(--ink-muted);
+}
+
+.number-line__tick i {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-style: normal;
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.nl-marker {
+  position: absolute;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--bg);
+}
+
+.nl-marker em {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-style: normal;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.nl-marker--a {
+  background: #146ecc;
+}
+
+.nl-marker--a em {
+  bottom: 13px;
+  color: #146ecc;
+}
+
+:root[data-dark-theme] .nl-marker--a em {
+  color: #60a5fa;
+}
+
+.nl-marker--b {
+  background: #228056;
+}
+
+.nl-marker--b em {
+  top: 13px;
+  color: #228056;
+}
+
+:root[data-dark-theme] .nl-marker--b em {
+  color: #4ade80;
+}
+
+.fraction-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.lab-callout {
+  font-size: clamp(1.35rem, 3.6vw, 1.9rem);
+  letter-spacing: -0.025em;
+}
+
+/* ---- Área e Perímetro ---- */
+.rectangle-board {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.rectangle-figure {
+  margin: 0;
+  min-width: 0;
+}
+
+.rect-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.rectangle-figure figcaption,
+.rectangle-figure dl {
+  font-size: 0.82rem;
+}
+
+.rectangle-figure figcaption > span {
+  display: block;
+  color: var(--ink-secondary);
+}
+
+.rectangle-figure dl {
+  margin: 0.55rem 0 0;
+}
+
+.rectangle-figure dl div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  justify-content: space-between;
+  padding-block: 0.15rem;
+}
+
+.rectangle-figure dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.rectangle-space {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 1.6rem 0.65rem 0.65rem 1.7rem;
+  margin-top: 0.5rem;
+  border-radius: 10px;
+  background: var(--lab-card-tint);
+}
+
+.rectangle-labeled {
+  position: relative;
+  width: calc(100% * var(--w) / var(--max-side));
+  aspect-ratio: var(--w) / var(--h);
+}
+
+.rect-dim {
+  position: absolute;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.rect-dim--top {
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.rect-dim--left {
+  right: calc(100% + 6px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.rectangle {
+  width: 100%;
+  height: 100%;
+  outline: 2.5px solid var(--shape-ink);
+  background-color: var(--shape-bg);
+  background-image: linear-gradient(to right, var(--shape-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--shape-grid) 1px, transparent 1px);
+  background-size: calc(100% / var(--w)) calc(100% / var(--h));
+}
+
+.rectangle.blue {
+  --shape-ink: #146ecc;
+  --shape-bg: rgba(56, 148, 255, 0.28);
+  --shape-grid: rgba(20, 110, 204, 0.35);
+}
+
+.rectangle.green {
+  --shape-ink: #228056;
+  --shape-bg: rgba(52, 211, 153, 0.28);
+  --shape-grid: rgba(34, 128, 86, 0.35);
+}
+
+.area-compare {
+  margin-top: 1rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 10px;
+  background: var(--lab-card-tint);
+}
+
+.compare-bars {
+  margin-top: 0.55rem;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.compare-row {
+  display: grid;
+  grid-template-columns: 1.3rem 1fr auto;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-track {
+  height: 0.6rem;
+  border-radius: 6px;
+  background: var(--lab-track);
+  overflow: hidden;
+}
+
+.compare-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 180ms ease;
+}
+
+.compare-fill--blue {
+  background: #146ecc;
+}
+
+.compare-fill--green {
+  background: #228056;
+}
+
+/* ---- Probabilidade com Dados ---- */
+.dice-summary {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.dice-summary p {
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+}
+
+.lab-die,
+.dice-empty {
+  display: grid;
+  flex: none;
+  width: 3.9rem;
+  height: 3.9rem;
+  border-radius: 12px;
+  background: #193456;
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+}
+
+.lab-die {
+  padding: 0.65rem;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  place-items: center;
+}
+
+.lab-die.is-rolling {
+  animation: dieTumble 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes dieTumble {
+  0% { transform: scale(0.86) rotate(-14deg); }
+  60% { transform: scale(1.06) rotate(5deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+
+.lab-die .pip {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.dice-empty {
+  place-items: center;
+  font-size: 1.5rem;
+}
+
+.convergence-box {
+  margin-top: 0.9rem;
+}
+
+#convergence-canvas {
+  display: block;
+  width: 100%;
+  height: 136px;
+  margin-top: 0.35rem;
+  border-radius: 10px;
+  border: 1px solid var(--hairline);
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  padding-top: 0.6rem;
+  color: var(--ink-secondary);
+  font-size: 0.78rem;
+}
+
+.lab-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: left;
+  font-size: clamp(0.74rem, 1.8vw, 0.87rem);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.lab-table caption {
+  margin: 0.75rem 0 0.3rem;
+  text-align: left;
+  font-weight: 600;
+}
+
+.lab-table th,
+.lab-table td {
+  padding: 0.36rem 0.3rem;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.probability-table tbody tr:not(.chart-row) > * {
+  border-bottom: 0;
+}
+
+.prob-pick {
+  cursor: pointer;
+}
+
+.prob-pick:hover {
+  background: var(--surface);
+}
+
+.probability-table .selected,
+.probability-table .selected + tr {
+  background: var(--lab-highlight-bg);
+}
+
+.chart-row td {
+  padding-top: 0;
+}
+
+.prob-track {
+  position: relative;
+  height: 0.45rem;
+  background: var(--lab-track);
+  border-radius: 6px;
+}
+
+.prob-track span {
+  display: block;
+  width: var(--actual);
+  height: 100%;
+  border-radius: inherit;
+  background: #146ecc;
+}
+
+.prob-track i {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: min(var(--theory), calc(100% - 2px));
+  width: 2.5px;
+  background: #d97706;
+}
+
+/* ---- Misturas e Separação ---- */
+.mix-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 0.55rem;
+  border-radius: 12px;
+  border: 1px solid var(--hairline);
+}
+
+.collected-section {
+  margin-top: 0.9rem;
+}
+
+.collected-title {
+  display: block;
+  font-size: 0.84rem;
+  font-weight: 600;
+  margin-bottom: 0.45rem;
+}
+
+.collected-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.collected-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: 999px;
+  background: var(--lab-card-tint);
+  border: 1px solid var(--hairline);
+  font-size: 0.82rem;
+}
+
+.chip-swatch {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  flex: none;
+}
+
+/* ---- Partículas e Curva de Aquecimento ---- */
+#particle-view {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 0.6rem;
+  border-radius: 12px;
+  border: 1px solid var(--hairline);
+}
+
+.heating-curve-wrap {
+  margin-top: 0.85rem;
+}
+
+#heating-curve {
+  display: block;
+  width: 100%;
+  height: 104px;
+  margin-top: 0.35rem;
+  border-radius: 10px;
+  border: 1px solid var(--hairline);
+}
+
+/* ---- Modelos Atômicos ---- */
+.atom-stage-wrap {
+  display: flex;
+  justify-content: center;
+  margin: 0.75rem 0;
+}
+
+#atom-canvas {
+  width: min(100%, 21.25rem);
+  aspect-ratio: 1;
+  height: auto;
+  border-radius: 14px;
+  display: block;
+}
+
+.atom-reading {
+  text-align: center;
+}
+
+.atom-symbol-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.95rem;
+  padding: 0.55rem 0.95rem;
+  border-radius: 12px;
+  background: var(--lab-card-tint);
+}
+
+.atom-symbol-line strong {
+  font-size: 1.8rem;
+  line-height: 1;
+}
+
+.atom-symbol-line sub,
+.atom-symbol-line sup {
+  font-size: 0.56em;
+}
+
+.atom-meta-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.28rem;
+}
+
+.atom-element-name {
+  font-weight: 600;
+  font-size: 0.96rem;
+}
+
+.atom-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.atom-shells {
+  margin-top: 0.6rem !important;
+  font-size: 0.86rem;
+  color: var(--ink-secondary);
+}
+
+/* ---- Reações e Balança de Lavoisier ---- */
+.reaction-equation {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  padding: 0.7rem;
+  border-radius: 10px;
+  background: var(--lab-highlight-bg);
+  font-size: clamp(0.95rem, 2.8vw, 1.4rem);
+  transition: background 180ms ease;
+}
+
+.reaction-equation.is-balanced {
+  background: var(--lab-accent-bg);
+}
+
+.reaction-equation b,
+.reaction-arrow {
+  color: var(--link);
+}
+
+.reaction-equation.is-balanced b,
+.reaction-equation.is-balanced .reaction-arrow {
+  color: var(--lab-accent-ink);
+}
+
+.molecule-stage {
+  margin: 0.8rem 0;
+  padding: 0.75rem;
+  border-radius: 12px;
+  background: var(--lab-card-tint);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.mol-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.mol-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  padding: 0.22rem 0.35rem;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--hairline);
+}
+
+.mol-svg {
+  display: block;
+}
+
+.mol-op,
+.mol-arrow {
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.mol-overflow {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  padding: 0 0.25rem;
+}
+
+.lavoisier-scale {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0.5rem 0 0.4rem;
+}
+
+.scale-svg {
+  width: min(100%, 22.5rem);
+  height: auto;
+  display: block;
+}
+
+.el-chip {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.7rem;
+  padding: 0.1rem 0.35rem;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.balanced {
+  color: var(--lab-accent-ink);
+  font-weight: 600;
+}
+
+.unbalanced {
+  color: var(--lab-error-ink);
+  font-weight: 600;
+}
+
+/* ---- Modo Projetor (Aa / tecla P) ---- */
+:root[data-projector] .lab {
+  font-size: 1.14rem;
+}
+
+:root[data-projector] .lab-result,
+:root[data-projector] .lab-table,
+:root[data-projector] .lab-field,
+:root[data-projector] .lab-challenge p,
+:root[data-projector] .lab-note {
+  font-size: 1.04rem;
+}
+
+:root[data-projector] .lab-panel button {
+  font-size: 0.96rem;
+}
+
+:root[data-projector] .nav-links #btn-projector.is-active {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #ffffff;
+}
+
+@media (max-width: 780px) {
+  .lab-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .molecule-stage {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .mol-arrow {
+    transform: rotate(90deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-die.is-rolling {
+    animation: none;
+  }
+}
