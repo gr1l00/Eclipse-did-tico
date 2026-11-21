@@ -177,6 +177,9 @@ export function initDesktopUpdates() {
     return Boolean(state?.notes?.length) && ['available', 'downloading', 'downloaded'].includes(state.status);
   }
 
+  let popKey = '';
+  const popoverKey = () => `${state.status}:${state.version}:${JSON.stringify(state.notes)}`;
+
   function showAllChanges() {
     closePopover(true);
     updates.openReleases();
@@ -192,9 +195,10 @@ export function initDesktopUpdates() {
     clearTimeout(popTimer);
     if (!hasNotes()) return;
     fillPopover(pop, state, showAllChanges);
+    popKey = popoverKey();
     placePopover();
-    pop.scrollTop = 0;
     pop.hidden = false;
+    pop.scrollTop = 0;
     requestAnimationFrame(() => pop.classList.add('is-open'));
     button.setAttribute('aria-describedby', pop.id);
   }
@@ -268,7 +272,12 @@ export function initDesktopUpdates() {
     // Com novidades, o popover substitui a dica nativa "Verificar atualizações".
     button.title = hasNotes() ? '' : defaultTitle;
     if (!hasNotes()) closePopover(true);
-    else if (!pop.hidden) fillPopover(pop, state, showAllChanges);
+    else if (!pop.hidden && popoverKey() !== popKey) {
+      // O progresso do download não aparece no popover: só redesenha quando o conteúdo
+      // muda, para não perder foco, rolagem ou um clique no link a cada tique.
+      fillPopover(pop, state, showAllChanges);
+      popKey = popoverKey();
+    }
     button.disabled = state.status === 'checking';
 
     const key = `${state.status}:${state.version}:${state.error}`;
