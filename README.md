@@ -29,7 +29,7 @@ Baixe o arquivo do seu sistema na página de **[Releases](https://github.com/gr1
 - **Linux:** `AppImage` (abre direto, sem instalar) ou pacote `.deb` (Ubuntu/Debian).
   > No `AppImage`, marque *Permitir executar como programa* nas propriedades do arquivo (ou rode `chmod +x Prisma-*.AppImage`).
 
-**Atualizações:** o app procura novidades ao abrir e pelo botão de atualizar no cabeçalho (ou *Verificar atualizações…* no menu). Na versão instalada do Windows e no `AppImage`, a atualização é baixada sozinha e aplicada ao reiniciar. No macOS, no `.deb` e na versão portátil do Windows, o app avisa e abre a página de download.
+**Atualizações:** o app procura novidades ao abrir e pelo botão de atualizar no cabeçalho (ou *Verificar atualizações…* no menu). Na versão instalada do Windows e no `AppImage`, o próprio app baixa a atualização, que é aplicada ao reiniciar. No macOS, no `.deb` e na versão portátil do Windows, o app avisa e abre a página de download.
 
 ---
 
