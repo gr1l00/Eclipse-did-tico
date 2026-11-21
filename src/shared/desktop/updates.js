@@ -192,6 +192,7 @@ export function initDesktopUpdates() {
     if (!hasNotes()) return;
     fillPopover(pop, state, showAllChanges);
     placePopover();
+    pop.scrollTop = 0;
     pop.hidden = false;
     requestAnimationFrame(() => pop.classList.add('is-open'));
     button.setAttribute('aria-describedby', pop.id);
