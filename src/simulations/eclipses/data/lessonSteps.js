@@ -35,7 +35,7 @@ export const LESSON_STEPS = [
     accent: 'sun',
     summary:
       'Enquanto a Terra dá uma volta no Sol de janeiro a dezembro, a Linha dos Nós continua apontando quase sempre para o mesmo lado do espaço.',
-    tip: 'Observe as duas faixas verdes na linha do tempo (em março e setembro): os eclipses só podem acontecer nessas duas épocas do ano, quando a Linha dos Nós aponta para o Sol.',
+    tip: 'Observe as duas faixas verdes na linha do tempo (nesta simulação, em março e setembro): os eclipses só podem acontecer nas duas épocas do ano em que a Linha dos Nós aponta para o Sol. Na vida real, essas épocas mudam um pouco a cada ano.',
     config: {
       isPlaying: true,
       earthOrbitAngle: null,

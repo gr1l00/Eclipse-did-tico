@@ -58,7 +58,7 @@ export function formatCalendarDate(dayOfYear) {
   return {
     day: remaining,
     month: MONTH_LABELS_PT[monthIdx],
-    label: `${remaining} ${MONTH_LABELS_PT[monthIdx]}`,
+    label: `${remaining === 1 ? '1º' : remaining} ${MONTH_LABELS_PT[monthIdx]}`,
     dayOfYear: norm,
   };
 }

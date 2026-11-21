@@ -32,10 +32,10 @@ export default defineConfig({
       injectRegister: false,
       includeManifestIcons: false,
       manifest: {
-        name: 'Prisma — Simulações de Ciências',
+        name: 'Prisma — Simulações de Ciências e Matemática',
         short_name: 'Prisma',
         description:
-          'Prisma: simulações interativas de Ciências para o Ensino Fundamental, prontas para projetor e modo offline.',
+          'Prisma: simulações interativas de Ciências e Matemática para o Ensino Fundamental, prontas para projetor e modo offline.',
         lang: 'pt-BR',
         id: base,
         start_url: './',

@@ -68,7 +68,7 @@ function openPractice() {
   const simulation = SIMULATIONS.find((item) => item.id === id);
   const practice = practices[id];
 
-  document.title = `${simulation.title} | Prisma`;
+  document.title = `${simulation.title} — Prisma`;
   document.getElementById('lab-subject').textContent = `${simulation.discipline} · ${simulation.grade}`;
   document.getElementById('lab-title').textContent = simulation.title;
   document.getElementById('lab-intro').textContent = simulation.subtitle;

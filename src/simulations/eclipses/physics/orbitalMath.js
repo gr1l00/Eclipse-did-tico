@@ -201,7 +201,7 @@ export function formatYearDate(earthOrbitRad) {
   return {
     day: dayOfYear,
     month: MONTH_LABELS_PT[monthIdx],
-    label: `${dayOfYear} ${MONTH_LABELS_PT[monthIdx]}`,
+    label: `${dayOfYear === 1 ? '1º' : dayOfYear} ${MONTH_LABELS_PT[monthIdx]}`,
     degrees: Math.round(deg),
   };
 }

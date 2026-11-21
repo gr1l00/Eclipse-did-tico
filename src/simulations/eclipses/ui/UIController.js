@@ -355,7 +355,7 @@ export class UIController {
   syncPlayback(isPlaying, speed) {
     this.el.tlIconPlay.hidden = isPlaying;
     this.el.tlIconPause.hidden = !isPlaying;
-    const formatted = Number.isInteger(speed) ? `${speed.toFixed(1)}×` : `${speed}×`;
+    const formatted = `${(Number.isInteger(speed) ? speed.toFixed(1) : String(speed)).replace('.', ',')}×`;
     this.el.tlSpeed.textContent = formatted;
   }
 

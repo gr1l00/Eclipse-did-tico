@@ -83,7 +83,7 @@ const REACTIONS = {
     reactants: 2,
   },
   photosynthesis: {
-    name: 'Equação global da fotossíntese',
+    name: 'Fotossíntese (CO₂ + H₂O → C₆H₁₂O₆ + O₂)',
     species: [
       ['CO₂', { C: 1, O: 2 }],
       ['H₂O', { H: 2, O: 1 }],
@@ -228,7 +228,7 @@ export function reactionsLab({ form, visual, result, example }) {
 
       <table class="lab-table">
         <caption>Contagem de átomos por elemento</caption>
-        <thead><tr><th scope="col">Elemento</th><th scope="col">Reagentes</th><th scope="col">Produtos</th><th scope="col">Status</th></tr></thead>
+        <thead><tr><th scope="col">Elemento</th><th scope="col">Reagentes</th><th scope="col">Produtos</th><th scope="col">Situação</th></tr></thead>
         <tbody>${elements.map((element) => {
           const equal = !unbalanced.includes(element);
           const st = ATOM_STYLE[element];

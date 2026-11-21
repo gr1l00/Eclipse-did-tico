@@ -8,7 +8,7 @@ import './fisica.css';
 
 function opticsLab({ form, visual, result }) {
   form.innerHTML = `${select('condition', 'Condição do olho', [
-    ['normal', 'Olho normal (emetrope)'],
+    ['normal', 'Olho normal (emétrope)'],
     ['myopia', 'Miopia (foco antes da retina)'],
     ['hyperopia', 'Hipermetropia (foco após a retina)'],
   ])}
@@ -198,7 +198,7 @@ function opticsLab({ form, visual, result }) {
       badge.textContent = 'Foco exato na retina · Nítida';
       badge.className = 'lab-badge lab-badge--accent';
       result.textContent = o.lensType === 'none'
-        ? 'No olho normal (emetrope), os raios convergem diretamente sobre a retina sem precisar de lente corretiva.'
+        ? 'No olho normal (emétrope), os raios convergem diretamente sobre a retina sem precisar de lente corretiva.'
         : `Correção alcançada! A lente ${o.lensType === 'diverging' ? 'divergente (−)' : 'convergente (+)'} de ${fmt(o.deg)} D deslocou o ponto focal exatamente para a retina.`;
     } else if (o.error < -6) {
       badge.textContent = 'Foco antes da retina · Borrada';
@@ -565,7 +565,7 @@ function circuitsLab({ form, visual, result }) {
     } else if (offCount > 0 && !c.isSeries) {
       badge.textContent = `${c.n - offCount} de ${c.n} acesas`;
       badge.className = 'lab-badge lab-badge--accent';
-      result.textContent = `Em paralelo, cada ramo é independente: mesmo desligando ${offCount} lâmpada${offCount > 1 ? 's' : ''}, as outras continuam acesas com brilho máximo (e o consumo cai proporcionalmente).`;
+      result.textContent = `Em paralelo, cada ramo é independente: mesmo desligando ${offCount} lâmpada${offCount > 1 ? 's' : ''}, as outras continuam acesas com o mesmo brilho (e o consumo cai proporcionalmente).`;
     } else {
       badge.textContent = 'Ligado';
       badge.className = 'lab-badge lab-badge--accent';
@@ -656,8 +656,8 @@ function circuitsLab({ form, visual, result }) {
  * ========================================================================== */
 
 function spectrumBand(freqLevel) {
-  if (freqLevel < 15) return { name: 'Ondas de Rádio', color: '#94a3b8', desc: 'Menor frequência e maior comprimento de onda — usadas em rádio, TV e Wi-Fi.' };
-  if (freqLevel < 30) return { name: 'Micro-ondas', color: '#f97316', desc: 'Usadas em radares, telefonia móvel e fornos de micro-ondas.' };
+  if (freqLevel < 15) return { name: 'Ondas de Rádio', color: '#94a3b8', desc: 'Menor frequência e maior comprimento de onda — usadas em rádio AM/FM e TV aberta.' };
+  if (freqLevel < 30) return { name: 'Micro-ondas', color: '#f97316', desc: 'Usadas em Wi-Fi, celulares, radares e fornos de micro-ondas.' };
   if (freqLevel < 45) return { name: 'Infravermelho', color: '#ef4444', desc: 'Associado à radiação térmica (calor) e controles remotos.' };
   if (freqLevel < 72) {
     const u = (freqLevel - 45) / 27;
@@ -666,7 +666,7 @@ function spectrumBand(freqLevel) {
     return { name: `Luz Visível (~${nm} nm)`, color: `hsl(${hue}, 90%, 60%)`, desc: `Faixa enxergada pelo olho humano (${nm} nm). Maior frequência aproxima-se do violeta; menor, do vermelho.` };
   }
   if (freqLevel < 85) return { name: 'Ultravioleta (UV)', color: '#a855f7', desc: 'Mais energética que a luz visível; presente na luz solar (exige protetor solar).' };
-  if (freqLevel < 94) return { name: 'Raios X', color: '#38bdf8', desc: 'Alta frequência e alto poder de penetração; usada em radiografias médicas.' };
+  if (freqLevel < 94) return { name: 'Raios X', color: '#38bdf8', desc: 'Alta frequência e alto poder de penetração; usados em radiografias médicas.' };
   return { name: 'Raios Gama', color: '#e2e8f0', desc: 'Frequência extrema e menor comprimento de onda; emitidos em processos nucleares.' };
 }
 
@@ -718,7 +718,7 @@ function wavesLab({ form, visual, result }) {
     </div>
     <div id="prism-3d-host" class="phys-canvas" style="height:310px;overflow:hidden;position:relative;cursor:grab"></div>
     <canvas id="wav-canvas" width="${W}" height="${H}" class="phys-canvas" hidden role="img" aria-label="Simulação 2D de ondas eletromagnéticas e mistura RGB"></canvas>
-    <p id="prism-hint" class="lab-note">Arraste sobre a cena para girar o prisma em 3D e use o scroll para dar zoom.</p>
+    <p id="prism-hint" class="lab-note">Arraste sobre a cena para girar o prisma em 3D e role para aproximar ou afastar.</p>
     <div id="rgb-summary" class="phys-rgb-swatch" hidden>
       <div><strong id="rgb-name">Branco</strong><p class="lab-note" id="rgb-code" style="margin:0.15rem 0 0">rgb(255, 255, 255)</p></div>
       <span id="rgb-dot" class="phys-swatch-dot"></span>
@@ -904,7 +904,7 @@ function wavesLab({ form, visual, result }) {
       visual.querySelector('#wav-badge').textContent = `Incidência ${angle.value}°`;
       ensurePrism3D();
       if (prismInstance) prismInstance.update(Number(angle.value), material.value);
-      result.textContent = 'A luz branca reúne todas as cores do espectro visível. Como cada cor viaja com velocidade levemente diferente no vidro, o violeta desvia mais que o vermelho, formando o arco-íris no anteparo.';
+      result.textContent = 'A luz branca reúne todas as cores do espectro visível. Como cada cor viaja com velocidade levemente diferente dentro do prisma, o violeta desvia mais que o vermelho, formando o arco-íris no anteparo.';
     } else if (isWave) {
       const band = spectrumBand(Number(freq.value));
       visual.querySelector('#wav-title').textContent = 'Onda Eletromagnética';
@@ -1000,7 +1000,7 @@ function launchLab({ form, visual, result }) {
     <div class="lan-vec-legend" aria-label="Legenda dos vetores de velocidade">
       <span class="lan-vec-item"><i class="lan-vec-dot" style="background:#34d399"></i><strong>vₓ (verde):</strong> velocidade horizontal — permanece constante no ar.</span>
       <span class="lan-vec-item"><i class="lan-vec-dot" style="background:#fb7185"></i><strong>vᵧ (vermelho):</strong> velocidade vertical — varia pela gravidade e zera no ponto mais alto.</span>
-      <span class="lan-vec-item"><i class="lan-vec-dot" style="background:#fbbf24"></i><strong>v (amarelo):</strong> velocidade resultante — soma de vₓ e vᵧ, tangente à trajetória.</span>
+      <span class="lan-vec-item"><i class="lan-vec-dot" style="background:#fbbf24"></i><strong>v (amarelo):</strong> velocidade resultante — soma vetorial de vₓ e vᵧ, tangente à trajetória.</span>
     </div>
     <div class="phys-metrics">
       <div class="phys-metric"><span>Tempo de voo</span><strong id="l-time">3,17 s</strong></div>
@@ -1256,7 +1256,7 @@ function launchLab({ form, visual, result }) {
       ? `No lançamento vertical (90°), toda a velocidade v₀ = ${p.speed} m/s sobe contra a gravidade até parar no topo (Hₘáₓ = ${fmt(p.hMax)} m) e retornar ao ponto de lançamento.`
       : p.type === 'horizontal'
         ? `No lançamento horizontal (0°), a componente vₓ = ${fmt(p.vx)} m/s permanece constante enquanto a gravidade acelera a queda a partir de ${p.height0} m.`
-        : `A velocidade horizontal vₓ (${fmt(p.vx)} m/s, verde) não muda no ar; apenas vᵧ (coral) varia pela gravidade. Use Pausar ou 0,25× para ler os valores no ponto mais alto!`;
+        : `A velocidade horizontal vₓ (${fmt(p.vx)} m/s, verde) não muda no ar; apenas vᵧ (vermelho) varia pela gravidade. Use Pausar ou 0,25× para ler os valores no ponto mais alto!`;
 
     simTime = 0;
     flying = true;
