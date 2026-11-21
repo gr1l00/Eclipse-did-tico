@@ -1,6 +1,6 @@
 import { SIMULATIONS } from '../../shared/data/catalog.js';
 import { initPwa } from '../../shared/pwa/registerPwa.js';
-import { initLabShell } from '../../shared/ui/theme.js';
+import { initLabShell, setLabBackTarget } from '../../shared/ui/theme.js';
 import { atoms } from './atomos.js';
 import { bioPractices } from './biologia.js';
 import { physicsPractices } from './fisica.js';
@@ -73,6 +73,7 @@ function openPractice() {
   document.getElementById('lab-title').textContent = simulation.title;
   document.getElementById('lab-intro').textContent = simulation.subtitle;
   cleanup = practice.start({ form, visual, result, example });
+  setLabBackTarget(id);
   example.onclick = null;
 }
 

@@ -81,7 +81,25 @@ jobs:
       - name: Package desktop app (${{ matrix.platform }})
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
+          # Assinatura ad-hoc no macOS (identity "-") não usa segredos; permite também em PRs
+          # para que o passo de verificação abaixo valide o mesmo pacote que vai para a release.
+          CSC_FOR_PULL_REQUEST: true
         run: ${{ matrix.dist_cmd }}
+
+      - name: Verify macOS ad-hoc signature
+        if: matrix.platform == 'macos'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Os dois bundles precisam existir e ter assinatura ad-hoc válida.
+          for app in desktop/release/mac/Prisma.app desktop/release/mac-arm64/Prisma.app; do
+            echo "Verificando $app"
+            test -d "$app"
+            codesign --verify --deep --strict --verbose=2 "$app"
+            info="$(codesign -dv "$app" 2>&1)"
+            echo "$info"
+            grep -qx 'Signature=adhoc' <<< "$info"
+          done
 
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v4

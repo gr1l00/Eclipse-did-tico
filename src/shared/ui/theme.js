@@ -18,21 +18,28 @@ export function applyTheme(dark) {
   window.dispatchEvent(new CustomEvent('prisma-theme-change', { detail: { dark } }));
 }
 
+// O botão Voltar sempre leva à página inicial com a matéria da simulação aberta
+// (index.html#sim=<id>). Não usa history.back(): a entrada anterior do histórico
+// pode ser outra página, e o hub restaura o estado de forma determinística pela URL.
+let backTargetId = '';
+
+function syncBackHref() {
+  const backBtn = document.getElementById('btn-back');
+  if (!backBtn) return;
+  backBtn.href = `../../index.html${backTargetId ? `#sim=${encodeURIComponent(backTargetId)}` : ''}`;
+}
+
+/** Informa ao botão Voltar qual simulação o laboratório realmente abriu. */
+export function setLabBackTarget(simId) {
+  backTargetId = simId || '';
+  syncBackHref();
+}
+
 export function initLabShell() {
   const root = document.documentElement;
   const themeBtn = document.getElementById('btn-theme');
   const projectorBtn = document.getElementById('btn-projector');
   const fullscreenBtn = document.getElementById('btn-fullscreen');
-  const backBtn = document.getElementById('btn-back');
-
-  if (backBtn) {
-    backBtn.addEventListener('click', (event) => {
-      if (document.referrer && new URL(document.referrer).origin === window.location.origin && window.history.length > 1) {
-        event.preventDefault();
-        window.history.back();
-      }
-    });
-  }
 
   if (themeBtn) {
     themeBtn.setAttribute('aria-pressed', String(isDarkTheme()));
