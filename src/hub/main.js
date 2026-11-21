@@ -1,5 +1,6 @@
 import { DISCIPLINE_GROUPS, SIMULATIONS } from '../shared/data/catalog.js';
 import { initPwa } from '../shared/pwa/registerPwa.js';
+import { markHubHandoff, takeHubHandoff } from '../shared/ui/hubHandoff.js';
 import { createPreviewEngine } from './previews.js';
 
 initPwa({
@@ -79,6 +80,7 @@ function setActiveSimulation(sim) {
     link.className = 'preview-link';
     link.href = sim.href;
     link.textContent = 'Abrir simulação';
+    link.addEventListener('click', () => leaveToSimulation(sim));
     previewFooterEl.appendChild(link);
   } else {
     const status = document.createElement('span');
@@ -106,11 +108,21 @@ function saveHubState() {
   }
 }
 
+// Chamado ao clicar para abrir uma simulação: grava o estado e avisa o botão Voltar dela.
+function leaveToSimulation(sim) {
+  setActiveSimulation(sim);
+  saveHubState();
+  markHubHandoff(sim.id);
+}
+
 function restoreHubState() {
   const params = new URLSearchParams(location.hash.slice(1));
   const sim = SIMULATIONS.find((item) => item.id === params.get('sim'));
   const subjectId = sim ? sim.discipline : params.get('materia');
-  if (!subjectId || !subjectNodes.has(subjectId)) return;
+  if (!subjectId || !subjectNodes.has(subjectId)) {
+    if (openSubjectId) toggleSubject(openSubjectId, { persist: false });
+    return;
+  }
 
   if (openSubjectId !== subjectId) toggleSubject(subjectId, { persist: false });
   if (sim) setActiveSimulation(sim);
@@ -167,8 +179,12 @@ function createSimRow(sim) {
   el.addEventListener('pointerenter', () => setActiveSimulation(sim));
   el.addEventListener('focus', () => setActiveSimulation(sim));
   el.addEventListener('click', () => {
-    setActiveSimulation(sim);
-    saveHubState();
+    if (isAvailable) {
+      leaveToSimulation(sim);
+    } else {
+      setActiveSimulation(sim);
+      saveHubState();
+    }
   });
 
   rowNodesById.set(sim.id, el);
@@ -247,8 +263,8 @@ function buildSubjects() {
 
 previewStageEl.addEventListener('click', () => {
   const href = previewStageEl.dataset.href;
-  if (href) {
-    saveHubState();
+  if (href && activeSim) {
+    leaveToSimulation(activeSim);
     window.location.href = href;
   }
 });
@@ -262,5 +278,9 @@ document.addEventListener('visibilitychange', () => {
 });
 
 buildSubjects();
+takeHubHandoff(); // descarta marca antiga: só vale para a navegação que sai daqui
 restoreHubState();
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) takeHubHandoff();
+});
 window.addEventListener('hashchange', restoreHubState);

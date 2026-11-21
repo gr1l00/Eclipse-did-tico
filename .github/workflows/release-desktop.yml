@@ -91,10 +91,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for app in desktop/release/mac*/Prisma.app; do
+          # Os dois bundles precisam existir e ter assinatura ad-hoc válida.
+          for app in desktop/release/mac/Prisma.app desktop/release/mac-arm64/Prisma.app; do
             echo "Verificando $app"
+            test -d "$app"
             codesign --verify --deep --strict --verbose=2 "$app"
-            codesign -dv "$app" 2>&1 | grep -E 'Signature=adhoc|Identifier='
+            info="$(codesign -dv "$app" 2>&1)"
+            echo "$info"
+            grep -qx 'Signature=adhoc' <<< "$info"
           done
 
       - name: Upload installer artifacts

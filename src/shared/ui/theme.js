@@ -1,3 +1,4 @@
+import { takeHubHandoff } from './hubHandoff.js';
 const STORAGE_KEY = 'prisma-home-theme';
 
 export function isDarkTheme() {
@@ -18,6 +19,23 @@ export function applyTheme(dark) {
   window.dispatchEvent(new CustomEvent('prisma-theme-change', { detail: { dark } }));
 }
 
+// O botão Voltar leva à página inicial com a matéria da simulação aberta (#sim=<id>).
+let backTargetId = '';
+let labHashChanged = false;
+const hubHandoff = takeHubHandoff();
+
+function syncBackHref() {
+  const backBtn = document.getElementById('btn-back');
+  if (!backBtn) return;
+  backBtn.href = `../../index.html${backTargetId ? `#sim=${encodeURIComponent(backTargetId)}` : ''}`;
+}
+
+/** Informa ao botão Voltar qual simulação o laboratório realmente abriu. */
+export function setLabBackTarget(simId) {
+  backTargetId = simId || '';
+  syncBackHref();
+}
+
 export function initLabShell() {
   const root = document.documentElement;
   const themeBtn = document.getElementById('btn-theme');
@@ -26,21 +44,16 @@ export function initLabShell() {
   const backBtn = document.getElementById('btn-back');
 
   if (backBtn) {
-    // A página inicial reabre a matéria da simulação atual a partir de #sim=<id>.
-    const syncBackHref = () => {
-      const simId = backBtn.dataset.simId || window.location.hash.slice(1);
-      backBtn.href = `../../index.html${simId ? `#sim=${encodeURIComponent(simId)}` : ''}`;
-    };
-    syncBackHref();
-    window.addEventListener('hashchange', syncBackHref);
-
     backBtn.addEventListener('click', (event) => {
       syncBackHref();
-      if (document.referrer && new URL(document.referrer).origin === window.location.origin && window.history.length > 1) {
-        // Volta no histórico para manter a rolagem; a URL da origem já guarda a matéria aberta.
+      if (hubHandoff && hubHandoff === backTargetId && !labHashChanged && window.history.length > 1) {
+        // Entrada anterior confirmada como a página inicial: volta mantendo a rolagem.
         event.preventDefault();
         window.history.back();
       }
+    });
+    window.addEventListener('hashchange', () => {
+      labHashChanged = true;
     });
   }
 

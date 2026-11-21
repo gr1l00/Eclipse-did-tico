@@ -549,7 +549,11 @@ function probability({ form, visual, result, example }) {
       n: cp.n,
       freq: cp.counts[selected - 1] / cp.n,
     }));
-    drawConvergenceChart(visual.querySelector('#convergence-canvas'), history, expected);
+    const canvas = visual.querySelector('#convergence-canvas');
+    lastChart = { history, expected };
+    drawConvergenceChart(canvas, history, expected);
+    chartObserver?.disconnect();
+    chartObserver?.observe(canvas);
     justRolled = false;
 
     result.textContent = total
@@ -615,9 +619,24 @@ function probability({ form, visual, result, example }) {
     roll(200);
   };
 
+  // Redesenha o gráfico quando a altura do canvas muda (ex.: janela redimensionada).
+  let lastChart = null;
+  const chartObserver = typeof ResizeObserver === 'function'
+    ? new ResizeObserver(([entry]) => {
+      const canvas = entry.target;
+      if (!lastChart || !canvas.isConnected) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (canvas.width === Math.round(canvas.clientWidth * dpr) && canvas.height === Math.round(canvas.clientHeight * dpr)) return;
+      drawConvergenceChart(canvas, lastChart.history, lastChart.expected);
+    })
+    : null;
+
   const stopTheme = onThemeChange(update);
   update();
-  return () => stopTheme();
+  return () => {
+    stopTheme();
+    chartObserver?.disconnect();
+  };
 }
 
 export const mathPractices = {

@@ -1,6 +1,6 @@
 import { SIMULATIONS } from '../../shared/data/catalog.js';
 import { initPwa } from '../../shared/pwa/registerPwa.js';
-import { initLabShell, onThemeChange } from '../../shared/ui/theme.js';
+import { initLabShell, setLabBackTarget, onThemeChange } from '../../shared/ui/theme.js';
 import { clientToMathX, drawGraph } from './graph.js';
 import { format, labs, number } from './models.js';
 
@@ -30,6 +30,7 @@ function openLab() {
   document.getElementById('lab-subject').textContent = `${simulation.discipline} · ${simulation.grade}`;
   document.getElementById('lab-title').textContent = simulation.title;
   document.getElementById('lab-description').textContent = simulation.subtitle;
+  setLabBackTarget(id);
 
   function update() {
     const raw = Object.fromEntries(fields.map(({ control }) => [control.id, control.value]));
