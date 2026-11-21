@@ -149,6 +149,7 @@ export function initDesktopUpdates() {
         }
         break;
       case 'downloading':
+        dismissedFor = ''; // nova tentativa: um erro igual ao anterior volta a aparecer
         showToast(`Baixando atualização… ${state.percent}%`);
         break;
       case 'downloaded':
@@ -158,7 +159,9 @@ export function initDesktopUpdates() {
         if (fresh) showToast(state.error, 'Baixar');
         break;
       case 'unsupported':
-        if (manual) showToast('Esta instalação do Prisma não pode ser atualizada pelo app.', 'Baixar', 8000);
+        if (manual || state.error) {
+          showToast(state.error || 'Esta instalação do Prisma não pode ser atualizada pelo app.', 'Baixar', 8000);
+        }
         break;
       default:
         break;

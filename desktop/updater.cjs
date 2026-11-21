@@ -270,8 +270,17 @@ async function checkFromMenu(win) {
 function isTrustedSender(event) {
   const frame = event.senderFrame;
   if (!frame || frame !== event.sender.mainFrame) return false;
-  const url = frame.url || '';
-  return url.startsWith(`${APP_ORIGIN}/`) || (Boolean(DEV_URL) && url.startsWith(DEV_URL));
+  // Compara protocolo + host: para o esquema app:// o URL do Node devolve origin "null".
+  const site = (url) => {
+    const parsed = new URL(url);
+    return `${parsed.protocol}//${parsed.host}`;
+  };
+  try {
+    const sender = site(frame.url);
+    return sender === APP_ORIGIN || (Boolean(DEV_URL) && sender === site(DEV_URL));
+  } catch {
+    return false;
+  }
 }
 
 function handle(channel, fn) {

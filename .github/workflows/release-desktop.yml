@@ -169,13 +169,12 @@ jobs:
 
           # Release nova nasce como rascunho e só é publicada depois que todos os arquivos
           # subiram, para os apps nunca verem uma release sem os manifestos latest*.yml.
-          NEW_RELEASE=false
+          # Uma reexecução depois de falha encontra o rascunho já criado e o publica no fim.
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
               --title "Prisma $TAG" \
               --generate-notes \
               --draft
-            NEW_RELEASE=true
           fi
 
           # Instaladores primeiro e manifestos por último: numa release já publicada, o
@@ -184,6 +183,6 @@ jobs:
           gh release upload "$TAG" release-assets/!(latest*.yml) --clobber
           gh release upload "$TAG" release-assets/latest*.yml --clobber
 
-          if [[ "$NEW_RELEASE" == true ]]; then
+          if [[ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" == "true" ]]; then
             gh release edit "$TAG" --draft=false --latest
           fi
