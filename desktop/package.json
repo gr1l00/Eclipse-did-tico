@@ -1,7 +1,7 @@
 {
   "name": "prisma-desktop",
   "productName": "Prisma",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Aplicativo desktop offline do Prisma — Simulações interativas de Ciências e Matemática",
   "homepage": "https://github.com/gr1l00/Eclipse-did-tico",
@@ -16,10 +16,13 @@
     "sync-web": "node scripts/sync-web.mjs",
     "start": "electron .",
     "pack": "node scripts/sync-web.mjs && electron-builder --dir",
-    "dist": "node scripts/sync-web.mjs && electron-builder",
-    "dist:linux": "node scripts/sync-web.mjs && electron-builder --linux",
-    "dist:win": "node scripts/sync-web.mjs && electron-builder --win",
-    "dist:mac": "node scripts/sync-web.mjs && electron-builder --mac"
+    "dist": "node scripts/sync-web.mjs && electron-builder --publish never",
+    "dist:linux": "node scripts/sync-web.mjs && electron-builder --linux --publish never",
+    "dist:win": "node scripts/sync-web.mjs && electron-builder --win --publish never",
+    "dist:mac": "node scripts/sync-web.mjs && electron-builder --mac --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
     "electron": "^35.0.0",
@@ -29,6 +32,14 @@
     "appId": "io.github.gr1l00.prisma",
     "productName": "Prisma",
     "copyright": "MIT License",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "gr1l00",
+        "repo": "Eclipse-did-tico",
+        "releaseType": "release"
+      }
+    ],
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -36,6 +47,7 @@
     "files": [
       "main.cjs",
       "preload.cjs",
+      "updater.cjs",
       "web-dist/**/*"
     ],
     "linux": {

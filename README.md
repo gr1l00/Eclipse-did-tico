@@ -102,6 +102,8 @@ Baixe o instalador da sua plataforma na página de **[Releases](https://github.c
 - **Linux:** `AppImage` (executa direto sem instalar) ou pacote `.deb` (Ubuntu/Debian).
   > O `AppImage` precisa de permissão de execução: `chmod +x Prisma-*.AppImage` (ou marque *Permitir executar como programa* nas propriedades do arquivo).
 
+**Atualizações (a partir da 0.1.2):** o app procura versões novas ao abrir e pelo botão de atualizar no cabeçalho (ou *Verificar atualizações…* no menu). No instalador do Windows e no `AppImage`, a atualização é baixada e instalada ao reiniciar. No macOS, no `.deb` e na versão portátil do Windows, o app avisa e abre a página de download.
+
 > Os pacotes desktop são gerados automaticamente pelo workflow [`.github/workflows/release-desktop.yml`](./.github/workflows/release-desktop.yml) a cada nova tag `v*` ou sob demanda pela aba **Actions**.
 
 ---
