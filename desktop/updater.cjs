@@ -3,12 +3,23 @@
 // Instalação automática funciona no instalador do Windows (NSIS) e no AppImage
 // do Linux. No macOS (assinatura ad-hoc, sem Developer ID), no .deb e no .exe
 // portátil o app só avisa que há versão nova e abre a página de download.
+//
+// Estados: idle → checking → up-to-date | available | error | unsupported
+//          available → downloading → downloaded → (reinicia)
+// Falhas de download voltam para "available" com `error` preenchido (permite tentar de
+// novo); falha ao instalar vai para "install-error", cuja saída é a página de releases.
 
 const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
 
 const RELEASES_URL = 'https://github.com/gr1l00/Eclipse-did-tico/releases/latest';
+const APP_ORIGIN = 'app://prisma';
+const DEV_URL = process.env.PRISMA_DEV_URL || '';
 const BACKGROUND_CHECK_DELAY_MS = 10 * 1000;
 const BACKGROUND_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+const DOWNLOAD_ERROR = 'Falha ao baixar a atualização.';
+const INSTALL_ERROR = 'Não foi possível instalar a atualização. Baixe a versão nova pela página de download.';
+const BROWSER_ERROR = 'Não foi possível abrir o navegador.';
 
 function canAutoInstall() {
   if (!app.isPackaged) return false;
@@ -27,7 +38,9 @@ let state = {
   canAutoInstall: canAutoInstall(),
 };
 let checking = null;
-let promptOnDownloaded = null;
+// Janela que pediu a atualização pelo menu: recebe os diálogos nativos de "pronto" e de erro.
+let menuWindow = null;
+let installing = false;
 
 function setState(patch) {
   state = { ...state, ...patch };
@@ -38,10 +51,29 @@ function setState(patch) {
 
 function errorMessage(error) {
   const text = String(error?.message || error || '');
-  if (/ENOTFOUND|ETIMEDOUT|ECONNREFUSED|ECONNRESET|net::ERR_/i.test(text)) {
+  if (/ENOTFOUND|ETIMEDOUT|ECONNREFUSED|ECONNRESET|EAI_AGAIN|net::ERR_/i.test(text)) {
     return 'Sem conexão com a internet.';
   }
   return 'Não foi possível verificar atualizações.';
+}
+
+function failDownload(error) {
+  if (state.status !== 'downloading') return; // o mesmo erro pode chegar pelo evento e pela promise
+  console.error('[updater] download', error);
+  const win = menuWindow;
+  menuWindow = null;
+  setState({ status: 'available', percent: 0, error: DOWNLOAD_ERROR });
+  if (win) showDialog(win, { type: 'warning', title: 'Atualizações', message: DOWNLOAD_ERROR });
+}
+
+function failInstall(error) {
+  if (!installing) return;
+  console.error('[updater] install', error);
+  installing = false;
+  const win = menuWindow;
+  menuWindow = null;
+  setState({ status: 'install-error', error: INSTALL_ERROR });
+  if (win) offerReleasesPage(win, INSTALL_ERROR);
 }
 
 function getUpdater() {
@@ -52,44 +84,49 @@ function getUpdater() {
   autoUpdater.logger = null;
 
   autoUpdater.on('download-progress', (progress) => {
-    setState({ status: 'downloading', percent: Math.round(progress.percent || 0) });
+    if (state.status !== 'downloading') return;
+    setState({ percent: Math.round(progress.percent || 0) });
   });
   autoUpdater.on('update-downloaded', (info) => {
-    setState({ status: 'downloaded', version: info?.version || state.version, percent: 100 });
-    if (promptOnDownloaded) {
-      const win = promptOnDownloaded;
-      promptOnDownloaded = null;
+    setState({ status: 'downloaded', version: info?.version || state.version, percent: 100, error: '' });
+    if (menuWindow) {
+      const win = menuWindow;
+      menuWindow = null;
       promptRestart(win);
     }
   });
   autoUpdater.on('error', (error) => {
-    // Erros durante o download chegam por aqui; os da verificação são tratados em check().
-    if (state.status === 'downloading') {
-      setState({ status: 'error', error: 'Falha ao baixar a atualização.' });
-    } else if (state.status !== 'checking') {
-      console.error('[updater]', error);
-    }
+    // Erros da verificação são tratados em check(); aqui chegam os do download e da instalação.
+    if (installing) failInstall(error);
+    else if (state.status === 'downloading') failDownload(error);
+    else if (state.status !== 'checking') console.error('[updater]', error);
   });
   return autoUpdater;
 }
 
 async function check() {
   if (!app.isPackaged) return state;
-  if (['downloading', 'downloaded'].includes(state.status)) return state;
+  if (['downloading', 'downloaded', 'install-error'].includes(state.status)) return state;
   if (checking) return checking;
 
   setState({ status: 'checking', error: '' });
   checking = (async () => {
     try {
       const result = await getUpdater().checkForUpdates();
-      const version = result?.updateInfo?.version || '';
-      if (result?.isUpdateAvailable && version) {
+      if (!result) {
+        // O electron-updater devolve null quando não consegue atualizar este tipo de
+        // instalação (por exemplo, Linux fora do AppImage e do .deb).
+        setState({ status: 'unsupported' });
+        return state;
+      }
+      const version = result.updateInfo?.version || '';
+      if (result.isUpdateAvailable && version) {
         setState({ status: 'available', version });
       } else {
         setState({ status: 'up-to-date', version: '' });
       }
     } catch (error) {
-      console.error('[updater]', error);
+      console.error('[updater] check', error);
       setState({ status: 'error', error: errorMessage(error) });
     } finally {
       checking = null;
@@ -99,31 +136,64 @@ async function check() {
   return checking;
 }
 
+async function openReleasesPage() {
+  try {
+    await shell.openExternal(RELEASES_URL);
+    return true;
+  } catch (error) {
+    console.error('[updater] openExternal', error);
+    return false;
+  }
+}
+
+async function openReleases() {
+  const opened = await openReleasesPage();
+  setState({ error: opened ? state.error : BROWSER_ERROR });
+  return opened;
+}
+
 async function download() {
   if (state.status !== 'available') return state;
   if (!state.canAutoInstall) {
-    await shell.openExternal(RELEASES_URL);
+    const opened = await openReleasesPage();
+    setState({ error: opened ? '' : BROWSER_ERROR });
     return state;
   }
-  setState({ status: 'downloading', percent: 0 });
-  getUpdater()
-    .downloadUpdate()
-    .catch((error) => {
-      console.error('[updater]', error);
-      setState({ status: 'error', error: 'Falha ao baixar a atualização.' });
-    });
+  setState({ status: 'downloading', percent: 0, error: '' });
+  getUpdater().downloadUpdate().catch(failDownload);
   return state;
 }
 
 function install() {
-  if (state.status !== 'downloaded') return;
+  if (state.status !== 'downloaded' || installing) return;
+  installing = true;
   // isSilent=true: instala sem abrir o assistente do NSIS; forceRunAfter=true: reabre o app.
-  setImmediate(() => getUpdater().quitAndInstall(true, true));
+  // Se a instalação falhar (ex.: AppImage numa pasta sem permissão de escrita), o
+  // electron-updater emite "error" e o app não fecha.
+  setImmediate(() => {
+    try {
+      getUpdater().quitAndInstall(true, true);
+    } catch (error) {
+      failInstall(error);
+    }
+  });
 }
 
 function showDialog(win, options) {
   const target = win && !win.isDestroyed() ? win : undefined;
   return target ? dialog.showMessageBox(target, options) : dialog.showMessageBox(options);
+}
+
+async function offerReleasesPage(win, message) {
+  const { response } = await showDialog(win, {
+    type: 'warning',
+    title: 'Atualizações',
+    message,
+    buttons: ['Abrir página de download', 'Fechar'],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (response === 0) await openReleases();
 }
 
 async function promptRestart(win) {
@@ -136,7 +206,10 @@ async function promptRestart(win) {
     defaultId: 0,
     cancelId: 1,
   });
-  if (response === 0) install();
+  if (response === 0) {
+    menuWindow = win;
+    install();
+  }
 }
 
 /** Verificação manual pelo menu do app, com respostas em diálogos nativos. */
@@ -150,16 +223,22 @@ async function checkFromMenu(win) {
     return;
   }
   if (state.status === 'downloading') {
-    promptOnDownloaded = win;
+    menuWindow = win;
     return;
   }
   if (state.status === 'downloaded') {
     await promptRestart(win);
     return;
   }
+  if (state.status === 'install-error') {
+    await offerReleasesPage(win, INSTALL_ERROR);
+    return;
+  }
 
   await check();
-  if (state.status === 'up-to-date') {
+  if (state.status === 'unsupported') {
+    await offerReleasesPage(win, 'Esta instalação do Prisma não pode ser atualizada pelo app.');
+  } else if (state.status === 'up-to-date') {
     await showDialog(win, {
       type: 'info',
       title: 'Atualizações',
@@ -181,18 +260,33 @@ async function checkFromMenu(win) {
       cancelId: 1,
     });
     if (response === 0) {
-      if (state.canAutoInstall) promptOnDownloaded = win;
+      if (state.canAutoInstall) menuWindow = win;
       await download();
     }
   }
 }
 
+/** Só o frame principal das páginas do próprio app pode acionar o atualizador. */
+function isTrustedSender(event) {
+  const frame = event.senderFrame;
+  if (!frame || frame !== event.sender.mainFrame) return false;
+  const url = frame.url || '';
+  return url.startsWith(`${APP_ORIGIN}/`) || (Boolean(DEV_URL) && url.startsWith(DEV_URL));
+}
+
+function handle(channel, fn) {
+  ipcMain.handle(channel, (event) => {
+    if (!isTrustedSender(event)) throw new Error('Origem não autorizada.');
+    return fn();
+  });
+}
+
 function initUpdater() {
-  ipcMain.handle('updater:get-state', () => state);
-  ipcMain.handle('updater:check', () => check());
-  ipcMain.handle('updater:download', () => download());
-  ipcMain.handle('updater:install', () => install());
-  ipcMain.handle('updater:open-releases', () => shell.openExternal(RELEASES_URL));
+  handle('updater:get-state', () => state);
+  handle('updater:check', () => check());
+  handle('updater:download', () => download());
+  handle('updater:install', () => install());
+  handle('updater:open-releases', () => openReleases());
 
   if (!app.isPackaged) return;
   setTimeout(() => check(), BACKGROUND_CHECK_DELAY_MS);

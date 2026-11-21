@@ -132,6 +132,22 @@ jobs:
           path: release-assets
           merge-multiple: true
 
+      - name: Validate auto-update manifests
+        working-directory: release-assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          # O atualizador do app lê estes manifestos; sem eles (ou com arquivos faltando)
+          # os clientes não encontram a versão nova.
+          for manifest in latest.yml latest-mac.yml latest-linux.yml; do
+            test -f "$manifest" || { echo "::error::$manifest não foi gerado"; exit 1; }
+            grep -q '^version: ' "$manifest" || { echo "::error::$manifest sem versão"; exit 1; }
+            while read -r file; do
+              test -f "$file" || { echo "::error::$manifest referencia $file, que não existe"; exit 1; }
+            done < <(sed -nE 's/^[[:space:]]*(- )?url: (.+)$/\2/p' "$manifest")
+            echo "$manifest OK"
+          done
+
       - name: Generate SHA256 checksums
         working-directory: release-assets
         run: |
@@ -142,17 +158,32 @@ jobs:
       - name: Upload assets to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
         run: |
+          set -euo pipefail
           if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             TAG="${{ github.ref_name }}"
           else
             TAG="${{ inputs.release_tag }}"
           fi
 
+          # Release nova nasce como rascunho e só é publicada depois que todos os arquivos
+          # subiram, para os apps nunca verem uma release sem os manifestos latest*.yml.
+          NEW_RELEASE=false
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
               --title "Prisma $TAG" \
-              --generate-notes
+              --generate-notes \
+              --draft
+            NEW_RELEASE=true
           fi
 
-          gh release upload "$TAG" release-assets/* --clobber
+          # Instaladores primeiro e manifestos por último: numa release já publicada, o
+          # manifesto novo só aparece quando os arquivos que ele aponta já estão lá.
+          shopt -s extglob
+          gh release upload "$TAG" release-assets/!(latest*.yml) --clobber
+          gh release upload "$TAG" release-assets/latest*.yml --clobber
+
+          if [[ "$NEW_RELEASE" == true ]]; then
+            gh release edit "$TAG" --draft=false --latest
+          fi

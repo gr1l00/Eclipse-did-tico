@@ -113,6 +113,11 @@ export function initDesktopUpdates() {
     if (autoHideMs) hideTimer = setTimeout(() => (toast.hidden = true), autoHideMs);
   }
 
+  function hideToast() {
+    clearTimeout(hideTimer);
+    toast.hidden = true;
+  }
+
   function render(next) {
     state = next;
     const busy = state.status === 'checking' || state.status === 'downloading';
@@ -120,67 +125,71 @@ export function initDesktopUpdates() {
     button.classList.toggle('has-update', state.status === 'available' || state.status === 'downloaded');
     button.disabled = state.status === 'checking';
 
-    const key = `${state.status}:${state.version}`;
+    const key = `${state.status}:${state.version}:${state.error}`;
+    const fresh = manual || dismissedFor !== key;
     switch (state.status) {
       case 'checking':
         if (manual) showToast('Verificando atualizações…');
+        else action.hidden = true; // verificação em segundo plano: a ação do aviso anterior fica inválida
         break;
       case 'up-to-date':
         if (manual) showToast(`Você já tem a versão mais recente (${state.currentVersion}).`, '', 4000);
-        manual = false;
+        else hideToast();
         break;
       case 'error':
         if (manual) showToast(state.error, '', 6000);
-        manual = false;
+        else hideToast();
         break;
       case 'available':
-        if (manual || dismissedFor !== key) {
-          showToast(
-            `Nova versão disponível: ${state.version}.`,
-            state.canAutoInstall ? 'Atualizar' : 'Baixar',
-          );
+        if (state.error) {
+          // Falha ao baixar ou ao abrir o navegador: sempre veio de uma ação do usuário.
+          if (fresh) showToast(state.error, 'Tentar de novo');
+        } else if (fresh) {
+          showToast(`Nova versão disponível: ${state.version}.`, state.canAutoInstall ? 'Atualizar' : 'Baixar');
         }
-        manual = false;
         break;
       case 'downloading':
         showToast(`Baixando atualização… ${state.percent}%`);
         break;
       case 'downloaded':
-        if (manual || dismissedFor !== key) {
-          showToast(`O Prisma ${state.version} está pronto.`, 'Reiniciar');
-        }
-        manual = false;
+        if (fresh) showToast(`O Prisma ${state.version} está pronto.`, 'Reiniciar');
+        break;
+      case 'install-error':
+        if (fresh) showToast(state.error, 'Baixar');
         break;
       case 'unsupported':
-        if (manual) showToast('A atualização automática só funciona no app instalado.', '', 4000);
-        manual = false;
+        if (manual) showToast('Esta instalação do Prisma não pode ser atualizada pelo app.', 'Baixar', 8000);
         break;
       default:
         break;
     }
+    if (state.status !== 'checking') manual = false;
   }
 
   button.addEventListener('click', () => {
     manual = true;
-    if (state?.status === 'available' || state?.status === 'downloaded' || state?.status === 'unsupported') {
+    if (state && ['available', 'downloading', 'downloaded', 'install-error', 'unsupported'].includes(state.status)) {
       render(state);
       return;
     }
     updates.check();
   });
 
-  action.addEventListener('click', () => {
-    if (state?.status === 'available') {
-      if (!state.canAutoInstall) toast.hidden = true;
-      updates.download();
-    } else if (state?.status === 'downloaded') {
+  action.addEventListener('click', async () => {
+    const status = state?.status;
+    if (status === 'available') {
+      const next = await updates.download();
+      if (!next.canAutoInstall && !next.error) hideToast();
+    } else if (status === 'downloaded') {
       updates.install();
+    } else if (status === 'install-error' || status === 'unsupported') {
+      if (await updates.openReleases()) hideToast();
     }
   });
 
   close.addEventListener('click', () => {
-    toast.hidden = true;
-    if (state) dismissedFor = `${state.status}:${state.version}`;
+    hideToast();
+    if (state) dismissedFor = `${state.status}:${state.version}:${state.error}`;
   });
 
   updates.onState(render);
