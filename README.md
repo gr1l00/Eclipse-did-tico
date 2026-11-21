@@ -1,14 +1,51 @@
 # Prisma — Simulações de Ciências e Matemática (Ensino Fundamental)
 
-Acervo aberto e gratuito com **20 simulações interativas 3D e 2D** de **Física, Química, Biologia e Matemática** para professores e estudantes do **Ensino Fundamental II (6º ao 9º ano)**, pensado para funcionar com leveza no projetor da escola, em notebooks, tablets ou celulares — **100% offline** via **PWA** ou **aplicativo desktop** (Windows, macOS e Linux).
+Acervo aberto e gratuito com **20 simulações interativas 2D e 3D** de Física, Química, Biologia e Matemática para o **Ensino Fundamental II (6º ao 9º ano)**. Feito para rodar com leveza no projetor da escola, em computadores, tablets e celulares, **100% offline**: pelo navegador ou como aplicativo para Windows, macOS e Linux.
 
-> **Origem do projeto:** esta plataforma nasceu a partir da primeira simulação de eclipses criada pelo **Prof. João Guilherme** para suas aulas do 7º ano. O arquivo original (`eclipses_3d_prof_joao_guilherme_v2.html`) permanece preservado intacto na raiz do repositório como referência histórica e pedagógica, enquanto o novo projeto foi construído do zero com arquitetura modular para receber muitas outras simulações ao longo do tempo.
+> **Origem:** o Prisma nasceu da simulação de eclipses criada pelo **Prof. João Guilherme** para suas aulas do 7º ano. O arquivo original segue preservado neste repositório.
+
+<p align="center">
+  <img src="./docs/demo.webp" width="960" alt="Demonstração do Prisma: na página inicial, a matéria Física é aberta e a prévia muda ao passar o mouse nas simulações; em seguida, Eclipses & Órbitas é aberta, a órbita é reproduzida, a inclinação da Lua passa para 15° e a cena 3D é girada com o mouse." />
+</p>
+
+<p align="center"><sub>Catálogo e simulação <i>Eclipses &amp; Órbitas</i> em ação · <a href="./docs/demo.mp4">Abrir vídeo em melhor qualidade (MP4)</a></sub></p>
+
+---
+
+## Como usar
+
+### 1. Pelo navegador
+
+A versão online fica disponível em breve. Quando estiver no ar, basta abrir o Prisma no navegador e clicar em **Instalar Prisma** para salvá-lo no computador, tablet ou celular e usar sem internet na sala de aula.
+
+### 2. Aplicativo desktop (Windows, macOS e Linux)
+
+Baixe o arquivo do seu sistema na página de **[Releases](https://github.com/gr1l00/Eclipse-did-tico/releases)**:
+
+- **Windows:** o instalador (`*-setup.exe`) instala o Prisma normalmente. A versão portátil (`*-portable.exe`) abre direto, sem instalar, inclusive a partir de um pendrive ou em computadores da escola sem senha de administrador.
+  > Na primeira abertura, o Windows pode mostrar *"O Windows protegeu o computador"*. O aviso aparece porque o Prisma ainda não tem um certificado pago de assinatura. Para continuar, clique em **Mais informações → Executar assim mesmo**.
+- **macOS:** baixe o `.dmg` (ou o `.zip`) do seu tipo de Mac: **chip Apple (M1 ou mais novo)**, arquivo `arm64`, ou **Intel**, arquivo `x64`. Para saber qual é o seu, abra o menu Apple → **Sobre Este Mac**.
+  > Na primeira abertura, o macOS bloqueia o Prisma porque ele ainda não tem registro pago de desenvolvedor na Apple. Abra **Ajustes do Sistema → Privacidade e Segurança** e clique em **Abrir Mesmo Assim** (em versões anteriores ao macOS 15, clique com o botão direito no app → **Abrir**).
+- **Linux:** `AppImage` (abre direto, sem instalar) ou pacote `.deb` (Ubuntu/Debian).
+  > No `AppImage`, marque *Permitir executar como programa* nas propriedades do arquivo (ou rode `chmod +x Prisma-*.AppImage`).
+
+**Atualizações:** o app procura novidades ao abrir e pelo botão de atualizar no cabeçalho (ou *Verificar atualizações…* no menu). Na versão instalada do Windows e no `AppImage`, o próprio app baixa a atualização, que é aplicada ao reiniciar. No macOS, no `.deb` e na versão portátil do Windows, o app avisa e abre a página de download.
+
+---
+
+## Recursos pensados para sala de aula
+
+- **Roteiros prontos para aula**, com passos guiados e velocidade confortável para explicar ao vivo.
+- **Modo Projetor (`Aa`)**: amplia textos, controles e rótulos para leitura do fundo da sala.
+- **Tela cheia e tema claro/escuro** em todas as simulações.
+- **Funciona 100% offline**: instalável pelo navegador (Windows, macOS, Linux, Android e iOS) ou como aplicativo desktop, incluindo versão portátil para computadores da escola sem permissão de administrador.
+- **Atalhos rápidos**: `Espaço` pausa/reproduz · `1` a `5` muda o passo do roteiro · `P` ativa o Modo Projetor · `F` alterna a tela cheia.
 
 ---
 
 ## Prévia visual
 
-| Catálogo de Simulações | Eclipses & Órbitas 3D |
+| Catálogo de simulações | Eclipses & Órbitas 3D |
 | :---: | :---: |
 | ![Catálogo Prisma](./docs/screenshots/01-catalogo.png) | ![Eclipses 3D](./docs/screenshots/02-eclipses-3d.png) |
 
@@ -20,7 +57,7 @@ Acervo aberto e gratuito com **20 simulações interativas 3D e 2D** de **Físic
 | :---: | :---: |
 | ![Modelos Atômicos 3D](./docs/screenshots/05-atomos-3d.png) | ![Estados Físicos 3D](./docs/screenshots/06-estados-fisicos-3d.png) |
 
-| Célula Animal e Vegetal 3D | Ecossistema e Cadeia Alimentar (60 fps) |
+| Célula Animal e Vegetal 3D | Ecossistema e Cadeia Alimentar |
 | :---: | :---: |
 | ![Célula 3D](./docs/screenshots/04-celula-3d.png) | ![Ecossistema](./docs/screenshots/08-ecossistema.png) |
 
@@ -45,7 +82,7 @@ Acervo aberto e gratuito com **20 simulações interativas 3D e 2D** de **Físic
 | :--- | :--- | :--- |
 | **Misturas e Separação de Materiais** | 6º ano | Trilha de etapas para escolha de técnicas de separação, dicas interativas e visualização das frações recolhidas |
 | **Estados Físicos e Agitação das Partículas (3D e 2D)** | 6º e 9º ano | 7 substâncias escolares (água, etanol, acetona, oxigênio, mercúrio, sal de cozinha e ferro), modelo submicroscópico 3D/2D e curva de aquecimento sincronizada |
-| **Modelos Atômicos e Estrutura da Matéria (3D e 2D)** | 9º ano | Construtor de átomos, íons e isótopos + modelos de Dalton, Thomson (raios catódicos), Rutherford (folha de ouro), Bohr (fótons) e Nuvem Eletrônica (Schrödinger) |
+| **Modelos Atômicos e Estrutura da Matéria (3D e 2D)** | 9º ano | Construtor de átomos, íons e isótopos; modelos de Dalton, Thomson (raios catódicos), Rutherford (folha de ouro), Bohr (fótons) e Nuvem Eletrônica (Schrödinger) |
 | **Reações Químicas e Conservação das Massas** | 9º ano | Balanceamento interativo de equações químicas, proporção de átomos e Lei de Lavoisier |
 
 ### Biologia (4)
@@ -53,15 +90,15 @@ Acervo aberto e gratuito com **20 simulações interativas 3D e 2D** de **Físic
 | Simulação | Ano sugerido | O que trabalha em sala |
 | :--- | :--- | :--- |
 | **Célula Animal e Vegetal (3D e 2D)** | 6º ano | Modelo 3D com corte transversal e comparação lado a lado de organelas e estruturas exclusivas da célula vegetal |
-| **Ecossistema e Cadeia Alimentar (60 fps)** | 7º ano | Agentes autônomos (produtores, herbívoros e predadores), clima (normal, seca e chuva abundante) e gráfico populacional dinâmico |
+| **Ecossistema e Cadeia Alimentar** | 7º ano | Agentes autônomos (produtores, herbívoros e predadores), clima (normal, seca e chuva abundante) e gráfico populacional dinâmico |
 | **Sistema Circulatório e Trocas Gasosas** | 8º ano | Circulação dupla animada por frequência cardíaca e troca de `O₂` e `CO₂` do repouso ao exercício intenso |
-| **Seleção Natural e Genética (60 fps)** | 9º ano | Simulação contínua de mariposas claras e escuras com camuflagem por habitat e frequência de alelos ao longo das gerações |
+| **Seleção Natural e Genética** | 9º ano | Simulação contínua de mariposas claras e escuras com camuflagem por habitat e frequência de alelos ao longo das gerações |
 
 ### Matemática (6)
 
 | Simulação | Ano sugerido | O que trabalha em sala |
 | :--- | :--- | :--- |
-| **Frações Equivalentes** | 6º ano | Barras fracionadas, pizza, barra de chocolate e laranja clicáveis, reta numérica `0..1`, forma irredutível e produtos cruzados |
+| **Frações Equivalentes** | 6º ano | Barras fracionadas, pizza, barra de chocolate e laranja clicáveis, reta numérica de 0 a 1, forma irredutível e produtos cruzados |
 | **Área e Perímetro** | 6º e 7º ano | Retângulos desenhados na mesma escala mantendo área ou perímetro fixos |
 | **Probabilidade com Dados** | 6º ao 9º ano | Dados equilibrados ou viciados comparando frequências observadas com a probabilidade teórica (Lei dos Grandes Números) |
 | **Laboratório de Funções e Gráficos** | 8º e 9º ano | Coeficientes de funções afim e quadrática com atualização imediata no plano cartesiano |
@@ -74,37 +111,6 @@ Acervo aberto e gratuito com **20 simulações interativas 3D e 2D** de **Físic
 - **Propagação do Calor e Equilíbrio Térmico** (Física · 7º ano)
 - **Leis de Newton, Forças e Atrito** (Física · 9º ano)
 - **Experimentos exportáveis pelo professor** — veja o [ROADMAP.md](./ROADMAP.md)
-
----
-
-## Recursos pensados para sala de aula
-
-- **Roteiros prontos para aula** (teclas `1` a `5` nas simulações guiadas), com velocidade confortável para explicação ao vivo.
-- **Modo Projetor (`Aa` ou tecla `P`)**: amplia textos, controles e rótulos para leitura do fundo da sala.
-- **Tela cheia (`F`)** e **Tema Claro / Escuro** em todas as simulações.
-- **Web + PWA offline**: instalável diretamente pelo navegador no Windows, macOS, Linux, Android e iOS, com atualização em um clique ao publicar novas versões no GitHub Pages.
-- **App Desktop nativo (Windows, macOS e Linux)**: empacotamento offline via Electron, incluindo versão portátil `.exe` para computadores escolares sem permissão de administrador.
-- **Atalhos rápidos**: `Espaço` pausa/reproduz; `1` a `5` navega pelos passos; `P` ativa o Modo Projetor; `F` alterna Tela Cheia.
-
----
-
-## Como usar
-
-### 1. Pelo navegador (Web / PWA)
-Acesse a versão publicada no GitHub Pages (quando habilitado no repositório) e clique em **Instalar Prisma** para uso offline sem depender de internet na sala de aula.
-
-### 2. Aplicativo Desktop (Windows, macOS e Linux)
-Baixe o instalador da sua plataforma na página de **[Releases](https://github.com/gr1l00/Eclipse-did-tico/releases)**:
-- **Windows:** instalador tradicional (`*-win-x64-setup.exe`) ou versão portátil sem instalação (`*-win-x64-portable.exe`).
-  > Os instaladores ainda não têm assinatura de código. Na primeira execução, o Windows pode mostrar *"O Windows protegeu o computador"* (SmartScreen): clique em **Mais informações → Executar assim mesmo**. Uma assinatura de código identificaria o publicador e ajudaria o instalador a acumular reputação no SmartScreen, reduzindo esse aviso com o tempo.
-- **macOS:** imagem `.dmg` ou arquivo `.zip` para Apple Silicon (`arm64`) e Intel (`x64`).
-  > O app ainda não é notarizado pela Apple. Na primeira abertura, o macOS bloqueia o Prisma: abra **Ajustes do Sistema → Privacidade e Segurança** e clique em **Abrir Mesmo Assim** (ou clique com o botão direito no app → **Abrir**, em versões anteriores ao macOS 15). Se aparecer *"Prisma.app está danificado"* (versões até a 0.1.0), arraste o app para **Aplicativos** e rode no Terminal: `xattr -dr com.apple.quarantine /Applications/Prisma.app`.
-- **Linux:** `AppImage` (executa direto sem instalar) ou pacote `.deb` (Ubuntu/Debian).
-  > O `AppImage` precisa de permissão de execução: `chmod +x Prisma-*.AppImage` (ou marque *Permitir executar como programa* nas propriedades do arquivo).
-
-**Atualizações (a partir da 0.1.2):** o app procura versões novas ao abrir e pelo botão de atualizar no cabeçalho (ou *Verificar atualizações…* no menu). No instalador do Windows e no `AppImage`, a atualização é baixada e instalada ao reiniciar. No macOS, no `.deb` e na versão portátil do Windows, o app avisa e abre a página de download.
-
-> Os pacotes desktop são gerados automaticamente pelo workflow [`.github/workflows/release-desktop.yml`](./.github/workflows/release-desktop.yml) a cada nova tag `v*` ou sob demanda pela aba **Actions**.
 
 ---
 
@@ -125,7 +131,7 @@ npm run build
 
 A pasta `dist/` gerada por `npm run build` é 100% estática (com Service Worker e precache offline) e é publicada automaticamente no GitHub Pages via `.github/workflows/deploy-pages.yml`.
 
-### Executar ou empacotar o App Desktop localmente
+### Executar ou empacotar o aplicativo desktop localmente
 
 ```bash
 # 1. Instalar dependências do wrapper desktop (isoladas em desktop/)
@@ -138,6 +144,8 @@ npm run desktop:dev
 npm run desktop:build
 ```
 
+Os pacotes desktop são gerados automaticamente pelo workflow [`.github/workflows/release-desktop.yml`](./.github/workflows/release-desktop.yml) a cada nova tag `v*` ou sob demanda pela aba **Actions**.
+
 ---
 
 ## Estrutura do repositório
@@ -149,9 +157,10 @@ npm run desktop:build
 ├── desktop/                                   # Wrapper Electron + configuração electron-builder
 │   ├── main.cjs                               # Janela principal e protocolo offline app://prisma
 │   ├── preload.cjs                            # Bridge segura para detecção do modo desktop
+│   ├── updater.cjs                            # Atualização pelo app (GitHub Releases)
 │   ├── scripts/sync-web.mjs                   # Sincroniza dist/ para o empacotamento desktop
 │   └── package.json                           # Dependências e alvos de build desktop
-├── docs/screenshots/                          # Capturas de tela das simulações
+├── docs/                                      # Vídeo de demonstração e capturas de tela
 ├── eclipses_3d_prof_joao_guilherme_v2.html    # Versão original intacta (referência)
 ├── index.html                                 # Catálogo Prisma (Hub)
 ├── simulacoes/
