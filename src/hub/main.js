@@ -1,6 +1,5 @@
 import { DISCIPLINE_GROUPS, SIMULATIONS } from '../shared/data/catalog.js';
 import { initPwa } from '../shared/pwa/registerPwa.js';
-import { markHubHandoff, takeHubHandoff } from '../shared/ui/hubHandoff.js';
 import { createPreviewEngine } from './previews.js';
 
 initPwa({
@@ -108,11 +107,10 @@ function saveHubState() {
   }
 }
 
-// Chamado ao clicar para abrir uma simulação: grava o estado e avisa o botão Voltar dela.
+// Chamado ao clicar para abrir uma simulação: grava o estado para o botão Voltar dela.
 function leaveToSimulation(sim) {
   setActiveSimulation(sim);
   saveHubState();
-  markHubHandoff(sim.id);
 }
 
 function restoreHubState() {
@@ -278,9 +276,5 @@ document.addEventListener('visibilitychange', () => {
 });
 
 buildSubjects();
-takeHubHandoff(); // descarta marca antiga: só vale para a navegação que sai daqui
 restoreHubState();
-window.addEventListener('pageshow', (event) => {
-  if (event.persisted) takeHubHandoff();
-});
 window.addEventListener('hashchange', restoreHubState);

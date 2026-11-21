@@ -1,4 +1,3 @@
-import { takeHubHandoff } from './hubHandoff.js';
 const STORAGE_KEY = 'prisma-home-theme';
 
 export function isDarkTheme() {
@@ -19,10 +18,10 @@ export function applyTheme(dark) {
   window.dispatchEvent(new CustomEvent('prisma-theme-change', { detail: { dark } }));
 }
 
-// O botão Voltar leva à página inicial com a matéria da simulação aberta (#sim=<id>).
+// O botão Voltar sempre leva à página inicial com a matéria da simulação aberta
+// (index.html#sim=<id>). Não usa history.back(): a entrada anterior do histórico
+// pode ser outra página, e o hub restaura o estado de forma determinística pela URL.
 let backTargetId = '';
-let labHashChanged = false;
-const hubHandoff = takeHubHandoff();
 
 function syncBackHref() {
   const backBtn = document.getElementById('btn-back');
@@ -41,21 +40,6 @@ export function initLabShell() {
   const themeBtn = document.getElementById('btn-theme');
   const projectorBtn = document.getElementById('btn-projector');
   const fullscreenBtn = document.getElementById('btn-fullscreen');
-  const backBtn = document.getElementById('btn-back');
-
-  if (backBtn) {
-    backBtn.addEventListener('click', (event) => {
-      syncBackHref();
-      if (hubHandoff && hubHandoff === backTargetId && !labHashChanged && window.history.length > 1) {
-        // Entrada anterior confirmada como a página inicial: volta mantendo a rolagem.
-        event.preventDefault();
-        window.history.back();
-      }
-    });
-    window.addEventListener('hashchange', () => {
-      labHashChanged = true;
-    });
-  }
 
   if (themeBtn) {
     themeBtn.setAttribute('aria-pressed', String(isDarkTheme()));
