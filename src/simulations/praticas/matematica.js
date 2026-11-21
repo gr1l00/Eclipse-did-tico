@@ -369,7 +369,7 @@ const LOADED_WEIGHTS = [1, 1, 1, 1, 1, 5];
 function drawConvergenceChart(canvas, history, theory) {
   if (!canvas) return;
   const width = canvas.clientWidth || 520;
-  const height = 136;
+  const height = canvas.clientHeight || 112;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);
@@ -524,7 +524,7 @@ function probability({ form, visual, result, example }) {
         <span>Convergência da face ${selected} (Lei dos Grandes Números)</span>
         <span>${total ? `Observada: ${percent(observed)}` : `Teórica: ${percent(expected)}`}</span>
       </div>
-      <canvas id="convergence-canvas" height="136" aria-label="Gráfico de convergência da frequência observada"></canvas>
+      <canvas id="convergence-canvas" height="112" aria-label="Gráfico de convergência da frequência observada"></canvas>
     </div>
 
     <p class="chart-legend"><span>Barra azul: observada</span><span>Traço laranja: teórica</span></p>

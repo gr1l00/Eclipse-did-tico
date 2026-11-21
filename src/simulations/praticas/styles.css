@@ -29,7 +29,8 @@
 }
 
 .lab {
-  padding-block: clamp(1.75rem, 4vw, 3.25rem);
+  /* Altura da janela limita o respiro vertical: em telas de notebook a simulação cabe sem rolar */
+  padding-block: clamp(1rem, 3.2vh, 2.75rem);
 }
 
 .lab-subject,
@@ -71,13 +72,13 @@
 
 .lab h1 {
   margin: 0;
-  font-size: clamp(1.85rem, 4.2vw, 2.85rem);
+  font-size: clamp(1.75rem, min(4.2vw, 5.2vh), 2.85rem);
   line-height: 1.1;
   letter-spacing: -0.03em;
 }
 
 .lab-intro {
-  margin: 0.6rem 0 1.45rem;
+  margin: 0.45rem 0 clamp(0.9rem, 2.4vh, 1.45rem);
 }
 
 .lab-grid {
@@ -106,8 +107,8 @@
 }
 
 .lab-result {
-  margin-top: 1rem;
-  padding-top: 0.85rem;
+  margin-top: 0.75rem;
+  padding-top: 0.7rem;
   border-top: 1px solid var(--hairline);
   color: var(--ink);
   font-size: 0.92rem;
@@ -749,6 +750,7 @@
 }
 
 .dice-summary p {
+  margin: 0.2rem 0 0;
   font-size: 0.84rem;
   color: var(--ink-secondary);
 }
@@ -757,8 +759,8 @@
 .dice-empty {
   display: grid;
   flex: none;
-  width: 3.9rem;
-  height: 3.9rem;
+  width: 3.4rem;
+  height: 3.4rem;
   border-radius: 12px;
   background: #193456;
   color: #fff;
@@ -766,7 +768,7 @@
 }
 
 .lab-die {
-  padding: 0.65rem;
+  padding: 0.55rem;
   grid-template: repeat(3, 1fr) / repeat(3, 1fr);
   place-items: center;
 }
@@ -794,13 +796,13 @@
 }
 
 .convergence-box {
-  margin-top: 0.9rem;
+  margin-top: 0.75rem;
 }
 
 #convergence-canvas {
   display: block;
   width: 100%;
-  height: 136px;
+  height: 112px;
   margin-top: 0.35rem;
   border-radius: 10px;
   border: 1px solid var(--hairline);
@@ -810,7 +812,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem 1rem;
-  padding-top: 0.6rem;
+  padding-top: 0.45rem;
   color: var(--ink-secondary);
   font-size: 0.78rem;
 }
@@ -854,8 +856,14 @@
   background: var(--lab-highlight-bg);
 }
 
-.chart-row td {
+.probability-table th,
+.probability-table td {
+  padding-block: 0.24rem;
+}
+
+.probability-table .chart-row td {
   padding-top: 0;
+  padding-bottom: 0.32rem;
 }
 
 .prob-track {
@@ -1144,6 +1152,30 @@
   background: var(--blue);
   border-color: var(--blue);
   color: #ffffff;
+}
+
+/* ---- Janelas baixas (notebooks, app desktop): compacta o laboratório para caber sem rolar ---- */
+@media (min-width: 781px) and (max-height: 800px) {
+  .lab-subject {
+    margin-bottom: 0.2rem;
+  }
+
+  .lab-intro {
+    font-size: 0.92rem;
+  }
+
+  #convergence-canvas {
+    height: 88px;
+  }
+
+  .probability-table th,
+  .probability-table td {
+    padding-block: 0.14rem;
+  }
+
+  .probability-table .chart-row td {
+    padding-bottom: 0.24rem;
+  }
 }
 
 @media (max-width: 780px) {
