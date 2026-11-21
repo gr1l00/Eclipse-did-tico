@@ -6,6 +6,16 @@ Acervo aberto e gratuito com **20 simulações interativas 3D e 2D** de **Físic
 
 ---
 
+## Veja funcionando
+
+<p align="center">
+  <img src="./docs/demo.webp" width="960" alt="Demonstração do Prisma: na página inicial, a matéria Física é aberta e a prévia muda ao passar o mouse nas simulações; em seguida, Eclipses & Órbitas é aberta, a órbita é reproduzida, a inclinação da Lua passa para 15° e a cena 3D é girada com o mouse." />
+</p>
+
+<p align="center"><sub>Versão em melhor qualidade: <a href="./docs/demo.mp4">docs/demo.mp4</a></sub></p>
+
+---
+
 ## Prévia visual
 
 | Catálogo de Simulações | Eclipses & Órbitas 3D |
