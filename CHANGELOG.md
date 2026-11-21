@@ -7,6 +7,11 @@ e o projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Added
+
+- Ao passar o mouse (ou focar com o teclado) no botão de atualizar, o app desktop mostra as novidades da versão nova, com um link para ver todas as mudanças.
+- O texto de cada release no GitHub passa a vir da seção da versão neste CHANGELOG.
+
 ## [0.1.2] - 2026-11-21
 
 ### Added

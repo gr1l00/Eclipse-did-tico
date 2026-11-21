@@ -21,6 +21,73 @@ const DOWNLOAD_ERROR = 'Falha ao baixar a atualização.';
 const INSTALL_ERROR = 'Não foi possível instalar a atualização. Baixe a versão nova pela página de download.';
 const BROWSER_ERROR = 'Não foi possível abrir o navegador.';
 
+const MAX_NOTE_ITEMS = 12;
+const MAX_NOTE_LENGTH = 400;
+const SECTION_LABELS = {
+  added: 'Novidades',
+  changed: 'Mudanças',
+  fixed: 'Correções',
+  removed: 'Removidos',
+  deprecated: 'Em desuso',
+  security: 'Segurança',
+};
+
+function fromCodePoint(code) {
+  // Entidade fora do intervalo Unicode vira o caractere de substituição em vez de lançar erro.
+  return Number.isInteger(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '\ufffd';
+}
+
+function decodeEntities(text) {
+  return text
+    .replace(/&#(\d+);/g, (_, code) => fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => fromCodePoint(parseInt(code, 16)))
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&');
+}
+
+function toPlainText(html) {
+  const text = decodeEntities(String(html).replace(/<[^>]*>/g, ''))
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text.length > MAX_NOTE_LENGTH ? `${text.slice(0, MAX_NOTE_LENGTH - 1)}…` : text;
+}
+
+/**
+ * Converte as notas da release (HTML do GitHub, ou lista do electron-updater) em
+ * seções com itens em texto puro. O renderer nunca recebe HTML.
+ */
+function parseReleaseNotes(raw) {
+  if (Array.isArray(raw)) raw = raw.map((entry) => entry?.note || '').join('\n');
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+
+  const sections = [];
+  let current = null;
+  let total = 0;
+  const tokens = /<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>|<li[^>]*>([\s\S]*?)<\/li>/gi;
+  for (const match of raw.matchAll(tokens)) {
+    if (match[1] !== undefined) {
+      const title = toPlainText(match[1]);
+      current = { section: SECTION_LABELS[title.toLowerCase()] || title, items: [] };
+      sections.push(current);
+    } else if (total < MAX_NOTE_ITEMS) {
+      // O CHANGELOG usa listas simples; listas aninhadas não são tratadas de forma especial.
+      const item = toPlainText(match[2]);
+      if (!item) continue;
+      if (!current) {
+        current = { section: '', items: [] };
+        sections.push(current);
+      }
+      current.items.push(item);
+      total += 1;
+    }
+  }
+  return sections.filter((section) => section.items.length > 0);
+}
+
 function canAutoInstall() {
   if (!app.isPackaged) return false;
   if (process.platform === 'win32') return !process.env.PORTABLE_EXECUTABLE_DIR;
@@ -36,6 +103,8 @@ let state = {
   percent: 0,
   error: '',
   canAutoInstall: canAutoInstall(),
+  // Novidades da versão nova, já em texto puro: [{ section, items: [string] }].
+  notes: [],
 };
 let checking = null;
 // Janela que pediu a atualização pelo menu: recebe os diálogos nativos de "pronto" e de erro.
@@ -121,9 +190,9 @@ async function check() {
       }
       const version = result.updateInfo?.version || '';
       if (result.isUpdateAvailable && version) {
-        setState({ status: 'available', version });
+        setState({ status: 'available', version, notes: parseReleaseNotes(result.updateInfo?.releaseNotes) });
       } else {
-        setState({ status: 'up-to-date', version: '' });
+        setState({ status: 'up-to-date', version: '', notes: [] });
       }
     } catch (error) {
       console.error('[updater] check', error);
@@ -302,4 +371,4 @@ function initUpdater() {
   setInterval(() => check(), BACKGROUND_CHECK_INTERVAL_MS);
 }
 
-module.exports = { initUpdater, checkFromMenu };
+module.exports = { initUpdater, checkFromMenu, parseReleaseNotes };
