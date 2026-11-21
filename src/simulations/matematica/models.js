@@ -117,7 +117,10 @@ function functionsModel({ type, a, b, c, sample }) {
     } else {
       intersection = c === 0 ? 'Todo x é raiz (coincide com o eixo x).' : 'Sem raízes (paralela ao eixo x).';
     }
-    model.observations = `${prefix}Reta ${slopeNote} com inclinação ${format(b)} e intercepto em y = ${format(c)}. ${intersection}`;
+    // Na afim, f(x) = ax + b: o controle "b" do modelo é o a da escola, e "c" é o b.
+    model.observations = b === 0
+      ? `${prefix}Função constante (reta horizontal) que corta o eixo y em y = ${format(c)}. ${intersection}`
+      : `${prefix}Reta ${slopeNote} com inclinação ${format(b)} que corta o eixo y em y = ${format(c)}. ${intersection}`;
   }
 
   return model;
@@ -232,11 +235,17 @@ export const labs = {
     controls: [
       { id: 'type', label: 'Tipo de função', options: [['linear', 'Afim (1º grau)'], ['quadratic', 'Quadrática (2º grau)']], initial: 'linear' },
       { ...coefficient('a', 'Coeficiente a (x²)', 1), visibleWhen: ['type', 'quadratic'] },
-      coefficient('b', 'Coeficiente b (x)', 1),
-      coefficient('c', 'Constante c', 0),
+      {
+        ...coefficient('b', 'Coeficiente b (x)', 1),
+        labelBy: ['type', { linear: 'Coeficiente a (inclinação)', quadratic: 'Coeficiente b (x)' }],
+      },
+      {
+        ...coefficient('c', 'Termo independente c', 0),
+        labelBy: ['type', { linear: 'Coeficiente b (corta o eixo y)', quadratic: 'Termo independente c' }],
+      },
       probe(),
     ],
-    challenge: 'Guarde a parábola que toca o eixo x. Mude só a constante c e compare a posição do vértice e o número de raízes.',
+    challenge: 'Guarde a parábola que toca o eixo x. Mude só o termo independente c e compare a posição do vértice e o número de raízes.',
     example: { type: 'quadratic', a: 1, b: -2, c: 1, sample: 1 },
     compare: true,
     model: functionsModel,

@@ -23,11 +23,11 @@ const ELEMENTS = [
 ];
 
 const MODELS = {
-  builder: ['Montar átomo (Bohr)', 'O número de prótons (Z) identifica o elemento. Nêutrons definem o isótopo e a massa (A). Elétrons definem a carga elétrica.'],
+  builder: ['Montar átomo (Bohr)', 'O número de prótons (Z) identifica o elemento. Prótons e nêutrons somados dão o número de massa (A), e os nêutrons diferenciam os isótopos. A diferença entre prótons e elétrons define a carga elétrica.'],
   dalton: ['Dalton (1803)', 'Esferas maciças e indivisíveis ("bola de bilhar"): cada elemento tem sua massa característica e, nas reações químicas, os átomos apenas se rearranjam sem se partir (conservação de massa e proporções fixas).'],
   thomson: ['Thomson (1897)', 'Após descobrir o elétron no tubo de raios catódicos, propôs uma esfera positiva com elétrons negativos incrustados ("pudim de passas"). Ative o campo elétrico para ver os elétrons sendo atraídos pela placa positiva!'],
   rutherford: ['Rutherford (1911)', 'No experimento da folha de ouro, a maioria das partículas alfa atravessou o espaço vazio e poucas sofreram forte desvio — revelando um núcleo minúsculo, denso e positivo.'],
-  bohr: ['Bohr (1913)', 'Elétrons ocupam níveis discretos de energia (camadas). Ao absorver um fóton, saltam para um nível mais externo; ao retornar, emitem luz.'],
+  bohr: ['Bohr (1913)', 'Elétrons ocupam níveis discretos de energia (camadas). Ao absorver um fóton, saltam para um nível mais externo; ao retornar, emitem um fóton (luz ou outra radiação).'],
   cloud: ['Nuvem Eletrônica (Schrödinger, 1926)', 'No modelo quântico atual, não existem órbitas fixas como trilhos: descrevemos o elétron por orbitais — regiões tridimensionais onde há maior probabilidade de encontrá-lo.'],
 };
 
@@ -521,7 +521,7 @@ export function atoms({ form, visual, result, example }) {
       <span id="atom-scale-tag" class="lab-badge">Fora de escala</span>
     </div>
     <div id="atom-3d-host" style="width:100%;height:340px;border-radius:10px;overflow:hidden;cursor:grab"></div>
-    <p id="atom-3d-hint" class="lab-note">Arraste para girar o átomo em 3D e use o scroll para dar zoom.</p>
+    <p id="atom-3d-hint" class="lab-note">Arraste para girar o átomo em 3D e role para aproximar ou afastar.</p>
     <div class="atom-stage-wrap" hidden>
       <canvas id="atom-canvas" width="${SIZE}" height="${SIZE}" role="img" aria-label="Representação animada do átomo"></canvas>
     </div>
@@ -627,7 +627,7 @@ export function atoms({ form, visual, result, example }) {
           </div>
         </div>
         <p class="atom-shells">Camadas eletrônicas: <strong>${shellText}</strong></p>`;
-      result.textContent = `${el.name} (${el.sym}): número atômico Z = ${z}, massa A = ${z + n} (${z}p + ${n}n), ${e} elétrons (${ionType.toLowerCase()}).`;
+      result.textContent = `${el.name} (${el.sym}): número atômico Z = ${z}, número de massa A = ${z + n} (${z}p + ${n}n), ${e} ${e === 1 ? 'elétron' : 'elétrons'} (${ionType.toLowerCase()}).`;
     } else if (isBohr) {
       const absorbBtn = bohrControls.querySelector('[data-bohr="absorb"]');
       const emitBtn = bohrControls.querySelector('[data-bohr="emit"]');

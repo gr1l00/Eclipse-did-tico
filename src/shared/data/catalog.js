@@ -96,7 +96,7 @@ export const SIMULATIONS = [
   {
     id: 'maquinas-simples',
     title: 'Máquinas Simples: Alavancas e Polias',
-    subtitle: 'Explore força, ponto de apoio e vantagem mecânica erguendo cargas em tempo real',
+    subtitle: 'Explore força, ponto de apoio e vantagem mecânica erguendo cargas em tempo real.',
     grade: '7º ano',
     grades: ['7º ano'],
     discipline: 'Física',
@@ -107,7 +107,7 @@ export const SIMULATIONS = [
   {
     id: 'calor-equilibrio-termico',
     title: 'Propagação do Calor e Equilíbrio Térmico',
-    subtitle: 'Visualize condução, convecção e irradiação em diferentes materiais condutores e isolantes',
+    subtitle: 'Visualize condução, convecção e irradiação em diferentes materiais condutores e isolantes.',
     grade: '7º ano',
     grades: ['7º ano'],
     discipline: 'Física',
@@ -129,7 +129,7 @@ export const SIMULATIONS = [
   {
     id: 'leis-de-newton-forcas',
     title: 'Leis de Newton, Forças e Atrito',
-    subtitle: 'Aplique forças resultantes em diferentes superfícies e observe inércia, aceleração e equilíbrio',
+    subtitle: 'Aplique forças resultantes em diferentes superfícies e observe inércia, aceleração e equilíbrio.',
     grade: '9º ano',
     grades: ['9º ano'],
     discipline: 'Física',
@@ -164,8 +164,8 @@ export const SIMULATIONS = [
   {
     id: 'estados-fisicos-particulas',
     title: 'Estados Físicos e Agitação das Partículas',
-    subtitle: 'Aqueça e resfrie substâncias para visualizar o modelo submicroscópico de sólido, líquido e gasoso',
-    grade: '9º ano',
+    subtitle: 'Aqueça e resfrie substâncias para visualizar o modelo submicroscópico de sólido, líquido e gasoso.',
+    grade: '6º e 9º ano',
     grades: ['6º ano', '9º ano'],
     discipline: 'Química',
     area: 'Matéria',
@@ -175,7 +175,7 @@ export const SIMULATIONS = [
   {
     id: 'modelos-atomicos',
     title: 'Modelos Atômicos e Estrutura da Matéria',
-    subtitle: 'Compare Dalton, Thomson, Rutherford e Bohr e monte átomos alterando prótons, nêutrons e elétrons',
+    subtitle: 'Compare Dalton, Thomson, Rutherford e Bohr e monte átomos alterando prótons, nêutrons e elétrons.',
     grade: '9º ano',
     grades: ['9º ano'],
     discipline: 'Química',
@@ -186,7 +186,7 @@ export const SIMULATIONS = [
   {
     id: 'conservacao-massas-reacoes',
     title: 'Reações Químicas e Conservação das Massas',
-    subtitle: 'Balanceie equações químicas e visualize a proporção de átomos e a Lei de Lavoisier',
+    subtitle: 'Balanceie equações químicas e visualize a proporção de átomos e a Lei de Lavoisier.',
     grade: '9º ano',
     grades: ['9º ano'],
     discipline: 'Química',
@@ -245,7 +245,7 @@ export const SIMULATIONS = [
   {
     id: 'funcoes-e-graficos',
     title: 'Laboratório de Funções e Gráficos',
-    subtitle: 'Altere coeficientes de retas e parábolas e observe o gráfico reagir instantaneamente no plano',
+    subtitle: 'Altere coeficientes de retas e parábolas e observe o gráfico reagir instantaneamente no plano.',
     grade: '8º e 9º ano',
     grades: ['8º ano', '9º ano'],
     discipline: 'Matemática',
@@ -256,7 +256,7 @@ export const SIMULATIONS = [
   {
     id: 'polinomios-raizes',
     title: 'Polinômios e Raízes no Plano Cartesiano',
-    subtitle: 'Compare polinômios de grau 2 e 3 e veja como raízes repetidas mudam o gráfico',
+    subtitle: 'Compare polinômios de grau 2 e 3 e veja como raízes repetidas mudam o gráfico.',
     grade: '9º ano',
     grades: ['9º ano'],
     discipline: 'Matemática',
@@ -267,7 +267,7 @@ export const SIMULATIONS = [
   {
     id: 'exponenciais-logaritmos',
     title: 'Exponenciais e Logaritmos Visuais',
-    subtitle: 'Compare curvas exponenciais e logarítmicas mudando a base e visualizando a simetria entre inversas',
+    subtitle: 'Compare curvas exponenciais e logarítmicas mudando a base e visualizando a simetria entre inversas.',
     grade: '9º ano',
     grades: ['9º ano'],
     discipline: 'Matemática',

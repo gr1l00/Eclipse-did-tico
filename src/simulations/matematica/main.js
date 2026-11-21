@@ -26,7 +26,7 @@ function openLab() {
   let reference;
   compareButton.hidden = !lab.compare;
 
-  document.title = `${simulation.title} | Prisma`;
+  document.title = `${simulation.title} — Prisma`;
   document.getElementById('lab-subject').textContent = `${simulation.discipline} · ${simulation.grade}`;
   document.getElementById('lab-title').textContent = simulation.title;
   document.getElementById('lab-description').textContent = simulation.subtitle;
@@ -39,10 +39,15 @@ function openLab() {
       typeof definition.initial === 'number' ? Number(control.value) : control.value,
     ]));
 
-    for (const { field, control, output, definition } of fields) {
+    for (const { field, control, output, definition, setLabel } of fields) {
       if (definition.visibleWhen) {
         const [parameter, value] = definition.visibleWhen;
         field.hidden = raw[parameter] !== value;
+      }
+      if (definition.labelBy) {
+        // Rótulo que muda com outro controle (ex.: f(x) = ax + b na afim, ax² + bx + c na quadrática).
+        const [parameter, labels] = definition.labelBy;
+        setLabel(labels[raw[parameter]] ?? definition.label);
       }
       if (output) {
         output.value = number.format(Number(control.value));
@@ -87,6 +92,7 @@ function openLab() {
     caption.htmlFor = fieldId;
     caption.textContent = label;
     field.append(caption);
+    const labelled = [];
 
     const control = document.createElement(options ? 'select' : 'input');
     control.id = fieldId;
@@ -112,6 +118,7 @@ function openLab() {
       decBtn.className = 'stepper-btn';
       decBtn.textContent = '−';
       decBtn.setAttribute('aria-label', `Diminuir ${label}`);
+      labelled.push([decBtn, 'Diminuir']);
 
       output = document.createElement('output');
       output.htmlFor.add(fieldId);
@@ -121,6 +128,7 @@ function openLab() {
       incBtn.className = 'stepper-btn';
       incBtn.textContent = '+';
       incBtn.setAttribute('aria-label', `Aumentar ${label}`);
+      labelled.push([incBtn, 'Aumentar']);
 
       const stepBy = (dir) => {
         const next = Math.min(max, Math.max(min, Number(control.value) + dir * step));
@@ -136,7 +144,12 @@ function openLab() {
       field.append(control);
     }
 
-    return { field, control, output, definition };
+    const setLabel = (text) => {
+      caption.textContent = text;
+      for (const [button, verb] of labelled) button.setAttribute('aria-label', `${verb} ${text}`);
+    };
+
+    return { field, control, output, definition, setLabel };
   });
 
   activeSampleControl = fields.find((f) => f.definition.id === 'sample')?.control ?? null;

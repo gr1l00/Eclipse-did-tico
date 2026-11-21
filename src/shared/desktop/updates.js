@@ -308,7 +308,7 @@ export function initDesktopUpdates() {
         showToast(`Baixando atualização… ${state.percent}%`);
         break;
       case 'downloaded':
-        if (fresh) showToast(`O Prisma ${state.version} está pronto.`, 'Reiniciar');
+        if (fresh) showToast(`O Prisma ${state.version} está pronto para instalar.`, 'Reiniciar e atualizar');
         break;
       case 'install-error':
         if (fresh) showToast(state.error, 'Baixar');

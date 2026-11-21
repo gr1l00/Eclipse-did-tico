@@ -74,7 +74,7 @@ Baixe o arquivo do seu sistema na página de **[Releases](https://github.com/gr1
 | **Ondas, Luz, Cores e Espectro Eletromagnético (Prisma 3D)** | 9º ano | Dispersão da luz em prisma 3D (vidro comum, cristal flint e diamante), espectro eletromagnético e mistura aditiva RGB |
 | **Lançamento Oblíquo, Vertical e Horizontal** | 9º ano | Trajetórias com vetores `vₓ`, `vᵧ` e `v`, velocidade ajustável (`0,25×` a `1×`), altura máxima, alcance e curvas fantasmas para comparação sob diferentes ângulos e gravidades |
 | **Circuitos Elétricos e Consumo de Energia** | 8º ano | Circuitos em série e paralelo, interruptor animado, controle individual de lâmpadas (`L1/L2/L3`), corrente elétrica, potência e consumo em kWh |
-| **Óptica e Lentes Corretivas** | 6º ano | Formação de imagem no olho emetrope, miopia e hipermetropia com lentes divergentes e convergentes |
+| **Óptica e Lentes Corretivas** | 6º ano | Formação de imagem no olho emétrope, miopia e hipermetropia com lentes divergentes e convergentes |
 
 ### Química (4)
 

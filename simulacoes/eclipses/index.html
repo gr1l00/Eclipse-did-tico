@@ -132,7 +132,7 @@
       </button>
 
       <!-- Modo Projetor -->
-      <button id="btn-projector" class="icon-pill icon-pill--mono" aria-pressed="false" title="Modo projetor: aumenta o tamanho dos textos para a sala de aula">
+      <button id="btn-projector" class="icon-pill icon-pill--mono" aria-pressed="false" aria-label="Modo projetor" title="Modo projetor (tecla P): aumenta o tamanho dos textos para a sala de aula">
         Aa
       </button>
     </div>
@@ -163,12 +163,12 @@
     <!-- Controle de Inclinação com chips rápidos -->
     <section class="tilt-box" aria-label="Inclinação da órbita lunar">
       <div class="tilt-box__header">
-        <label for="slider-tilt">Inclinação da Lua</label>
+        <label for="slider-tilt">Inclinação da órbita lunar</label>
         <output id="tilt-val" class="mono-val">5,0°</output>
       </div>
 
       <div class="chip-row" role="group" aria-label="Valores rápidos de inclinação">
-        <button class="chip-btn" data-tilt="0">0° Igual</button>
+        <button class="chip-btn" data-tilt="0">0° Mesmo plano</button>
         <button class="chip-btn is-active" data-tilt="5">5° Real</button>
         <button class="chip-btn" data-tilt="15">15° Didático</button>
       </div>
@@ -191,7 +191,7 @@
           <span class="status-card__label">Fase da Lua</span>
           <strong id="hud-phase" class="status-card__phase">Lua Nova</strong>
           <span class="status-card__angle">
-            Nós × Sol: <b id="hud-angle" class="mono-val">0°</b>
+            Ângulo Nós–Sol: <b id="hud-angle" class="mono-val">0°</b>
           </span>
         </div>
       </div>
@@ -284,7 +284,7 @@
     </div>
 
     <button id="tl-speed" class="dock-speed" title="Trocar velocidade da órbita" aria-label="Trocar velocidade da órbita">
-      0.5×
+      0,5×
     </button>
   </footer>
 

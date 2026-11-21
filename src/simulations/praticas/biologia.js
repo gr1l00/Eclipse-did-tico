@@ -11,7 +11,7 @@ const ORGANELLES = {
     name: 'Núcleo e Nucléolo',
     plantOnly: false,
     color: '#c084fc',
-    desc: 'Armazena o DNA (material genético) protegido pela carioteca e coordena todas as atividades celulares.',
+    desc: 'Armazena o DNA (material genético) protegido pela membrana nuclear (carioteca) e coordena todas as atividades celulares.',
   },
   reticulo: {
     name: 'Retículo e Golgi',
@@ -29,19 +29,19 @@ const ORGANELLES = {
     name: 'Membrana plasmática',
     plantOnly: false,
     color: '#38bdf8',
-    desc: 'Bicamada lipídica flexível que delimita a célula e seleciona o que entra e sai.',
+    desc: 'Película fina e flexível (formada por lipídios) que envolve a célula e seleciona o que entra e sai.',
   },
   citoplasma: {
     name: 'Citoplasma',
     plantOnly: false,
     color: '#60a5fa',
-    desc: 'Meio aquoso (citosol) onde ficam suspensas as organelas e acontecem reações vitais.',
+    desc: 'Líquido gelatinoso (citosol) onde ficam suspensas as organelas e acontecem reações vitais.',
   },
   ribossomos: {
     name: 'Ribossomos',
     plantOnly: false,
     color: '#fbbf24',
-    desc: 'Grânulos responsáveis pela síntese (montagem) das proteínas da célula.',
+    desc: 'Grânulos responsáveis por montar (sintetizar) as proteínas da célula.',
   },
   parede: {
     name: 'Parede celular',
@@ -53,13 +53,13 @@ const ORGANELLES = {
     name: 'Cloroplasto',
     plantOnly: true,
     color: '#10b981',
-    desc: 'Exclusivo da célula vegetal: contém pilhas de tilacoides com clorofila para realizar a fotossíntese.',
+    desc: 'Exclusivo da célula vegetal: contém clorofila, o pigmento verde usado para realizar a fotossíntese.',
   },
   vacuolo: {
     name: 'Vacúolo central',
     plantOnly: true,
     color: '#0ea5e9',
-    desc: 'Grande bolsa hídrica típica da célula vegetal: armazena água e mantém a firmeza (turgidez) das folhas.',
+    desc: 'Grande bolsa hídrica típica da célula vegetal: armazena água e mantém a firmeza (turgidez) da planta.',
   },
 };
 
@@ -251,7 +251,7 @@ function cellsLab({ form, visual, result }) {
     </div>
     <div id="cell-3d-host" class="bio-canvas" style="height:340px;overflow:hidden;cursor:grab"></div>
     <canvas id="cell-canvas" width="${W}" height="${H}" class="bio-canvas bio-canvas--interactive" hidden role="img" aria-label="Ilustração interativa de célula animal e célula vegetal"></canvas>
-    <p id="cell-3d-hint" class="lab-note">Arraste para girar a célula em 3D, use o scroll para zoom e clique nas organelas ao lado para destacar.</p>
+    <p id="cell-3d-hint" class="lab-note">Arraste para girar a célula em 3D, role para aproximar ou afastar e clique nas organelas ao lado para destacar.</p>
     <p class="lab-note">* Exclusivas da célula vegetal: parede celular de celulose, cloroplastos e grande vacúolo central.</p>`;
 
   const host3D = visual.querySelector('#cell-3d-host');
@@ -789,7 +789,7 @@ function ecosystemLab({ form, visual, result }) {
   const FIELD_H = 220;
   visual.innerHTML = `
     <div class="lab-caption">
-      <strong>Dinâmica da cadeia alimentar (60 fps)</strong>
+      <strong>Dinâmica da cadeia alimentar</strong>
       <span id="eco-status" class="lab-badge lab-badge--accent">Em equilíbrio</span>
     </div>
     <canvas id="eco-field" width="${W}" height="${FIELD_H}" class="bio-canvas" role="img" aria-label="Ecossistema animado com plantas, coelhos e raposas"></canvas>
@@ -1166,9 +1166,9 @@ function ecosystemLab({ form, visual, result }) {
 
 function activityForBpm(val) {
   if (val <= 62) return { label: 'Sono / Repouso profundo', tone: 'accent', desc: 'Demanda energética mínima: batimentos lentos mantêm a oxigenação basal dos órgãos.' };
-  if (val <= 84) return { label: 'Repouso acordado', tone: 'accent', desc: 'O lado direito do coração (AD/VD) envia sangue venoso aos pulmões; após a hematose, o lado esquerdo (AE/VE) distribui sangue rico em O₂ ao corpo.' };
+  if (val <= 84) return { label: 'Repouso acordado', tone: 'accent', desc: 'O lado direito do coração (átrio e ventrículo direitos: AD/VD) envia sangue venoso aos pulmões; após a hematose (troca de gases), o lado esquerdo (átrio e ventrículo esquerdos: AE/VE) distribui sangue rico em O₂ ao corpo.' };
   if (val <= 114) return { label: 'Caminhada leve', tone: 'normal', desc: 'A atividade muscular aumenta levemente o consumo de O₂ e a liberação de CO₂, acelerando batimentos e respiração.' };
-  if (val <= 144) return { label: 'Trote / Ciclismo', tone: 'warn', desc: 'O débito cardíaco dobra para acelerar o transporte de oxigênio dos alvéolos até os músculos ativos.' };
+  if (val <= 144) return { label: 'Trote / Ciclismo', tone: 'warn', desc: 'O débito cardíaco aumenta bastante (pode chegar a dobrar) para acelerar o transporte de oxigênio dos alvéolos até os músculos ativos.' };
   return { label: 'Corrida intensa', tone: 'warn', desc: 'Esforço máximo: coração e pulmões trabalham em ritmo elevado para suprir O₂ e eliminar o excesso de CO₂ produzido nas células.' };
 }
 
@@ -1191,7 +1191,7 @@ function circulatoryLab({ form, visual, result }) {
     <canvas id="circ-canvas" width="${W}" height="${H}" class="bio-canvas" role="img" aria-label="Esquema anatômico animado da circulação sanguínea entre pulmões, coração e tecidos"></canvas>
     <div class="bio-metrics">
       <div class="bio-metric"><span>Batimentos</span><strong id="m-bpm">72 bpm</strong></div>
-      <div class="bio-metric"><span>Respiração estimada</span><strong id="m-rpm">15 rpm</strong></div>
+      <div class="bio-metric"><span>Respiração estimada</span><strong id="m-rpm">15 resp./min</strong></div>
       <div class="bio-metric"><span>Débito cardíaco</span><strong id="m-flow">5,2 L/min</strong></div>
     </div>
     <div class="bio-legend">
@@ -1385,7 +1385,7 @@ function circulatoryLab({ form, visual, result }) {
     const flow = (currentBpm * 0.072).toFixed(1).replace('.', ',');
 
     visual.querySelector('#m-bpm').textContent = `${currentBpm} bpm`;
-    visual.querySelector('#m-rpm').textContent = `${rpm} rpm`;
+    visual.querySelector('#m-rpm').textContent = `${rpm} resp./min`;
     visual.querySelector('#m-flow').textContent = `${flow} L/min`;
 
     const equivEl = form.querySelector('#activity-equiv');
@@ -1473,8 +1473,8 @@ function naturalSelectionLab({ form, visual, result }) {
     </div>
     <canvas id="sel-canvas" width="${W}" height="${ENV_H}" class="bio-canvas" role="img" aria-label="População de mariposas claras e escuras sob predação"></canvas>
     <div class="bio-metrics">
-      <div class="bio-metric"><span>Escuros (AA / Aa)</span><strong id="sel-dark">75%</strong></div>
-      <div class="bio-metric"><span>Claros (aa)</span><strong id="sel-light">25%</strong></div>
+      <div class="bio-metric"><span>Mariposas escuras (AA / Aa)</span><strong id="sel-dark">75%</strong></div>
+      <div class="bio-metric"><span>Mariposas claras (aa)</span><strong id="sel-light">25%</strong></div>
       <div class="bio-metric"><span>Alelo dominante (A)</span><strong id="sel-allele">50%</strong></div>
     </div>
     <canvas id="sel-chart" height="118" class="bio-chart" aria-label="Gráfico da evolução dos fenótipos ao longo das gerações"></canvas>`;

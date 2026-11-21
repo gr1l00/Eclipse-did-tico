@@ -322,9 +322,9 @@ async function checkFromMenu(win) {
       title: 'Nova versão disponível',
       message: `O Prisma ${state.version} está disponível.`,
       detail: state.canAutoInstall
-        ? `Você usa a versão ${state.currentVersion}. A atualização é baixada em segundo plano.`
+        ? `Você usa a versão ${state.currentVersion}. O download acontece em segundo plano, e você escolhe quando reiniciar.`
         : `Você usa a versão ${state.currentVersion}. A página de download será aberta no navegador.`,
-      buttons: [state.canAutoInstall ? 'Baixar e instalar' : 'Abrir página de download', 'Depois'],
+      buttons: [state.canAutoInstall ? 'Baixar atualização' : 'Abrir página de download', 'Depois'],
       defaultId: 0,
       cancelId: 1,
     });

@@ -23,7 +23,7 @@ const SUBSTANCES = {
       melting: 'A 0 °C (1 atm), o cubo de gelo e a água líquida coexistem — e o gelo flutua! Durante a fusão, a energia fornecida rompe parte da rede cristalina sem elevar a temperatura.',
       liquid: 'As partículas ficam próximas, mas deslizam continuamente umas sobre as outras. O líquido tem volume definido e assume o formato do recipiente.',
       boiling: 'A 100 °C (1 atm), líquido e vapor coexistem no patamar de ebulição. As partículas mais energéticas vencem as atrações e escapam como gás.',
-      gas: 'Acima de 100 °C, o vapor de água move-se rapidamente em todas as direções, muito mais afastado, ocupando todo o volume do recipiente.',
+      gas: 'Acima de 100 °C, as moléculas do vapor de água movem-se rapidamente em todas as direções, muito mais afastadas, ocupando todo o volume do recipiente.',
     },
   },
   ethanol: {
@@ -93,7 +93,7 @@ const SUBSTANCES = {
     notes: {
       solid: 'Somente em temperaturas criogênicas (abaixo de −219 °C) o oxigênio forma um sólido cristalino azulado.',
       melting: 'A −219 °C, o oxigênio sólido funde no patamar de fusão formando oxigênio líquido.',
-      liquid: 'Entre −219 °C e −183 °C, o oxigênio existe como líquido azul-claro (usado em cilindros hospitalares e foguetes).',
+      liquid: 'Entre −219 °C e −183 °C, o oxigênio existe como líquido azul-claro (guardado em tanques criogênicos de hospitais e usado em foguetes).',
       boiling: 'A −183 °C, o oxigênio líquido entra em ebulição e vaporiza rapidamente.',
       gas: 'À temperatura ambiente (25 °C), o oxigênio já está muito acima do ponto de ebulição (−183 °C) — por isso é um gás no ar que respiramos.',
     },
@@ -140,7 +140,7 @@ const SUBSTANCES = {
       [1580, '1580 °C (Gasoso)'],
     ],
     notes: {
-      solid: 'À temperatura ambiente até 800 °C, o sal de cozinha (NaCl) forma cristais cúbicos rígidos mantidos por fortes ligações iônicas.',
+      solid: 'Da temperatura ambiente até pouco abaixo de 801 °C, o sal de cozinha (NaCl) forma cristais cúbicos rígidos mantidos por fortes ligações iônicas.',
       melting: 'Somente a 801 °C o sal puro atinge o ponto de fusão e começa a derreter em sal fundido (diferente de dissolver na água!).',
       liquid: 'Entre 801 °C e 1464 °C, o NaCl fundido é um líquido incandescente com íons móveis.',
       boiling: 'A 1465 °C, o cloreto de sódio líquido entra em ebulição mantendo a temperatura constante no patamar.',
@@ -329,7 +329,7 @@ function drawHeatingCurve(canvas, temperature, phase, sub) {
     ctx.moveTo(padL, py);
     ctx.lineTo(padL + pw, py);
     ctx.stroke();
-    ctx.fillText(`${val}°`, padL - 5, py);
+    ctx.fillText(`${val} °C`, padL - 5, py);
   }
   ctx.setLineDash([]);
 
@@ -403,7 +403,7 @@ export function particles({ form, visual, result, example }) {
         ${sub.presets.map(([temp, label]) => `<button type="button" data-temperature="${temp}">${label}</button>`).join('')}
       </div>
       <div class="lab-actions" style="margin-top:0.55rem">
-        <button type="button" data-action="pause" aria-pressed="${paused}">${paused ? 'Animar' : 'Pausar'}</button>
+        <button type="button" data-action="pause" aria-pressed="${paused}">${paused ? 'Retomar' : 'Pausar'}</button>
         ${resetButton}
       </div>`;
     form.elements.renderMode.value = renderMode;
@@ -682,7 +682,7 @@ export function particles({ form, visual, result, example }) {
     const pauseBtn = form.querySelector('[data-action="pause"]');
     if (pauseBtn) {
       pauseBtn.setAttribute('aria-pressed', String(paused));
-      pauseBtn.textContent = paused ? 'Animar' : 'Pausar';
+      pauseBtn.textContent = paused ? 'Retomar' : 'Pausar';
     }
     sync3DState();
     if (renderMode === '2d') {

@@ -1959,9 +1959,9 @@ function drawSelecaoNatural(ctx, t) {
   ctx.font = '600 12px -apple-system, BlinkMacSystemFont, Inter Variable, system-ui, sans-serif';
   ctx.fillStyle = 'rgba(203, 213, 225, 0.8)';
   ctx.textAlign = 'left';
-  ctx.fillText(`Escuros (A_): ${Math.round(shift * 100)}%`, barX, barY - 12);
+  ctx.fillText(`Mariposas escuras (A_): ${Math.round(shift * 100)}%`, barX, barY - 12);
   ctx.textAlign = 'right';
-  ctx.fillText(`Claros (aa): ${Math.round((1 - shift) * 100)}%`, barX + barW, barY - 12);
+  ctx.fillText(`Mariposas claras (aa): ${Math.round((1 - shift) * 100)}%`, barX + barW, barY - 12);
 }
 
 const RENDERERS = {

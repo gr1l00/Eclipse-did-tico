@@ -27,7 +27,7 @@ const materials = {
           { name: 'Água pura no coletor', kind: 'water' },
           { name: 'Sal cristalizado no balão', kind: 'salt' },
         ],
-        message: 'A água ferve a 100 °C, condensa no tubo resfriado e cai no coletor. O sal sólido permanece no balão.',
+        message: 'A água entra em ebulição (pouco acima de 100 °C, por causa do sal dissolvido), condensa no tubo resfriado e cai no coletor. O sal sólido permanece no balão.',
         remaining: [],
       },
     ],

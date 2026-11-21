@@ -189,7 +189,7 @@ function fractions({ form, visual, result, example }) {
         <span class="lab-badge">Forma irredutível: ${irred}</span>
       </div>
       <p>${automatic
-        ? `Cada uma das ${b} partes originais foi subdividida em ${k} parte${k === 1 ? '' : 's'} igual${k === 1 ? '' : 'is'}. A quantidade do inteiro e a posição na reta permanecem idênticas.`
+        ? `Cada uma das ${b} partes originais foi subdividida em ${k} ${k === 1 ? 'parte igual' : 'partes iguais'}. A quantidade do inteiro e a posição na reta permanecem idênticas.`
         : `Produtos cruzados: ${a} × ${d} = ${left} e ${c} × ${b} = ${right}.`}</p>
     </div>`;
 
@@ -467,7 +467,7 @@ function drawConvergenceChart(canvas, history, theory) {
   ctx.textBaseline = 'top';
   ctx.fillText('1', padL, padT + plotH + 6);
   ctx.textAlign = 'right';
-  ctx.fillText(`${fmt(maxN)} lançamentos`, padL + plotW, padT + plotH + 6);
+  ctx.fillText(`${fmt(maxN)} ${maxN === 1 ? 'lançamento' : 'lançamentos'}`, padL + plotW, padT + plotH + 6);
 }
 
 function probability({ form, visual, result, example }) {
@@ -557,7 +557,7 @@ function probability({ form, visual, result, example }) {
     justRolled = false;
 
     result.textContent = total
-      ? `Face ${selected}: ${fmt(counts[selected - 1])} de ${fmt(total)} (${percent(observed)}). Teórica: ${percent(expected)}. Diferença atual: ${fmt(Math.abs(observed - expected) * 100)} p.p.`
+      ? `Face ${selected}: ${fmt(counts[selected - 1])} de ${fmt(total)} (${percent(observed)}). Teórica: ${percent(expected)}. Diferença atual: ${fmt(Math.abs(observed - expected) * 100)} pontos percentuais.`
       : `A probabilidade teórica de sair face ${selected} é ${percent(expected)}.`;
   }
 
