@@ -144,7 +144,7 @@ npm run desktop:dev
 npm run desktop:build
 ```
 
-Os pacotes desktop são gerados automaticamente pelo workflow [`.github/workflows/release-desktop.yml`](./.github/workflows/release-desktop.yml) a cada nova tag `v*` ou sob demanda pela aba **Actions**.
+Os pacotes desktop são gerados automaticamente pelo workflow [`.github/workflows/release-desktop.yml`](./.github/workflows/release-desktop.yml) a cada nova tag `v*` ou sob demanda pela aba **Actions**. O texto de cada release vem da seção da versão no [CHANGELOG.md](./CHANGELOG.md).
 
 ---
 
