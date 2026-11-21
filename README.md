@@ -96,9 +96,11 @@ Acesse a versão publicada no GitHub Pages (quando habilitado no repositório) e
 ### 2. Aplicativo Desktop (Windows, macOS e Linux)
 Baixe o instalador da sua plataforma na página de **[Releases](https://github.com/gr1l00/Eclipse-did-tico/releases)**:
 - **Windows:** instalador tradicional (`*-win-x64-setup.exe`) ou versão portátil sem instalação (`*-win-x64-portable.exe`).
+  > Os instaladores ainda não têm assinatura de código. Na primeira execução, o Windows pode mostrar *"O Windows protegeu o computador"* (SmartScreen): clique em **Mais informações → Executar assim mesmo**. Esse aviso diminui conforme o arquivo ganha reputação e some de vez com um certificado de assinatura de código.
 - **macOS:** imagem `.dmg` ou arquivo `.zip` para Apple Silicon (`arm64`) e Intel (`x64`).
   > O app ainda não é notarizado pela Apple. Na primeira abertura, o macOS bloqueia o Prisma: abra **Ajustes do Sistema → Privacidade e Segurança** e clique em **Abrir Mesmo Assim** (ou clique com o botão direito no app → **Abrir**, em versões anteriores ao macOS 15). Se aparecer *"Prisma.app está danificado"* (versões até a 0.1.0), arraste o app para **Aplicativos** e rode no Terminal: `xattr -dr com.apple.quarantine /Applications/Prisma.app`.
 - **Linux:** `AppImage` (executa direto sem instalar) ou pacote `.deb` (Ubuntu/Debian).
+  > O `AppImage` precisa de permissão de execução: `chmod +x Prisma-*.AppImage` (ou marque *Permitir executar como programa* nas propriedades do arquivo).
 
 > Os pacotes desktop são gerados automaticamente pelo workflow [`.github/workflows/release-desktop.yml`](./.github/workflows/release-desktop.yml) a cada nova tag `v*` ou sob demanda pela aba **Actions**.
 
