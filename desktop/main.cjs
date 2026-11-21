@@ -2,6 +2,7 @@ const { app, BrowserWindow, Menu, net, protocol, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { initUpdater, checkFromMenu } = require('./updater.cjs');
 
 const APP_SCHEME = 'app';
 const APP_HOST = 'prisma';
@@ -75,6 +76,7 @@ function buildAppMenu(win) {
             label: app.name,
             submenu: [
               { role: 'about', label: 'Sobre o Prisma' },
+              { label: 'Verificar atualizações…', click: () => checkFromMenu(win) },
               { type: 'separator' },
               { role: 'hide', label: 'Ocultar Prisma' },
               { role: 'hideOthers', label: 'Ocultar Outros' },
@@ -115,6 +117,7 @@ function buildAppMenu(win) {
         },
         { type: 'separator' },
         { role: 'reload', label: 'Recarregar' },
+        ...(isMac ? [] : [{ label: 'Verificar atualizações…', click: () => checkFromMenu(win) }]),
         ...(isMac ? [] : [{ type: 'separator' }, { role: 'quit', label: 'Sair' }]),
       ],
     },
@@ -192,6 +195,7 @@ if (!gotSingleInstanceLock) {
 
   app.whenReady().then(() => {
     registerAppProtocol();
+    initUpdater();
     mainWindow = createWindow();
 
     app.on('activate', () => {
