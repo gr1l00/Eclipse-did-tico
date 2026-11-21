@@ -67,6 +67,41 @@ function ensureStyles() {
       padding: 0.2rem;
     }
     .update-toast__close:hover { opacity: 1; }
+    .update-pop {
+      position: fixed;
+      z-index: 9998;
+      width: min(22rem, calc(100vw - 2rem));
+      max-height: min(36rem, calc(100vh - 5.5rem));
+      overflow-y: auto;
+      padding: 0.95rem 1.05rem 0.85rem;
+      border-radius: 14px;
+      background: var(--bg, #fff);
+      color: var(--ink, #1d1d1f);
+      border: 1px solid var(--hairline-strong, rgba(0, 0, 0, 0.14));
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.18);
+      font-size: 0.84rem;
+      line-height: 1.4;
+      opacity: 0;
+      transform: translateY(-4px);
+      transition: opacity 0.15s, transform 0.15s;
+      pointer-events: none;
+    }
+    .update-pop.is-open { opacity: 1; transform: none; pointer-events: auto; }
+    .update-pop[hidden] { display: none; }
+    .update-pop__title { margin: 0; font-size: 0.98rem; font-weight: 600; }
+    .update-pop__meta { margin: 0.15rem 0 0; color: var(--ink-secondary, #6e6e73); }
+    .update-pop__section { margin: 0.75rem 0 0.25rem; font-size: 0.72rem; font-weight: 600;
+      letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-muted, #86868b); }
+    .update-pop__list { margin: 0; padding-left: 1.1rem; }
+    .update-pop__list li + li { margin-top: 0.35rem; }
+    .update-pop__more {
+      display: inline-flex; align-items: center; gap: 0.3rem; margin-top: 0.85rem; padding: 0;
+      border: 0; background: none; color: var(--link, #0071e3); font: inherit; cursor: pointer;
+    }
+    .update-pop__more:hover { text-decoration: underline; }
+    @media (prefers-reduced-motion: reduce) {
+      .update-pop { transition: none; }
+    }
   `;
   document.head.append(style);
 }
@@ -87,6 +122,43 @@ function createToast() {
   return toast;
 }
 
+function createPopover() {
+  const pop = document.createElement('div');
+  pop.id = 'update-pop';
+  pop.className = 'update-pop';
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-label', 'Novidades da atualização');
+  pop.hidden = true;
+  document.body.append(pop);
+  return pop;
+}
+
+/** Monta o conteúdo só com textContent: as notas nunca entram como HTML. */
+function fillPopover(pop, state, onMore) {
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+  const title = state.status === 'downloaded' ? 'Atualização pronta para instalar' : 'Atualização disponível';
+  const nodes = [
+    el('p', 'update-pop__title', title),
+    el('p', 'update-pop__meta', `Prisma ${state.version} · você usa a ${state.currentVersion}`),
+  ];
+  for (const { section, items } of state.notes) {
+    if (section) nodes.push(el('p', 'update-pop__section', section));
+    const list = el('ul', 'update-pop__list');
+    for (const item of items) list.append(el('li', '', item));
+    nodes.push(list);
+  }
+  const more = el('button', 'update-pop__more', 'Ver todas as mudanças ↗');
+  more.type = 'button';
+  more.addEventListener('click', onMore);
+  nodes.push(more);
+  pop.replaceChildren(...nodes);
+}
+
 export function initDesktopUpdates() {
   const updates = window.prismaDesktop?.updates;
   const button = document.getElementById('btn-update');
@@ -96,6 +168,74 @@ export function initDesktopUpdates() {
   button.hidden = false;
 
   const toast = createToast();
+  const pop = createPopover();
+  const defaultTitle = button.title;
+  let popTimer = 0;
+
+  function hasNotes() {
+    return Boolean(state?.notes?.length) && ['available', 'downloading', 'downloaded'].includes(state.status);
+  }
+
+  function showAllChanges() {
+    closePopover(true);
+    updates.openReleases();
+  }
+
+  function placePopover() {
+    const rect = button.getBoundingClientRect();
+    pop.style.top = `${Math.round(rect.bottom + 8)}px`;
+    pop.style.right = `${Math.max(16, Math.round(window.innerWidth - rect.right))}px`;
+  }
+
+  function openPopover() {
+    clearTimeout(popTimer);
+    if (!hasNotes()) return;
+    fillPopover(pop, state, showAllChanges);
+    placePopover();
+    pop.hidden = false;
+    requestAnimationFrame(() => pop.classList.add('is-open'));
+    button.setAttribute('aria-describedby', pop.id);
+  }
+
+  function closePopover(now = false) {
+    clearTimeout(popTimer);
+    const hide = () => {
+      pop.classList.remove('is-open');
+      pop.hidden = true;
+      button.removeAttribute('aria-describedby');
+    };
+    if (now) hide();
+    else popTimer = setTimeout(hide, 180); // dá tempo de levar o mouse do botão até o popover
+  }
+
+  button.addEventListener('mouseenter', openPopover);
+  let ignoreNextFocus = false; // Esc devolve o foco ao botão sem reabrir o popover
+  button.addEventListener('focus', () => {
+    if (ignoreNextFocus) ignoreNextFocus = false;
+    else openPopover();
+  });
+  button.addEventListener('mouseleave', () => closePopover());
+  button.addEventListener('blur', (event) => {
+    if (!pop.contains(event.relatedTarget)) closePopover();
+  });
+  pop.addEventListener('mouseenter', () => clearTimeout(popTimer));
+  pop.addEventListener('focusin', () => clearTimeout(popTimer));
+  pop.addEventListener('mouseleave', () => closePopover());
+  pop.addEventListener('focusout', (event) => {
+    if (!pop.contains(event.relatedTarget) && event.relatedTarget !== button) closePopover();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !pop.hidden) {
+      closePopover(true);
+      if (pop.contains(document.activeElement)) {
+        ignoreNextFocus = true;
+        button.focus();
+      }
+    }
+  });
+  window.addEventListener('resize', () => {
+    if (!pop.hidden) placePopover();
+  });
   const text = toast.querySelector('.update-toast__text');
   const action = toast.querySelector('.update-toast__btn');
   const close = toast.querySelector('.update-toast__close');
@@ -123,6 +263,10 @@ export function initDesktopUpdates() {
     const busy = state.status === 'checking' || state.status === 'downloading';
     button.classList.toggle('is-busy', busy);
     button.classList.toggle('has-update', state.status === 'available' || state.status === 'downloaded');
+    // Com novidades, o popover substitui a dica nativa "Verificar atualizações".
+    button.title = hasNotes() ? '' : defaultTitle;
+    if (!hasNotes()) closePopover(true);
+    else if (!pop.hidden) fillPopover(pop, state, showAllChanges);
     button.disabled = state.status === 'checking';
 
     const key = `${state.status}:${state.version}:${state.error}`;

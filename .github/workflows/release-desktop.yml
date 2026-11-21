@@ -171,9 +171,24 @@ jobs:
           # subiram, para os apps nunca verem uma release sem os manifestos latest*.yml.
           # Uma reexecução depois de falha encontra o rascunho já criado e o publica no fim.
           if ! gh release view "$TAG" >/dev/null 2>&1; then
+            # O texto da release vem da seção da versão no CHANGELOG.md: é o que o app mostra
+            # ao passar o mouse no botão de atualizar. Sem seção, usa as notas automáticas.
+            VERSION="${TAG#v}"
+            awk -v v="$VERSION" '
+              index($0, "## [" v "]") == 1 { found = 1; next }
+              found && /^## \[/ { exit }
+              found && /^\[[^]]*\]: / { next }
+              found { print }
+            ' CHANGELOG.md | sed -e '/./,$!d' > release-notes.md
+            if [[ -s release-notes.md ]]; then
+              NOTES_ARGS=(--notes-file release-notes.md)
+            else
+              echo "::warning::CHANGELOG.md sem seção para $VERSION; usando notas automáticas"
+              NOTES_ARGS=(--generate-notes)
+            fi
             gh release create "$TAG" \
               --title "Prisma $TAG" \
-              --generate-notes \
+              "${NOTES_ARGS[@]}" \
               --draft
           fi
 
