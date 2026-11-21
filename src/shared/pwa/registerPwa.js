@@ -115,6 +115,14 @@ function showToast({ message, actionLabel, onAction, autoDismissMs = 0 }) {
  * - Instalação opcional com instruções quando o navegador não oferece um prompt
  */
 export function initPwa({ installButton = null, installHelp = null } = {}) {
+  const isDesktopApp =
+    window.location.protocol === 'app:' || Boolean(window.prismaDesktop?.isDesktop);
+  if (isDesktopApp) {
+    if (installButton) installButton.hidden = true;
+    if (installHelp) installHelp.hidden = true;
+    return;
+  }
+
   if (installButton && !window.matchMedia('(display-mode: standalone)').matches && !navigator.standalone) {
     let deferredInstallPrompt = null;
 

@@ -1,0 +1,138 @@
+name: Build & Release Desktop (Windows, macOS, Linux)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/release-desktop.yml'
+      - 'package.json'
+      - 'vite.config.js'
+      - 'src/shared/pwa/registerPwa.js'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Tag de release existente (ou nova) para anexar os instaladores (ex.: v0.1.0). Deixe vazio para gerar apenas artifacts.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+            dist_cmd: npm --prefix desktop run dist:linux
+          - os: windows-latest
+            platform: windows
+            dist_cmd: npm --prefix desktop run dist:win
+          - os: macos-latest
+            platform: macos
+            dist_cmd: npm --prefix desktop run dist:mac
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Build web assets
+        env:
+          VITE_BASE_PATH: /
+        run: npm run build
+
+      - name: Install desktop dependencies
+        run: npm --prefix desktop ci
+
+      - name: Sync version from release tag
+        shell: bash
+        run: |
+          TAG=""
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG="${{ github.ref_name }}"
+          elif [[ -n "${{ inputs.release_tag }}" ]]; then
+            TAG="${{ inputs.release_tag }}"
+          fi
+          if [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]]; then
+            VERSION="${BASH_REMATCH[1]}"
+            echo "Alinhando versão do app desktop para $VERSION"
+            npm --prefix desktop version "$VERSION" --no-git-tag-version --allow-same-version
+          fi
+
+      - name: Package desktop app (${{ matrix.platform }})
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: ${{ matrix.dist_cmd }}
+
+      - name: Upload installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: prisma-desktop-${{ matrix.platform }}
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.dmg
+            desktop/release/*.zip
+            desktop/release/*.AppImage
+            desktop/release/*.deb
+          if-no-files-found: error
+
+  publish:
+    name: Publish installers to GitHub Release
+    runs-on: ubuntu-latest
+    needs: build
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256 checksums
+        working-directory: release-assets
+        run: |
+          ls -lh
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="${{ inputs.release_tag }}"
+          fi
+
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "Prisma $TAG" \
+              --generate-notes
+          fi
+
+          gh release upload "$TAG" release-assets/* --clobber
