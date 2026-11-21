@@ -26,8 +26,18 @@ export function initLabShell() {
   const backBtn = document.getElementById('btn-back');
 
   if (backBtn) {
+    // A página inicial reabre a matéria da simulação atual a partir de #sim=<id>.
+    const syncBackHref = () => {
+      const simId = backBtn.dataset.simId || window.location.hash.slice(1);
+      backBtn.href = `../../index.html${simId ? `#sim=${encodeURIComponent(simId)}` : ''}`;
+    };
+    syncBackHref();
+    window.addEventListener('hashchange', syncBackHref);
+
     backBtn.addEventListener('click', (event) => {
+      syncBackHref();
       if (document.referrer && new URL(document.referrer).origin === window.location.origin && window.history.length > 1) {
+        // Volta no histórico para manter a rolagem; a URL da origem já guarda a matéria aberta.
         event.preventDefault();
         window.history.back();
       }

@@ -90,7 +90,33 @@ function setActiveSimulation(sim) {
   previewEngine.show(sim.id);
 }
 
-function toggleSubject(disciplineId) {
+// Guarda a matéria aberta (e a simulação escolhida) na URL, para que o botão Voltar
+// das simulações reabra a página inicial no mesmo ponto, com ou sem cache do navegador.
+function saveHubState() {
+  let hash = '';
+  if (openSubjectId) {
+    hash = activeSim && activeSim.discipline === openSubjectId
+      ? `#sim=${encodeURIComponent(activeSim.id)}`
+      : `#materia=${encodeURIComponent(openSubjectId)}`;
+  }
+  try {
+    history.replaceState(history.state, '', `${location.pathname}${location.search}${hash}`);
+  } catch {
+    // Alguns navegadores limitam replaceState; o estado só não fica salvo.
+  }
+}
+
+function restoreHubState() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const sim = SIMULATIONS.find((item) => item.id === params.get('sim'));
+  const subjectId = sim ? sim.discipline : params.get('materia');
+  if (!subjectId || !subjectNodes.has(subjectId)) return;
+
+  if (openSubjectId !== subjectId) toggleSubject(subjectId, { persist: false });
+  if (sim) setActiveSimulation(sim);
+}
+
+function toggleSubject(disciplineId, { persist = true } = {}) {
   const isClosing = openSubjectId === disciplineId;
   openSubjectId = isClosing ? null : disciplineId;
 
@@ -107,6 +133,7 @@ function toggleSubject(disciplineId) {
     previewCardEl.hidden = true;
     previewEngine.stop();
     rowNodesById.forEach((el) => el.classList.remove('is-active'));
+    if (persist) saveHubState();
     return;
   }
 
@@ -117,6 +144,7 @@ function toggleSubject(disciplineId) {
   if (entry && entry.firstSim) {
     setActiveSimulation(entry.firstSim);
   }
+  if (persist) saveHubState();
 }
 
 function createSimRow(sim) {
@@ -138,9 +166,10 @@ function createSimRow(sim) {
 
   el.addEventListener('pointerenter', () => setActiveSimulation(sim));
   el.addEventListener('focus', () => setActiveSimulation(sim));
-  if (!isAvailable) {
-    el.addEventListener('click', () => setActiveSimulation(sim));
-  }
+  el.addEventListener('click', () => {
+    setActiveSimulation(sim);
+    saveHubState();
+  });
 
   rowNodesById.set(sim.id, el);
   return el;
@@ -219,6 +248,7 @@ function buildSubjects() {
 previewStageEl.addEventListener('click', () => {
   const href = previewStageEl.dataset.href;
   if (href) {
+    saveHubState();
     window.location.href = href;
   }
 });
@@ -232,3 +262,5 @@ document.addEventListener('visibilitychange', () => {
 });
 
 buildSubjects();
+restoreHubState();
+window.addEventListener('hashchange', restoreHubState);
