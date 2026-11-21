@@ -27,8 +27,8 @@ const SECTION_LABELS = {
   added: 'Novidades',
   changed: 'Mudanças',
   fixed: 'Correções',
-  removed: 'Removido',
-  deprecated: 'Descontinuado',
+  removed: 'Removidos',
+  deprecated: 'Em desuso',
   security: 'Segurança',
 };
 

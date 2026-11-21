@@ -141,10 +141,11 @@ function fillPopover(pop, state, onMore) {
     if (text !== undefined) node.textContent = text;
     return node;
   };
-  const title = state.status === 'downloaded' ? 'Atualização pronta para instalar' : 'Atualização disponível';
+  const titles = { downloading: 'Baixando atualização…', downloaded: 'Atualização pronta para instalar' };
+  const title = titles[state.status] || 'Atualização disponível';
   const nodes = [
     el('p', 'update-pop__title', title),
-    el('p', 'update-pop__meta', `Prisma ${state.version} · você usa a ${state.currentVersion}`),
+    el('p', 'update-pop__meta', `Prisma ${state.version} · você usa a versão ${state.currentVersion}`),
   ];
   for (const { section, items } of state.notes) {
     if (section) nodes.push(el('p', 'update-pop__section', section));
@@ -152,7 +153,7 @@ function fillPopover(pop, state, onMore) {
     for (const item of items) list.append(el('li', '', item));
     nodes.push(list);
   }
-  const more = el('button', 'update-pop__more', 'Ver todas as mudanças ↗');
+  const more = el('button', 'update-pop__more', 'Ver todas as mudanças no GitHub ↗');
   more.type = 'button';
   more.addEventListener('click', onMore);
   nodes.push(more);
