@@ -183,6 +183,9 @@ jobs:
           gh release upload "$TAG" release-assets/!(latest*.yml) --clobber
           gh release upload "$TAG" release-assets/latest*.yml --clobber
 
-          if [[ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" == "true" ]]; then
+          # Atribuição separada: com set -e, uma falha da API aqui derruba o job em vez de
+          # deixar a release em rascunho com o workflow verde.
+          IS_DRAFT="$(gh release view "$TAG" --json isDraft --jq .isDraft)"
+          if [[ "$IS_DRAFT" == "true" ]]; then
             gh release edit "$TAG" --draft=false --latest
           fi
