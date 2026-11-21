@@ -7,10 +7,25 @@ e o projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-11-21
+
 ### Added
 
-- Ao passar o mouse (ou focar com o teclado) no botão de atualizar, o app desktop mostra as novidades da versão nova, com um link para ver todas as mudanças.
-- O texto de cada release no GitHub passa a vir da seção da versão neste CHANGELOG.
+- Ao passar o mouse no botão de atualizar do app, aparecem as novidades da versão nova, com um link para ver todas as mudanças no GitHub.
+- Vídeo de demonstração de 11 segundos no README.
+
+### Changed
+
+- Na função afim, os coeficientes seguem f(x) = ax + b, como na escola. Na quadrática continuam a, b e c.
+- Textos mais claros para os alunos: termos da célula explicados, siglas do coração por extenso, "pontos percentuais" e "role para aproximar".
+- Avisos de atualização mais tranquilos: o app baixa a versão nova em segundo plano, e você escolhe quando reiniciar.
+- O texto de cada release no GitHub passa a vir deste CHANGELOG.
+
+### Fixed
+
+- Correções científicas: número de massa, fóton no modelo de Bohr, épocas de eclipse, Wi-Fi como micro-ondas, ebulição da água salgada, oxigênio líquido, brilho no circuito em paralelo e unidades (resp./min e °C).
+- Em Frações Equivalentes aparecia "partes igualis"; agora aparece "partes iguais". Também foram corrigidos "emétrope", "1 elétron" e "0,5×".
+- Rótulos de Eclipses e Solstícios: "Inclinação da órbita lunar" e "Círculos Polares".
 
 ## [0.1.2] - 2026-11-21
 
@@ -47,7 +62,8 @@ e o projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 - Versão web instalável (PWA) com funcionamento offline e publicação no GitHub Pages.
 - App desktop para Windows, macOS e Linux, gerado automaticamente a cada tag `v*`.
 
-[Unreleased]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/gr1l00/Eclipse-did-tico/releases/tag/v0.1.0
