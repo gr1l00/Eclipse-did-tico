@@ -4,10 +4,6 @@ Acervo aberto e gratuito com **20 simulações interativas 3D e 2D** de **Físic
 
 > **Origem do projeto:** esta plataforma nasceu a partir da primeira simulação de eclipses criada pelo **Prof. João Guilherme** para suas aulas do 7º ano. O arquivo original (`eclipses_3d_prof_joao_guilherme_v2.html`) permanece preservado intacto na raiz do repositório como referência histórica e pedagógica, enquanto o novo projeto foi construído do zero com arquitetura modular para receber muitas outras simulações ao longo do tempo.
 
----
-
-## Veja funcionando
-
 <p align="center">
   <img src="./docs/demo.webp" width="960" alt="Demonstração do Prisma: na página inicial, a matéria Física é aberta e a prévia muda ao passar o mouse nas simulações; em seguida, Eclipses & Órbitas é aberta, a órbita é reproduzida, a inclinação da Lua passa para 15° e a cena 3D é girada com o mouse." />
 </p>
