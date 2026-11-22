@@ -71,7 +71,7 @@ function opticsLab({ form, visual, result }) {
     ctx.fillStyle = '#0c1526';
     ctx.fillRect(0, 0, W, H);
 
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.38)';
     ctx.lineWidth = 1.2;
     ctx.setLineDash([5, 5]);
     ctx.beginPath();
@@ -81,7 +81,7 @@ function opticsLab({ form, visual, result }) {
     ctx.setLineDash([]);
 
     ctx.fillStyle = 'rgba(30, 41, 59, 0.72)';
-    ctx.strokeStyle = 'rgba(203, 213, 225, 0.65)';
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.8)';
     ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.ellipse(o.eyeCenterX, cy, o.eyeRx, o.eyeRy, 0, 0, Math.PI * 2);
@@ -177,8 +177,8 @@ function opticsLab({ form, visual, result }) {
     ctx.arc(o.focusX, cy, 4.6, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = '600 11px system-ui';
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '600 12px system-ui';
     ctx.textAlign = 'center';
     if (o.lensType !== 'none') ctx.fillText('Lente', o.lensX, 34);
     ctx.fillText('Cristalino', o.crystalX, 34);
@@ -359,7 +359,7 @@ function circuitsLab({ form, visual, result }) {
     }
 
     ctx.fillStyle = lamp.broken ? '#1e293b' : lamp.on ? '#fef08a' : '#334155';
-    ctx.strokeStyle = lamp.broken ? '#ef4444' : lamp.on ? '#f59e0b' : '#64748b';
+    ctx.strokeStyle = lamp.broken ? '#f87171' : lamp.on ? '#f59e0b' : '#94a3b8';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(x, y, 15, 0, Math.PI * 2);
@@ -367,7 +367,7 @@ function circuitsLab({ form, visual, result }) {
     ctx.stroke();
 
     if (lamp.broken) {
-      ctx.strokeStyle = '#ef4444';
+      ctx.strokeStyle = '#f87171';
       ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.moveTo(x - 6, y - 6);
@@ -376,8 +376,8 @@ function circuitsLab({ form, visual, result }) {
       ctx.lineTo(x - 6, y + 6);
       ctx.stroke();
     } else {
-      ctx.fillStyle = lamp.on ? '#78350f' : '#cbd5e1';
-      ctx.font = '700 10.5px system-ui';
+      ctx.fillStyle = lamp.on ? '#78350f' : '#e2e8f0';
+      ctx.font = '700 11px system-ui';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(`L${idx + 1}`, x, y + 0.5);
@@ -418,7 +418,7 @@ function circuitsLab({ form, visual, result }) {
     const topY = 66;
     const botY = 228;
 
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.78)';
     ctx.lineWidth = 3;
     ctx.lineJoin = 'round';
 
@@ -456,7 +456,7 @@ function circuitsLab({ form, visual, result }) {
       }
 
       branchYs.forEach((by, idx) => {
-        ctx.strokeStyle = c.lamps[idx].broken ? 'rgba(239, 68, 68, 0.35)' : 'rgba(148, 163, 184, 0.55)';
+        ctx.strokeStyle = c.lamps[idx].broken ? 'rgba(248, 113, 113, 0.52)' : 'rgba(148, 163, 184, 0.78)';
         ctx.beginPath();
         ctx.moveTo(leftX, by);
         ctx.lineTo(rightX, by);
@@ -771,7 +771,7 @@ function wavesLab({ form, visual, result }) {
       const band = spectrumBand(fVal);
       const cy = 126;
 
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.42)';
       ctx.setLineDash([5, 5]);
       ctx.lineWidth = 1.2;
       ctx.beginPath();
@@ -841,15 +841,15 @@ function wavesLab({ form, visual, result }) {
       ctx.lineTo(mx, barY + barH + 6);
       ctx.stroke();
 
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '500 10px system-ui';
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '600 11px system-ui';
       ctx.textAlign = 'left';
       ctx.fillText('Rádio · Micro-ondas · IV', barX, barY + barH + 18);
       ctx.textAlign = 'center';
       ctx.fillStyle = '#f8fafc';
       ctx.fillText('Luz Visível', barX + barW * 0.58, barY + barH + 18);
       ctx.textAlign = 'right';
-      ctx.fillStyle = '#94a3b8';
+      ctx.fillStyle = '#cbd5e1';
       ctx.fillText('UV · Raios X · Gama', barX + barW, barY + barH + 18);
     } else {
       const r = Math.round((Number(red.value) / 100) * 255);
@@ -872,8 +872,8 @@ function wavesLab({ form, visual, result }) {
       drawSpot(cx, cy + 40, `rgb(0, 0, ${b})`);
       ctx.restore();
 
-      ctx.fillStyle = 'rgba(226, 232, 240, 0.78)';
-      ctx.font = '600 11.5px system-ui';
+      ctx.fillStyle = '#f1f5f9';
+      ctx.font = '600 12px system-ui';
       ctx.textAlign = 'center';
       ctx.fillText(`R ${red.value}%`, cx - 108, cy - 52);
       ctx.fillText(`G ${green.value}%`, cx + 108, cy - 52);
@@ -980,11 +980,12 @@ function launchLab({ form, visual, result }) {
     ['0.25', '0,25× (câmera lenta)'],
     ['0.5', '0,5× (didático)'],
     ['1', '1× (tempo real)'],
+    ['2', '2× (rápido)'],
   ])}
   <div class="lab-actions" style="margin-bottom:0.55rem">
     <button type="button" class="lab-btn-primary" data-lan="fire">Lançar</button>
     <button type="button" data-lan="pause">Pausar</button>
-    <button type="button" data-lan="save">Guardar curva</button>
+    <button type="button" data-lan="save" disabled>Guardar curva</button>
     <button type="button" data-lan="clear">Limpar rastro</button>
   </div>
   ${resetButton}`;
@@ -1003,9 +1004,9 @@ function launchLab({ form, visual, result }) {
       <span class="lan-vec-item"><i class="lan-vec-dot" style="background:#fbbf24"></i><strong>v (amarelo):</strong> velocidade resultante — soma vetorial de vₓ e vᵧ, tangente à trajetória.</span>
     </div>
     <div class="phys-metrics">
-      <div class="phys-metric"><span>Tempo de voo</span><strong id="l-time">3,17 s</strong></div>
-      <div class="phys-metric"><span>Altura máxima</span><strong id="l-hmax">12,3 m</strong></div>
-      <div class="phys-metric"><span>Alcance</span><strong id="l-range">49,4 m</strong></div>
+      <div class="phys-metric"><span>Tempo de voo</span><strong id="l-time">0,00 s</strong></div>
+      <div class="phys-metric"><span>Altura máxima</span><strong id="l-hmax">0,0 m</strong></div>
+      <div class="phys-metric"><span>Alcance</span><strong id="l-range">0,0 m</strong></div>
       <div class="phys-metric"><span>vₓ / vᵧ atuais</span><strong id="l-vel" style="font-variant-numeric:tabular-nums">15,6 / 0,0 m/s</strong></div>
     </div>`;
 
@@ -1019,18 +1020,42 @@ function launchLab({ form, visual, result }) {
   const { launchType, v0, theta, h0, planet, speedRate } = form.elements;
   speedRate.value = '0.5';
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const timeReadoutEl = visual.querySelector('#l-time');
+  const hmaxReadoutEl = visual.querySelector('#l-hmax');
+  const rangeReadoutEl = visual.querySelector('#l-range');
   const velReadoutEl = visual.querySelector('#l-vel');
+  const saveBtn = form.querySelector('[data-lan="save"]');
 
   let simTime = 0;
   let flying = true;
+  let measured = false;
+  let apexShownInResult = false;
   let ghosts = [];
   let rafId = null;
   let lastNow;
   let lastVelUpdate = 0;
 
+  function formatFixed(v, digits) {
+    const clean = Math.abs(v) < 0.5 * 10 ** -digits ? 0 : v;
+    return clean.toFixed(digits).replace('.', ',');
+  }
+
   function formatVel(v) {
-    const clean = Math.abs(v) < 0.05 ? 0 : v;
-    return clean.toFixed(1).replace('.', ',');
+    return formatFixed(v, 1);
+  }
+
+  function syncSaveButton() {
+    if (saveBtn) saveBtn.disabled = !measured;
+  }
+
+  function syncResultText(p, revealApex) {
+    result.textContent = p.type === 'vertical'
+      ? (revealApex
+        ? `No lançamento vertical (90°), toda a velocidade v₀ = ${p.speed} m/s sobe contra a gravidade até parar no topo (Hₘáₓ = ${formatFixed(p.hMax, 1)} m) e retornar ao ponto de lançamento.`
+        : `No lançamento vertical (90°), toda a velocidade v₀ = ${p.speed} m/s sobe contra a gravidade até parar no ponto mais alto e retornar ao ponto de lançamento.`)
+      : p.type === 'horizontal'
+        ? `No lançamento horizontal (0°), a componente vₓ = ${fmt(p.vx)} m/s permanece constante enquanto a gravidade acelera a queda a partir de ${p.height0} m.`
+        : `A velocidade horizontal vₓ (${fmt(p.vx)} m/s, verde) não muda no ar; apenas vᵧ (vermelho) varia pela gravidade. Use Pausar ou 0,25× para ler os valores no ponto mais alto!`;
   }
 
   function getParams() {
@@ -1072,7 +1097,7 @@ function launchLab({ form, visual, result }) {
     ctx.closePath();
     ctx.fill();
     if (label && len >= 14) {
-      ctx.font = '700 10.5px system-ui';
+      ctx.font = '700 11.5px system-ui';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const lx = clamp(x2 + Math.cos(ang) * 11, 16, W - 16);
@@ -1105,12 +1130,26 @@ function launchLab({ form, visual, result }) {
     const niceSteps = [2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
     const stepM = niceSteps.find((s) => s >= rawStep) || Math.ceil(rawStep / 100) * 100;
     const maxGridX = plotW / scale;
+    const maxGridY = plotH / scale;
 
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.1)';
+    // Linhas horizontais sutis de referência para leitura da altura
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
     ctx.lineWidth = 1;
-    ctx.font = '500 10px system-ui';
-    ctx.fillStyle = '#64748b';
+    for (let ym = stepM; ym <= maxGridY + 0.001; ym += stepM) {
+      const py = sy(ym);
+      if (py < padT - 2) break;
+      ctx.beginPath();
+      ctx.moveTo(padL, py);
+      ctx.lineTo(W - padR, py);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
+    ctx.lineWidth = 1;
+    ctx.font = '600 11px system-ui';
+    ctx.fillStyle = '#cbd5e1';
     ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
     for (let xm = 0; xm <= maxGridX + 0.001; xm += stepM) {
       const px = sx(xm);
       if (px > W - padR + 4) break;
@@ -1118,10 +1157,10 @@ function launchLab({ form, visual, result }) {
       ctx.moveTo(px, padT);
       ctx.lineTo(px, groundY);
       ctx.stroke();
-      ctx.fillText(`${xm} m`, px, groundY + 14);
+      ctx.fillText(`${xm} m`, px, groundY + 7);
     }
 
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+    ctx.strokeStyle = 'rgba(203, 213, 225, 0.72)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(20, groundY);
@@ -1133,18 +1172,18 @@ function launchLab({ form, visual, result }) {
       const platX = p.type === 'vertical' ? padL - 14 : padL - 26;
       const platW = p.type === 'vertical' ? 28 : 26;
       const platTop = sy(p.height0);
-      ctx.fillStyle = 'rgba(51, 65, 85, 0.85)';
+      ctx.fillStyle = 'rgba(51, 65, 85, 0.9)';
       ctx.fillRect(platX, platTop, platW, groundY - platTop);
-      ctx.strokeStyle = '#64748b';
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.6;
       ctx.strokeRect(platX, platTop, platW, groundY - platTop);
     }
 
     // Curvas guardadas (fantasmas para comparação)
     for (const gh of ghosts) {
-      ctx.strokeStyle = 'rgba(167, 139, 250, 0.45)';
+      ctx.strokeStyle = 'rgba(196, 181, 253, 0.6)';
       ctx.setLineDash([5, 5]);
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 1.9;
       ctx.beginPath();
       for (let i = 0; i <= 60; i += 1) {
         const gt = (i / 60) * gh.flightTime;
@@ -1157,38 +1196,45 @@ function launchLab({ form, visual, result }) {
       ctx.setLineDash([]);
     }
 
-    // Trajetória completa teórica (tracejada) — sempre acima da plataforma
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
-    ctx.setLineDash([6, 5]);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let i = 0; i <= 70; i += 1) {
-      const tt = (i / 70) * p.flightTime;
-      const tx = sx(p.vx * tt);
-      const ty = sy(Math.max(p.landY, p.height0 + p.vy0 * tt - 0.5 * p.g * tt * tt));
-      if (i === 0) ctx.moveTo(tx, ty);
-      else ctx.lineTo(tx, ty);
-    }
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Marca de altura máxima (H_máx)
-    const apexX = sx(p.vx * p.apexT);
-    const apexY = sy(p.hMax);
-    ctx.fillStyle = '#34d399';
-    ctx.beginPath();
-    ctx.arc(apexX, apexY, 3.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.font = '600 10.5px system-ui';
-    ctx.textAlign = 'center';
-    ctx.fillText(`Hₘáₓ = ${fmt(p.hMax)} m`, clamp(apexX, 62, W - 64), Math.max(16, apexY - 10));
-
-    // Posição atual do projétil + trilha percorrida
+    // Posição atual do projétil + progresso da medição
     const curT = clamp(simTime, 0, p.flightTime);
     const curX = p.vx * curT;
     const curY = Math.max(p.landY, p.height0 + p.vy0 * curT - 0.5 * p.g * curT * curT);
     const curVy = p.vy0 - p.g * curT;
+    const reachedApex = measured || curT >= p.apexT;
 
+    // Trajetória completa teórica (tracejada) — revelada apenas após o primeiro lançamento concluir
+    if (measured) {
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.56)';
+      ctx.setLineDash([6, 5]);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i <= 70; i += 1) {
+        const tt = (i / 70) * p.flightTime;
+        const tx = sx(p.vx * tt);
+        const ty = sy(Math.max(p.landY, p.height0 + p.vy0 * tt - 0.5 * p.g * tt * tt));
+        if (i === 0) ctx.moveTo(tx, ty);
+        else ctx.lineTo(tx, ty);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Marca de altura máxima (H_máx) — revelada apenas quando o projétil atinge o ápice
+    if (reachedApex) {
+      const apexX = sx(p.vx * p.apexT);
+      const apexY = sy(p.hMax);
+      ctx.fillStyle = '#34d399';
+      ctx.beginPath();
+      ctx.arc(apexX, apexY, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = '600 11.5px system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText(`Hₘáₓ = ${formatFixed(p.hMax, 1)} m`, clamp(apexX, 62, W - 64), Math.max(16, apexY - 10));
+    }
+
+    // Trilha percorrida até o instante atual
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 2.8;
     ctx.beginPath();
@@ -1223,6 +1269,19 @@ function launchLab({ form, visual, result }) {
     ctx.fill();
     ctx.stroke();
 
+    // Métricas: atualizam ao vivo durante o primeiro lançamento e consolidam ao pousar
+    const shownTime = measured ? p.flightTime : curT;
+    const shownHMax = measured || curT >= p.apexT ? p.hMax : Math.max(p.height0, curY);
+    const shownRange = measured ? p.rangeM : curX;
+    timeReadoutEl.textContent = `${formatFixed(shownTime, 2)} s`;
+    hmaxReadoutEl.textContent = `${formatFixed(shownHMax, 1)} m`;
+    rangeReadoutEl.textContent = `${formatFixed(shownRange, 1)} m`;
+
+    if (p.type === 'vertical' && reachedApex && !apexShownInResult) {
+      apexShownInResult = true;
+      syncResultText(p, true);
+    }
+
     // Atualiza leitura de velocidade em ritmo legível (~140 ms) ou imediatamente quando pausado
     if (forceVel || !flying || now - lastVelUpdate >= 140) {
       lastVelUpdate = now;
@@ -1248,17 +1307,13 @@ function launchLab({ form, visual, result }) {
     const names = { oblique: 'Lançamento Oblíquo', horizontal: 'Lançamento Horizontal', vertical: 'Lançamento Vertical' };
     visual.querySelector('#lan-title').textContent = `${names[p.type]} (${p.deg}°)`;
     visual.querySelector('#lan-badge').textContent = `g = ${fmt(p.g)} m/s²`;
-    visual.querySelector('#l-time').textContent = `${fmt(p.flightTime)} s`;
-    visual.querySelector('#l-hmax').textContent = `${fmt(p.hMax)} m`;
-    visual.querySelector('#l-range').textContent = `${fmt(p.rangeM)} m`;
 
-    result.textContent = p.type === 'vertical'
-      ? `No lançamento vertical (90°), toda a velocidade v₀ = ${p.speed} m/s sobe contra a gravidade até parar no topo (Hₘáₓ = ${fmt(p.hMax)} m) e retornar ao ponto de lançamento.`
-      : p.type === 'horizontal'
-        ? `No lançamento horizontal (0°), a componente vₓ = ${fmt(p.vx)} m/s permanece constante enquanto a gravidade acelera a queda a partir de ${p.height0} m.`
-        : `A velocidade horizontal vₓ (${fmt(p.vx)} m/s, verde) não muda no ar; apenas vᵧ (vermelho) varia pela gravidade. Use Pausar ou 0,25× para ler os valores no ponto mais alto!`;
+    measured = reduceMotion.matches;
+    apexShownInResult = measured;
+    syncSaveButton();
+    syncResultText(p, measured);
 
-    simTime = 0;
+    simTime = reduceMotion.matches ? p.flightTime * 0.45 : 0;
     flying = true;
     syncPauseButton();
     drawScene(p, performance.now(), true);
@@ -1271,8 +1326,14 @@ function launchLab({ form, visual, result }) {
     const rate = Number(speedRate.value) || 0.5;
     if (flying && !reduceMotion.matches) {
       simTime += dt * rate;
+      if (!measured && simTime >= p.flightTime) {
+        measured = true;
+        syncSaveButton();
+      }
       if (simTime > p.flightTime + 0.8) simTime = 0;
     } else if (reduceMotion.matches) {
+      measured = true;
+      syncSaveButton();
       simTime = p.flightTime * 0.45;
     }
     drawScene(p, now, false);
@@ -1284,15 +1345,21 @@ function launchLab({ form, visual, result }) {
     const btn = event.target.closest('[data-lan]');
     if (!btn) return;
     if (btn.dataset.lan === 'fire') {
-      simTime = 0;
+      const p = getParams();
+      measured = reduceMotion.matches;
+      apexShownInResult = measured;
+      syncSaveButton();
+      syncResultText(p, measured);
+      simTime = reduceMotion.matches ? p.flightTime * 0.45 : 0;
       flying = true;
       syncPauseButton();
-      drawScene(getParams(), performance.now(), true);
+      drawScene(p, performance.now(), true);
     } else if (btn.dataset.lan === 'pause') {
       flying = !flying;
       syncPauseButton();
       drawScene(getParams(), performance.now(), true);
     } else if (btn.dataset.lan === 'save') {
+      if (!measured) return;
       ghosts.push(getParams());
       if (ghosts.length > 4) ghosts.shift();
       drawScene(getParams(), performance.now(), true);

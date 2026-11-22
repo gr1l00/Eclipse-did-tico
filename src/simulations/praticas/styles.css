@@ -743,10 +743,42 @@
 }
 
 /* ---- Probabilidade com Dados ---- */
+.prob-auto-actions {
+  margin-bottom: 0.5rem;
+}
+
+.prob-auto-actions [data-auto="toggle"] {
+  flex: 1 1 auto;
+}
+
+.prob-auto-actions [data-auto="toggle"].is-running {
+  background: var(--lab-accent-bg);
+  border-color: rgba(34, 197, 94, 0.45);
+  color: var(--lab-accent-ink);
+}
+
+.prob-auto-actions [data-auto="toggle"].is-running:hover:not(:disabled) {
+  background: var(--lab-accent-bg);
+  border-color: var(--lab-accent-ink);
+  filter: brightness(0.96);
+}
+
 .dice-summary {
   display: flex;
   align-items: center;
   gap: 1rem;
+}
+
+.dice-summary-info {
+  min-width: 0;
+}
+
+.dice-summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.6rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .dice-summary p {
@@ -755,8 +787,34 @@
   color: var(--ink-secondary);
 }
 
+.dice-stage {
+  position: relative;
+  flex: none;
+  width: 3.4rem;
+  height: 3.4rem;
+}
+
+.dice-shadow {
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: -4px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.22);
+  filter: blur(3px);
+  pointer-events: none;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+:root[data-dark-theme] .dice-shadow {
+  background: rgba(0, 0, 0, 0.5);
+}
+
 .lab-die,
 .dice-empty {
+  position: relative;
   display: grid;
   flex: none;
   width: 3.4rem;
@@ -764,13 +822,33 @@
   border-radius: 12px;
   background: #193456;
   color: #fff;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
 }
 
 .lab-die {
   padding: 0.55rem;
   grid-template: repeat(3, 1fr) / repeat(3, 1fr);
   place-items: center;
+  will-change: transform;
+}
+
+.lab-die .dice-question {
+  display: none;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.lab-die.is-empty {
+  padding: 0;
+  grid-template: 1fr / 1fr;
+}
+
+.lab-die.is-empty .dice-question {
+  display: block;
+}
+
+.lab-die.is-empty .die-cell {
+  display: none;
 }
 
 .lab-die.is-rolling {
@@ -875,17 +953,20 @@
 
 .prob-track span {
   display: block;
-  width: var(--actual);
+  width: 100%;
   height: 100%;
   border-radius: inherit;
   background: #146ecc;
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
 }
 
 .prob-track i {
   position: absolute;
   top: -2px;
   bottom: -2px;
-  left: min(var(--theory), calc(100% - 2px));
+  left: min(var(--theory, 16.67%), calc(100% - 2px));
   width: 2.5px;
   background: #d97706;
 }
