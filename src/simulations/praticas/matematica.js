@@ -1,5 +1,5 @@
 import { isDarkTheme, onThemeChange } from '../../shared/ui/theme.js';
-import { bind, clamp, die, fieldWrap, fmt, percent, range, resetButton, select, setSlider } from './ui.js';
+import { bind, clamp, fieldWrap, fmt, percent, range, resetButton, select, setSlider } from './ui.js';
 
 function gcd(a, b) {
   let x = Math.abs(a);
@@ -365,14 +365,26 @@ function area({ form, visual, result, example }) {
 
 const FAIR_WEIGHTS = [1, 1, 1, 1, 1, 1];
 const LOADED_WEIGHTS = [1, 1, 1, 1, 1, 5];
+const DIE_PIPS = [
+  [4],
+  [0, 8],
+  [0, 4, 8],
+  [0, 2, 6, 8],
+  [0, 2, 4, 6, 8],
+  [0, 2, 3, 5, 6, 8],
+];
 
-function drawConvergenceChart(canvas, history, theory) {
+function drawConvergenceChart(canvas, checkpoints, faceIndex, theory, latest = null, pulse = null) {
   if (!canvas) return;
   const width = canvas.clientWidth || 520;
   const height = canvas.clientHeight || 112;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.round(width * dpr);
-  canvas.height = Math.round(height * dpr);
+  const targetW = Math.round(width * dpr);
+  const targetH = Math.round(height * dpr);
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
@@ -383,6 +395,7 @@ function drawConvergenceChart(canvas, history, theory) {
   const grid = dark ? 'rgba(255,255,255,0.08)' : '#e2e8f0';
   const ink = dark ? '#a1a1aa' : '#64748b';
   const blueLine = dark ? '#5aa9ff' : '#0067ce';
+  const blueGlow = dark ? 'rgba(90, 169, 255, 0.35)' : 'rgba(0, 103, 206, 0.26)';
   const theoryLine = dark ? '#fb923c' : '#c25e00';
 
   ctx.fillStyle = bg;
@@ -432,7 +445,8 @@ function drawConvergenceChart(canvas, history, theory) {
   ctx.textBaseline = 'bottom';
   ctx.fillText(`Teórica ${percent(theory)}`, padL + plotW, Math.max(padT + 10, ty - 3));
 
-  if (history.length === 0) {
+  const len = checkpoints.length;
+  if (len === 0 && (!latest || latest.n === 0)) {
     ctx.fillStyle = ink;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -440,25 +454,47 @@ function drawConvergenceChart(canvas, history, theory) {
     return;
   }
 
-  const maxN = history[history.length - 1].n;
+  const lastCp = len > 0 ? checkpoints[len - 1] : null;
+  const appendLatest = Boolean(latest && latest.n > 0 && (!lastCp || latest.n > lastCp.n));
+  const endPoint = appendLatest ? latest : lastCp;
+  const maxN = endPoint.n;
   const xOf = (n) => (maxN <= 1 ? padL + plotW / 2 : padL + ((n - 1) / (maxN - 1)) * plotW);
 
   ctx.strokeStyle = blueLine;
   ctx.lineWidth = 2.2;
   ctx.lineJoin = 'round';
   ctx.beginPath();
-  history.forEach((pt, idx) => {
-    const px = xOf(pt.n);
-    const py = yOf(pt.freq);
+  for (let idx = 0; idx < len; idx += 1) {
+    const cp = checkpoints[idx];
+    const px = xOf(cp.n);
+    const py = yOf(cp.counts[faceIndex] / cp.n);
     if (idx === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
-  });
+  }
+  if (appendLatest) {
+    const px = xOf(latest.n);
+    const py = yOf(latest.counts[faceIndex] / latest.n);
+    if (len === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
   ctx.stroke();
 
-  const last = history[history.length - 1];
+  const tipX = xOf(endPoint.n);
+  const tipY = yOf(endPoint.counts[faceIndex] / endPoint.n);
+  if (pulse && pulse.alpha > 0.01) {
+    const ringProgress = pulse.phase % 1;
+    ctx.save();
+    ctx.globalAlpha = pulse.alpha * (1 - ringProgress) * 0.85;
+    ctx.fillStyle = blueGlow;
+    ctx.beginPath();
+    ctx.arc(tipX, tipY, 4.2 + ringProgress * 8.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   ctx.fillStyle = blueLine;
   ctx.beginPath();
-  ctx.arc(xOf(last.n), yOf(last.freq), 3.8, 0, Math.PI * 2);
+  ctx.arc(tipX, tipY, 3.8, 0, Math.PI * 2);
   ctx.fill();
 
   // Eixo X
@@ -473,137 +509,517 @@ function drawConvergenceChart(canvas, history, theory) {
 function probability({ form, visual, result, example }) {
   form.innerHTML = `${select('dice', 'Tipo de dado', [['fair', 'Equilibrado (1/6 cada)'], ['loaded', 'Viciado a favor do 6 (50%)']])}
     ${select('eventFace', 'Evento a acompanhar', Array.from({ length: 6 }, (_, i) => [i + 1, `Sair face ${i + 1}`]))}
+    ${select('autoSpeed', 'Velocidade automática', [
+      ['4', 'Lenta (4 lanç./s)'],
+      ['20', 'Normal (20 lanç./s)'],
+      ['60', 'Rápida (60 lanç./s)'],
+      ['240', 'Turbo (240 lanç./s)'],
+    ])}
+    <div class="lab-actions prob-auto-actions">
+      <button type="button" class="lab-btn-primary" data-auto="toggle">Lançar automático</button>
+      <button type="reset">Zerar</button>
+    </div>
     <div class="lab-actions">
       <button type="button" data-roll="1">+1</button>
       <button type="button" data-roll="20">+20</button>
       <button type="button" data-roll="200">+200</button>
       <button type="button" data-roll="1000">+1000</button>
-      <button type="reset">Zerar</button>
     </div>`;
 
-  const { dice, eventFace } = form.elements;
+  const { dice, eventFace, autoSpeed } = form.elements;
+  autoSpeed.value = '20';
+  const autoBtn = form.querySelector('[data-auto="toggle"]');
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+  // Estrutura persistente para permitir animações suaves a 60 fps sem recriar o DOM
+  visual.innerHTML = `<div class="dice-summary">
+    <div class="dice-stage">
+      <div class="dice-shadow" data-die-shadow aria-hidden="true"></div>
+      <div class="lab-die is-empty" data-die role="img" aria-label="Nenhum lançamento">
+        <span class="dice-question" aria-hidden="true">?</span>
+        ${Array.from({ length: 9 }, (_, i) => `<span class="die-cell" data-pip="${i}" aria-hidden="true"></span>`).join('')}
+      </div>
+    </div>
+    <div class="dice-summary-info">
+      <div class="dice-summary-head">
+        <strong data-total>0 lançamentos</strong>
+        <span class="lab-badge lab-badge--accent" data-auto-badge hidden>Automático</span>
+      </div>
+      <p data-subtitle>Lance o dado para começar o experimento.</p>
+    </div>
+  </div>
+
+  <div class="convergence-box">
+    <div class="lab-caption">
+      <span data-conv-title>Convergência da face 1 (Lei dos Grandes Números)</span>
+      <span data-conv-metric>Teórica: 16,67%</span>
+    </div>
+    <canvas id="convergence-canvas" height="112" aria-label="Gráfico de convergência da frequência observada"></canvas>
+  </div>
+
+  <p class="chart-legend"><span>Barra azul: observada</span><span>Traço laranja: teórica</span></p>
+  <table class="lab-table probability-table">
+    <thead><tr><th scope="col">Face</th><th scope="col">Ocorrências</th><th scope="col">Observada</th><th scope="col">Teórica</th></tr></thead>
+    <tbody>${Array.from({ length: 6 }, (_, i) => `<tr class="prob-pick" data-pick-face="${i + 1}">
+      <th scope="row">${i + 1}</th>
+      <td data-count>0</td>
+      <td data-obs>—</td>
+      <td data-theory>16,67%</td>
+    </tr>
+    <tr class="chart-row" aria-hidden="true">
+      <td colspan="4"><div class="prob-track"><span data-bar></span><i data-marker></i></div></td>
+    </tr>`).join('')}</tbody>
+  </table>`;
+
+  const dieEl = visual.querySelector('[data-die]');
+  const dieShadowEl = visual.querySelector('[data-die-shadow]');
+  const pipEls = Array.from(dieEl.querySelectorAll('[data-pip]'));
+  const totalEl = visual.querySelector('[data-total]');
+  const autoBadgeEl = visual.querySelector('[data-auto-badge]');
+  const subtitleEl = visual.querySelector('[data-subtitle]');
+  const convTitleEl = visual.querySelector('[data-conv-title]');
+  const convMetricEl = visual.querySelector('[data-conv-metric]');
+  const canvas = visual.querySelector('#convergence-canvas');
+  const rowRefs = Array.from(visual.querySelectorAll('tr[data-pick-face]')).map((tr) => {
+    const chartRow = tr.nextElementSibling;
+    return {
+      tr,
+      count: tr.querySelector('[data-count]'),
+      obs: tr.querySelector('[data-obs]'),
+      theory: tr.querySelector('[data-theory]'),
+      bar: chartRow.querySelector('[data-bar]'),
+      marker: chartRow.querySelector('[data-marker]'),
+    };
+  });
+
   let counts = Array(6).fill(0);
+  let displayedFreqs = Array(6).fill(0);
   let total = 0;
   let lastFace = null;
+  let renderedFace = null;
   let weights = FAIR_WEIGHTS;
-  let justRolled = false;
-  // Guarda checkpoints { n, counts: [...] } para desenhar a curva de convergência de qualquer face
+  // Guarda checkpoints { n, counts: [...] } espaçados uniformemente por n para preservar todo o histórico
   let checkpoints = [];
+  let checkpointMinGap = 1;
+
+  // Estado do lançamento automático e da animação a 60 fps
+  let autoRunning = false;
+  let autoAccum = 0;
+  let burstRemaining = 0;
+  let burstRate = 0;
+  let burstAccum = 0;
+
+  let rafId = null;
+  let lastNow = null;
+  let lastStatusUpdate = 0;
+  let spinPhase = 0;
+  let continuousBlend = 0;
+  let hop = { active: false, t: 0, duration: 0.24, dir: 1 };
+  let pulsePhase = 0;
+  let pulseAlpha = 0;
+  let dataDirty = true;
+  let chartDirty = true;
 
   function recordCheckpoint() {
     checkpoints.push({ n: total, counts: [...counts] });
     if (checkpoints.length > 260) {
-      // Comprime preservando início e fim
+      // Preserva cobertura uniforme em todo o eixo X dobrando o passo mínimo de amostragem
+      checkpointMinGap *= 2;
       const sampled = [];
       for (let i = 0; i < checkpoints.length; i += 2) {
         sampled.push(checkpoints[i]);
-      }
-      if (sampled[sampled.length - 1] !== checkpoints[checkpoints.length - 1]) {
-        sampled.push(checkpoints[checkpoints.length - 1]);
       }
       checkpoints = sampled;
     }
   }
 
-  function update() {
+  function updateAutoControls() {
+    const rate = Number(autoSpeed.value) || 20;
+    autoBtn.textContent = autoRunning ? 'Pausar automático' : 'Lançar automático';
+    autoBtn.classList.toggle('is-running', autoRunning);
+    autoBadgeEl.hidden = !autoRunning;
+    if (autoRunning) {
+      autoBadgeEl.textContent = `Automático · ${fmt(rate)}/s`;
+    }
+  }
+
+  function syncDieFace() {
+    if (renderedFace === lastFace) return;
+    renderedFace = lastFace;
+    if (lastFace === null) {
+      dieEl.classList.add('is-empty');
+      dieEl.setAttribute('aria-label', 'Nenhum lançamento');
+      for (let i = 0; i < 9; i += 1) pipEls[i].classList.remove('pip');
+      return;
+    }
+    dieEl.classList.remove('is-empty');
+    dieEl.setAttribute('aria-label', `Face ${lastFace} do dado`);
+    const activePips = DIE_PIPS[lastFace - 1];
+    for (let i = 0; i < 9; i += 1) {
+      pipEls[i].classList.toggle('pip', activePips.includes(i));
+    }
+  }
+
+  function syncSelectionAndTheory() {
     const sumWeights = weights.reduce((sum, w) => sum + w, 0);
     const selected = Number(eventFace.value);
-    const expected = weights[selected - 1] / sumWeights;
-    const observed = total ? counts[selected - 1] / total : 0;
+    convTitleEl.textContent = `Convergência da face ${selected} (Lei dos Grandes Números)`;
+    for (let i = 0; i < 6; i += 1) {
+      const ref = rowRefs[i];
+      const theory = weights[i] / sumWeights;
+      ref.tr.classList.toggle('selected', selected === i + 1);
+      ref.theory.textContent = percent(theory);
+      ref.marker.style.left = `min(${100 * theory}%, calc(100% - 2px))`;
+    }
+  }
 
-    visual.innerHTML = `<div class="dice-summary">
-      ${lastFace ? die(lastFace, justRolled) : '<strong class="dice-empty" aria-label="Nenhum lançamento">?</strong>'}
-      <div>
-        <strong>${fmt(total)} ${total === 1 ? 'lançamento' : 'lançamentos'}</strong>
-        <p>${lastFace ? `Última face: ${lastFace} · Clique em qualquer linha da tabela para acompanhar outra face.` : 'Lance o dado para começar o experimento.'}</p>
-      </div>
-    </div>
-
-    <div class="convergence-box">
-      <div class="lab-caption">
-        <span>Convergência da face ${selected} (Lei dos Grandes Números)</span>
-        <span>${total ? `Observada: ${percent(observed)}` : `Teórica: ${percent(expected)}`}</span>
-      </div>
-      <canvas id="convergence-canvas" height="112" aria-label="Gráfico de convergência da frequência observada"></canvas>
-    </div>
-
-    <p class="chart-legend"><span>Barra azul: observada</span><span>Traço laranja: teórica</span></p>
-    <table class="lab-table probability-table">
-      <thead><tr><th scope="col">Face</th><th scope="col">Ocorrências</th><th scope="col">Observada</th><th scope="col">Teórica</th></tr></thead>
-      <tbody>${weights.map((w, i) => {
-        const actual = total ? counts[i] / total : 0;
-        const theory = w / sumWeights;
-        return `<tr class="prob-pick ${selected === i + 1 ? 'selected' : ''}" data-pick-face="${i + 1}">
-          <th scope="row">${i + 1}</th>
-          <td>${fmt(counts[i])}</td>
-          <td>${total ? percent(actual) : '—'}</td>
-          <td>${percent(theory)}</td>
-        </tr>
-        <tr class="chart-row" aria-hidden="true">
-          <td colspan="4"><div class="prob-track" style="--actual:${100 * actual}%;--theory:${100 * theory}%"><span></span><i></i></div></td>
-        </tr>`;
-      }).join('')}</tbody>
-    </table>`;
-
-    const history = checkpoints.map((cp) => ({
-      n: cp.n,
-      freq: cp.counts[selected - 1] / cp.n,
-    }));
-    const canvas = visual.querySelector('#convergence-canvas');
-    lastChart = { history, expected };
-    drawConvergenceChart(canvas, history, expected);
-    chartObserver?.disconnect();
-    chartObserver?.observe(canvas);
-    justRolled = false;
-
+  function syncStatusText(now = performance.now()) {
+    const sumWeights = weights.reduce((sum, w) => sum + w, 0);
+    const selected = Number(eventFace.value);
+    const selectedIdx = selected - 1;
+    const expected = weights[selectedIdx] / sumWeights;
+    const observed = total ? counts[selectedIdx] / total : 0;
+    lastStatusUpdate = now;
     result.textContent = total
-      ? `Face ${selected}: ${fmt(counts[selected - 1])} de ${fmt(total)} (${percent(observed)}). Teórica: ${percent(expected)}. Diferença atual: ${fmt(Math.abs(observed - expected) * 100)} pontos percentuais.`
+      ? `Face ${selected}: ${fmt(counts[selectedIdx])} de ${fmt(total)} (${percent(observed)}). Teórica: ${percent(expected)}. Diferença atual: ${fmt(Math.abs(observed - expected) * 100)} pontos percentuais.`
       : `A probabilidade teórica de sair face ${selected} é ${percent(expected)}.`;
   }
 
-  function clearRolls() {
-    counts = Array(6).fill(0);
-    total = 0;
-    lastFace = null;
-    checkpoints = [];
-    justRolled = false;
-    update();
+  function syncRollCounts(now = performance.now(), forceStatus = false) {
+    const sumWeights = weights.reduce((sum, w) => sum + w, 0);
+    const selected = Number(eventFace.value);
+    const selectedIdx = selected - 1;
+    const expected = weights[selectedIdx] / sumWeights;
+    const observed = total ? counts[selectedIdx] / total : 0;
+
+    syncDieFace();
+    totalEl.textContent = `${fmt(total)} ${total === 1 ? 'lançamento' : 'lançamentos'}`;
+    subtitleEl.textContent = lastFace
+      ? `Última face: ${lastFace} · Clique em qualquer linha da tabela para acompanhar outra face.`
+      : 'Lance o dado para começar o experimento.';
+
+    convMetricEl.textContent = total ? `Observada: ${percent(observed)}` : `Teórica: ${percent(expected)}`;
+
+    for (let i = 0; i < 6; i += 1) {
+      const ref = rowRefs[i];
+      const actual = total ? counts[i] / total : 0;
+      ref.count.textContent = fmt(counts[i]);
+      ref.obs.textContent = total ? percent(actual) : '—';
+    }
+
+    const rapidRolling = autoRunning || burstRemaining > 0;
+    if (forceStatus || !rapidRolling || now - lastStatusUpdate >= 2000) {
+      syncStatusText(now);
+    }
   }
 
-  function roll(amount) {
+  function renderChart() {
+    const sumWeights = weights.reduce((sum, w) => sum + w, 0);
+    const selectedIdx = Number(eventFace.value) - 1;
+    const expected = weights[selectedIdx] / sumWeights;
+    drawConvergenceChart(
+      canvas,
+      checkpoints,
+      selectedIdx,
+      expected,
+      total > 0 ? { n: total, counts } : null,
+      reduceMotion.matches ? null : { phase: pulsePhase, alpha: pulseAlpha },
+    );
+  }
+
+  function executeRolls(amount) {
+    if (amount <= 0) return;
     const totalWeight = weights.reduce((sum, w) => sum + w, 0);
-    const sampleStride = amount > 50 ? Math.max(1, Math.floor(amount / 40)) : 1;
     for (let i = 1; i <= amount; i += 1) {
       let pick = Math.random() * totalWeight;
-      const face = weights.findIndex((weight) => (pick -= weight) < 0);
-      const safeFace = face === -1 ? 5 : face;
-      counts[safeFace] += 1;
-      lastFace = safeFace + 1;
+      let face = 5;
+      for (let f = 0; f < 6; f += 1) {
+        pick -= weights[f];
+        if (pick < 0) {
+          face = f;
+          break;
+        }
+      }
+      counts[face] += 1;
+      lastFace = face + 1;
       total += 1;
-      if (i % sampleStride === 0 || i === amount) {
+      if (checkpoints.length === 0 || total - checkpoints[checkpoints.length - 1].n >= checkpointMinGap) {
         recordCheckpoint();
       }
     }
-    justRolled = true;
-    update();
+    dataDirty = true;
+    chartDirty = true;
+  }
+
+  function triggerHop(duration = 0.24) {
+    if (reduceMotion.matches) return;
+    hop.active = true;
+    hop.t = 0;
+    hop.duration = duration;
+    hop.dir = hop.dir === 1 ? -1 : 1;
+  }
+
+  function resetDieTransform() {
+    dieEl.style.transform = '';
+    dieShadowEl.style.transform = '';
+    dieShadowEl.style.opacity = '';
+  }
+
+  function ensureLoop() {
+    if (rafId !== null) return;
+    lastNow = null;
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function tick(now) {
+    rafId = null;
+    const rawDt = lastNow === null ? 1 / 60 : (now - lastNow) / 1000;
+    const animDt = clamp(rawDt, 0, 0.05);
+    const rollDt = clamp(rawDt, 0, 0.25);
+    lastNow = now;
+
+    const reduced = reduceMotion.matches;
+    const rate = Number(autoSpeed.value) || 20;
+    let burstJustFinished = false;
+
+    // 1. Lançamento automático contínuo (mantém taxa nominal mesmo com quedas de fps)
+    if (autoRunning) {
+      autoAccum += rollDt * rate;
+      const due = Math.floor(autoAccum);
+      if (due > 0) {
+        autoAccum -= due;
+        executeRolls(due);
+        if (rate < 10 && burstRemaining === 0) {
+          triggerHop(Math.min(0.22, 0.85 / rate));
+        }
+      }
+    }
+
+    // 2. Rajadas animadas (+20, +200, +1000) distribuídas suavemente em 60 fps
+    if (burstRemaining > 0) {
+      burstAccum += rollDt * burstRate;
+      const due = Math.min(burstRemaining, Math.floor(burstAccum));
+      if (due > 0) {
+        burstAccum -= due;
+        burstRemaining -= due;
+        executeRolls(due);
+        if (burstRemaining === 0) {
+          burstRate = 0;
+          burstAccum = 0;
+          burstJustFinished = true;
+        }
+      }
+    }
+
+    // 3. Atualiza textos, tabela e face do dado quando houver novos lançamentos
+    if (dataDirty) {
+      syncRollCounts(now, burstJustFinished);
+      dataDirty = false;
+    } else if (burstJustFinished) {
+      syncStatusText(now);
+    }
+
+    // 4. Interpola as barras de frequência observada a 60 fps (via scaleX na GPU)
+    let barsMoving = false;
+    const barLerp = reduced ? 1 : 1 - Math.exp(-16 * animDt);
+    for (let i = 0; i < 6; i += 1) {
+      const target = total ? counts[i] / total : 0;
+      const diff = target - displayedFreqs[i];
+      if (Math.abs(diff) < 0.0002 || barLerp >= 1) {
+        displayedFreqs[i] = target;
+      } else {
+        displayedFreqs[i] += diff * barLerp;
+        barsMoving = true;
+      }
+      rowRefs[i].bar.style.transform = `scaleX(${displayedFreqs[i].toFixed(5)})`;
+    }
+
+    // 5. Física do dado a 60 fps (pulo discreto ou giro contínuo suave)
+    let dieMoving = false;
+    if (reduced) {
+      continuousBlend = 0;
+      hop.active = false;
+      resetDieTransform();
+    } else {
+      const continuousActive = burstRemaining > 0 || (autoRunning && rate >= 10);
+      if (continuousActive) {
+        continuousBlend = Math.min(1, continuousBlend + animDt * 9);
+        const angularSpeed = rate >= 60 || burstRemaining > 0 ? 22 : 16;
+        spinPhase += animDt * angularSpeed;
+      } else if (continuousBlend > 0) {
+        continuousBlend = Math.max(0, continuousBlend - animDt * 6);
+        spinPhase += animDt * 10;
+      }
+
+      let hopY = 0;
+      let hopRot = 0;
+      let hopScale = 0;
+      if (hop.active) {
+        hop.t += animDt / hop.duration;
+        if (hop.t >= 1) {
+          hop.active = false;
+        } else {
+          const u = hop.t;
+          const inv = 1 - u;
+          hopY = -Math.sin(Math.PI * u) * 10;
+          hopRot = inv * inv * hop.dir * 24 + Math.sin(u * Math.PI * 2) * inv * 5;
+          hopScale = Math.sin(Math.PI * u) * 0.07 - Math.sin(Math.PI * 2 * u) * 0.03 * inv;
+        }
+      }
+
+      if (continuousBlend > 0.001 || hop.active) {
+        const bounce = Math.abs(Math.sin(spinPhase));
+        const tx = Math.sin(spinPhase * 1.15) * 2.5 * continuousBlend;
+        const ty = -bounce * 7.5 * continuousBlend + hopY;
+        const rot = Math.sin(spinPhase * 0.85) * 14 * continuousBlend + hopRot;
+        const scale = 1 + bounce * 0.055 * continuousBlend + hopScale;
+
+        dieEl.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+        const lift = clamp(-ty / 12, 0, 1);
+        dieShadowEl.style.transform = `scale(${(1 - lift * 0.28).toFixed(3)})`;
+        dieShadowEl.style.opacity = (0.85 - lift * 0.45).toFixed(3);
+        dieMoving = true;
+      } else {
+        resetDieTransform();
+      }
+    }
+
+    // 6. Pulso sutil no ponto atual do gráfico de convergência
+    const isRollingActive = autoRunning || burstRemaining > 0 || hop.active;
+    if (!reduced && isRollingActive && total > 0) {
+      pulsePhase += animDt * 1.35;
+      pulseAlpha = Math.min(1, pulseAlpha + animDt * 6);
+      chartDirty = true;
+    } else if (!reduced && pulseAlpha > 0) {
+      pulsePhase += animDt * 1.1;
+      pulseAlpha = Math.max(0, pulseAlpha - animDt * 3.5);
+      chartDirty = true;
+    } else if (reduced) {
+      pulseAlpha = 0;
+    }
+
+    if (chartDirty) {
+      renderChart();
+      chartDirty = false;
+    }
+
+    if (autoRunning || burstRemaining > 0 || barsMoving || dieMoving || pulseAlpha > 0.01) {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      lastNow = null;
+    }
+  }
+
+  function stopAuto() {
+    if (!autoRunning) return;
+    autoRunning = false;
+    autoAccum = 0;
+    updateAutoControls();
+    syncStatusText();
+  }
+
+  function startAuto() {
+    if (autoRunning) return;
+    autoRunning = true;
+    autoAccum = 0;
+    updateAutoControls();
+    // Primeiro lançamento imediato ao ativar o modo automático
+    executeRolls(1);
+    syncRollCounts(performance.now(), true);
+    dataDirty = false;
+    const rate = Number(autoSpeed.value) || 20;
+    if (rate < 10) triggerHop(Math.min(0.22, 0.85 / rate));
+    ensureLoop();
+  }
+
+  function clearRolls() {
+    stopAuto();
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+      lastNow = null;
+    }
+    burstRemaining = 0;
+    burstRate = 0;
+    burstAccum = 0;
+    counts = Array(6).fill(0);
+    displayedFreqs = Array(6).fill(0);
+    total = 0;
+    lastFace = null;
+    checkpoints = [];
+    checkpointMinGap = 1;
+    hop.active = false;
+    continuousBlend = 0;
+    pulseAlpha = 0;
+    resetDieTransform();
+    for (let i = 0; i < 6; i += 1) {
+      rowRefs[i].bar.style.transform = 'scaleX(0)';
+    }
+    dataDirty = true;
+    chartDirty = true;
+    syncSelectionAndTheory();
+    syncRollCounts(performance.now(), true);
+    renderChart();
+    dataDirty = false;
+    chartDirty = false;
+  }
+
+  function roll(amount) {
+    if (amount <= 1 || reduceMotion.matches) {
+      executeRolls(amount);
+      triggerHop(0.24);
+      ensureLoop();
+      return;
+    }
+    const targetDuration = amount <= 20 ? 0.35 : amount <= 200 ? 0.55 : 0.75;
+    burstRemaining += amount;
+    burstRate = Math.max(burstRate, burstRemaining / targetDuration);
+    burstAccum = Math.max(burstAccum, 1);
+    ensureLoop();
   }
 
   visual.onclick = (event) => {
     const row = event.target.closest('tr[data-pick-face]');
     if (!row) return;
     eventFace.value = row.dataset.pickFace;
-    update();
+    syncSelectionAndTheory();
+    syncStatusText();
+    dataDirty = true;
+    chartDirty = true;
+    if (rafId === null) {
+      syncRollCounts(performance.now(), true);
+      renderChart();
+      dataDirty = false;
+      chartDirty = false;
+    }
   };
 
   form.oninput = (event) => {
     if (event.target === dice) {
       weights = dice.value === 'fair' ? FAIR_WEIGHTS : LOADED_WEIGHTS;
       clearRolls();
+    } else if (event.target === autoSpeed) {
+      updateAutoControls();
     } else {
-      update();
+      syncSelectionAndTheory();
+      syncStatusText();
+      dataDirty = true;
+      chartDirty = true;
+      if (rafId === null) {
+        syncRollCounts(performance.now(), true);
+        renderChart();
+        dataDirty = false;
+        chartDirty = false;
+      }
     }
   };
   form.onclick = (event) => {
+    const autoTrigger = event.target.closest('[data-auto="toggle"]');
+    if (autoTrigger) {
+      if (autoRunning) stopAuto();
+      else startAuto();
+      return;
+    }
     const btn = event.target.closest('button[data-roll]');
     if (btn) roll(Number(btn.dataset.roll));
   };
@@ -619,21 +1035,28 @@ function probability({ form, visual, result, example }) {
     roll(200);
   };
 
-  // Redesenha o gráfico quando a altura do canvas muda (ex.: janela redimensionada).
-  let lastChart = null;
+  // Evita acúmulo de tempo ao retornar de uma aba em segundo plano
+  const onVisibilityChange = () => {
+    lastNow = null;
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  // Redesenha o gráfico quando o tamanho do canvas muda (ex.: janela redimensionada).
   const chartObserver = typeof ResizeObserver === 'function'
-    ? new ResizeObserver(([entry]) => {
-      const canvas = entry.target;
-      if (!lastChart || !canvas.isConnected) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      if (canvas.width === Math.round(canvas.clientWidth * dpr) && canvas.height === Math.round(canvas.clientHeight * dpr)) return;
-      drawConvergenceChart(canvas, lastChart.history, lastChart.expected);
+    ? new ResizeObserver(() => {
+      if (!canvas.isConnected) return;
+      renderChart();
     })
     : null;
+  chartObserver?.observe(canvas);
 
-  const stopTheme = onThemeChange(update);
-  update();
+  const stopTheme = onThemeChange(renderChart);
+  updateAutoControls();
+  clearRolls();
   return () => {
+    stopAuto();
+    if (rafId !== null) cancelAnimationFrame(rafId);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
     stopTheme();
     chartObserver?.disconnect();
   };
@@ -650,6 +1073,6 @@ export const mathPractices = {
   },
   'probabilidade-dados': {
     start: probability,
-    challenge: 'Lance 20 vezes, depois +200 e +1000, acompanhando o gráfico de convergência. Repita com o dado viciado para investigar a face 6.',
+    challenge: 'Ative o lançamento automático ou use +20, +200 e +1000 acompanhando o gráfico de convergência. Repita com o dado viciado para investigar a face 6.',
   },
 };
