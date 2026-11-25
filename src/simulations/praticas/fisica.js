@@ -1,4 +1,5 @@
 import { onThemeChange } from '../../shared/ui/theme.js';
+import { getCanvasScale } from '../../shared/ui/canvasDpr.js';
 import { bind, clamp, fieldWrap, fmt, range, resetButton, select, setSlider } from './ui.js';
 import './fisica.css';
 
@@ -32,7 +33,7 @@ function opticsLab({ form, visual, result }) {
 
   const canvas = visual.querySelector('#opt-canvas');
   const ctx = canvas.getContext('2d');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = getCanvasScale(canvas, W, { minScale: 1.75, maxScale: 2 });
   canvas.width = W * dpr;
   canvas.height = H * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -269,7 +270,7 @@ function circuitsLab({ form, visual, result }) {
 
   const canvas = visual.querySelector('#cir-canvas');
   const ctx = canvas.getContext('2d');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = getCanvasScale(canvas, W, { minScale: 1.75, maxScale: 2 });
   canvas.width = W * dpr;
   canvas.height = H * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -728,7 +729,7 @@ function wavesLab({ form, visual, result }) {
   const prismHint = visual.querySelector('#prism-hint');
   const canvas = visual.querySelector('#wav-canvas');
   const ctx = canvas.getContext('2d');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = getCanvasScale(canvas, W, { minScale: 1.75, maxScale: 2 });
   canvas.width = W * dpr;
   canvas.height = H * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1012,7 +1013,7 @@ function launchLab({ form, visual, result }) {
 
   const canvas = visual.querySelector('#lan-canvas');
   const ctx = canvas.getContext('2d');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = getCanvasScale(canvas, W, { minScale: 1.75, maxScale: 2 });
   canvas.width = W * dpr;
   canvas.height = H * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1235,8 +1236,11 @@ function launchLab({ form, visual, result }) {
     }
 
     // Trilha percorrida até o instante atual
+    ctx.save();
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 2.8;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     ctx.beginPath();
     for (let i = 0; i <= 40; i += 1) {
       const tt = (i / 40) * curT;
@@ -1246,6 +1250,7 @@ function launchLab({ form, visual, result }) {
       else ctx.lineTo(tx, ty);
     }
     ctx.stroke();
+    ctx.restore();
 
     const px = sx(curX);
     const py = sy(curY);

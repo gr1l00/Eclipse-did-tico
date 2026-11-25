@@ -63,7 +63,7 @@ for (const simulation of availableSims) {
   media.append(canvas);
   card.append(media);
 
-  const engine = createPreviewEngine(canvas);
+  const engine = createPreviewEngine(canvas, { minScale: 1 });
   const state = {
     id: simulation.id,
     discipline: simulation.discipline,

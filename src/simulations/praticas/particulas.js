@@ -1,4 +1,5 @@
 import { isDarkTheme, onThemeChange } from '../../shared/ui/theme.js';
+import { ensureRoundRectPolyfill, getCanvasScale } from '../../shared/ui/canvasDpr.js';
 import { bind, clamp, fmt, range, resetButton, select, setSlider } from './ui.js';
 
 const SUBSTANCES = {
@@ -275,6 +276,7 @@ function drawHeatingCurve(canvas, temperature, phase, sub) {
   if (!canvas) return;
   const width = canvas.clientWidth || 520;
   const height = 104;
+  ensureRoundRectPolyfill();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);
@@ -430,7 +432,7 @@ export function particles({ form, visual, result, example }) {
   const hint3D = visual.querySelector('#part-3d-hint');
   const canvas = visual.querySelector('#particle-view');
   const ctx = canvas.getContext('2d');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = getCanvasScale(canvas, W, { minScale: 1.75, maxScale: 2 });
   canvas.width = Math.round(W * dpr);
   canvas.height = Math.round(H * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

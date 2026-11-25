@@ -1,4 +1,5 @@
 import { isDarkTheme } from '../../shared/ui/theme.js';
+import { ensureRoundRectPolyfill } from '../../shared/ui/canvasDpr.js';
 import { blue, blueDark, emerald, emeraldDark, purple, purpleDark } from './models.js';
 
 const INSET = 26;
@@ -93,6 +94,7 @@ export function drawGraph(canvas, model) {
   const { width, height, xLimit, yLimit, screenX, screenY } = layout;
   const { curves = [], points = [], guides = [], reflect = false } = model;
 
+  ensureRoundRectPolyfill();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);

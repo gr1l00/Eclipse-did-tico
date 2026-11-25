@@ -1,4 +1,5 @@
 import { isDarkTheme, onThemeChange } from '../../shared/ui/theme.js';
+import { getCanvasScale } from '../../shared/ui/canvasDpr.js';
 import { bind, clamp, fmt, percent, range, resetButton, select, setSlider } from './ui.js';
 import './biologia.css';
 
@@ -258,7 +259,7 @@ function cellsLab({ form, visual, result }) {
   const hint3D = visual.querySelector('#cell-3d-hint');
   const canvas = visual.querySelector('#cell-canvas');
   const ctx = canvas.getContext('2d');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = getCanvasScale(canvas, W, { minScale: 1.75, maxScale: 2 });
   canvas.width = W * dpr;
   canvas.height = H * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -807,9 +808,9 @@ function ecosystemLab({ form, visual, result }) {
 
   const fieldCanvas = visual.querySelector('#eco-field');
   const fCtx = fieldCanvas.getContext('2d');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  fieldCanvas.width = W * dpr;
-  fieldCanvas.height = FIELD_H * dpr;
+  const dpr = getCanvasScale(fieldCanvas, W, { minScale: 1.75, maxScale: 2 });
+  fieldCanvas.width = Math.round(W * dpr);
+  fieldCanvas.height = Math.round(FIELD_H * dpr);
   fCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const chartCanvas = visual.querySelector('#eco-chart');
@@ -1201,7 +1202,7 @@ function circulatoryLab({ form, visual, result }) {
 
   const canvas = visual.querySelector('#circ-canvas');
   const ctx = canvas.getContext('2d');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = getCanvasScale(canvas, W, { minScale: 1.75, maxScale: 2 });
   canvas.width = W * dpr;
   canvas.height = H * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1481,7 +1482,7 @@ function naturalSelectionLab({ form, visual, result }) {
 
   const canvas = visual.querySelector('#sel-canvas');
   const ctx = canvas.getContext('2d');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = getCanvasScale(canvas, W, { minScale: 1.75, maxScale: 2 });
   canvas.width = W * dpr;
   canvas.height = ENV_H * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

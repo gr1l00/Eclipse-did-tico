@@ -1,4 +1,5 @@
 import { isDarkTheme, onThemeChange } from '../../shared/ui/theme.js';
+import { getCanvasScale } from '../../shared/ui/canvasDpr.js';
 import { bind, range, resetButton, select, setSlider } from './ui.js';
 
 const ELEMENTS = [
@@ -532,7 +533,7 @@ export function atoms({ form, visual, result, example }) {
   const stage2D = visual.querySelector('.atom-stage-wrap');
   const canvas = visual.querySelector('#atom-canvas');
   const ctx = canvas.getContext('2d');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = getCanvasScale(canvas, SIZE, { minScale: 1.75, maxScale: 2 });
   canvas.width = Math.round(SIZE * dpr);
   canvas.height = Math.round(SIZE * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

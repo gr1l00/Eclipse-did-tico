@@ -7,6 +7,12 @@ e o projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Changed
+
+- Aplicativo desktop migrado de Electron para Tauri v2 (Rust + WebView nativa do sistema), reduzindo o consumo de memória RAM e o tamanho dos pacotes no macOS, no Windows e no `.deb` do Linux (o `AppImage` segue maior por embutir bibliotecas de compatibilidade).
+- No Windows 10 e 11, o instalador NSIS passa a instalar para o usuário atual sem exigir senha de administrador, acompanhado de uma versão portátil em `.zip` para pendrive. Computadores com Windows 8 ou anterior devem usar a versão web instalável (PWA) pelo navegador.
+- Quem já tinha instalado a v0.1.3 (baseada em Electron) precisa baixar e instalar esta nova versão manualmente uma vez; depois disso, as atualizações continuam pelo próprio app.
+
 ## [0.1.3] - 2026-11-21
 
 ### Added
