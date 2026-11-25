@@ -1,4 +1,5 @@
 import { isDarkTheme, onThemeChange } from '../../shared/ui/theme.js';
+import { getCanvasScale } from '../../shared/ui/canvasDpr.js';
 import { select } from './ui.js';
 
 const methods = [
@@ -545,10 +546,12 @@ export function mixtures({ form, visual, result, example }) {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (canvas.width !== W * dpr || canvas.height !== H * dpr) {
-      canvas.width = W * dpr;
-      canvas.height = H * dpr;
+    const dpr = getCanvasScale(canvas, W, { minScale: 1.75, maxScale: 2 });
+    const targetW = Math.round(W * dpr);
+    const targetH = Math.round(H * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 

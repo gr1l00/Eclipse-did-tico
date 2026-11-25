@@ -116,7 +116,10 @@ function showToast({ message, actionLabel, onAction, autoDismissMs = 0 }) {
  */
 export function initPwa({ installButton = null, installHelp = null } = {}) {
   const isDesktopApp =
-    window.location.protocol === 'app:' || Boolean(window.prismaDesktop?.isDesktop);
+    Boolean(window.__TAURI_INTERNALS__ || window.__TAURI__ || window.prismaDesktop?.isDesktop) ||
+    window.location.protocol === 'tauri:' ||
+    window.location.hostname === 'tauri.localhost' ||
+    window.location.protocol === 'app:';
   if (isDesktopApp) {
     if (installButton) installButton.hidden = true;
     if (installHelp) installHelp.hidden = true;

@@ -5,6 +5,7 @@
 
 import earthDayUrl from '../simulations/eclipses/assets/textures/earth_day.jpg';
 import moonUrl from '../simulations/eclipses/assets/textures/moon.jpg';
+import { getCanvasScale } from '../shared/ui/canvasDpr.js';
 
 const W = 480;
 const H = 360;
@@ -1990,12 +1991,37 @@ const RENDERERS = {
   'probabilidade-dados': drawProbabilidade,
 };
 
-export function createPreviewEngine(canvas) {
+export function createPreviewEngine(canvas, { minScale = 2 } = {}) {
   const ctx = canvas.getContext('2d');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = W * dpr;
-  canvas.height = H * dpr;
-  ctx.scale(dpr, dpr);
+  let appliedScale = 0;
+
+  function syncCanvasResolution() {
+    const scale = getCanvasScale(canvas, W, { minScale, maxScale: 2 });
+    const targetW = Math.round(W * scale);
+    const targetH = Math.round(H * scale);
+    if (canvas.width !== targetW || canvas.height !== targetH || appliedScale !== scale) {
+      appliedScale = scale;
+      canvas.width = targetW;
+      canvas.height = targetH;
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      return true;
+    }
+    return false;
+  }
+
+  syncCanvasResolution();
+
+  const resizeObserver =
+    typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(() => {
+          if (syncCanvasResolution() && currentId && reduceMotion) {
+            drawFrame(performance.now());
+          }
+        })
+      : null;
+  if (resizeObserver) resizeObserver.observe(canvas);
 
   const reduceMotion =
     typeof window !== 'undefined' &&

@@ -22,14 +22,14 @@ A versão online fica disponível em breve. Quando estiver no ar, basta abrir o 
 
 Baixe o arquivo do seu sistema na página de **[Releases](https://github.com/gr1l00/Eclipse-did-tico/releases)**:
 
-- **Windows:** o instalador (`*-setup.exe`) instala o Prisma normalmente. A versão portátil (`*-portable.exe`) abre direto, sem instalar, inclusive a partir de um pendrive ou em computadores da escola sem senha de administrador.
+- **Windows (10 e 11):** o instalador (`*-setup.exe`) instala o Prisma apenas para o usuário atual, sem precisar de senha de administrador, e usa o WebView2 do próprio sistema (se faltar em um Windows 10 mais antigo, o instalador baixa automaticamente). A versão portátil (`*-portable.zip`) roda direto após extrair, inclusive a partir de um pendrive em computadores com Windows 10/11 que já tenham o WebView2. Para computadores com **Windows 8 ou anterior**, use a versão web (PWA) direto pelo navegador.
   > Na primeira abertura, o Windows pode mostrar *"O Windows protegeu o computador"*. O aviso aparece porque o Prisma ainda não tem um certificado pago de assinatura. Para continuar, clique em **Mais informações → Executar assim mesmo**.
-- **macOS:** baixe o `.dmg` (ou o `.zip`) do seu tipo de Mac: **chip Apple (M1 ou mais novo)**, arquivo `arm64`, ou **Intel**, arquivo `x64`. Para saber qual é o seu, abra o menu Apple → **Sobre Este Mac**.
+- **macOS (13 ou mais novo):** baixe o `.dmg` (ou o `.zip`) do seu tipo de Mac: **chip Apple (M1 ou mais novo)**, arquivo `arm64`, ou **Intel**, arquivo `x64`. Para saber qual é o seu, abra o menu Apple → **Sobre Este Mac**. Em Macs mais antigos, use a versão web (PWA) pelo navegador.
   > Na primeira abertura, o macOS bloqueia o Prisma porque ele ainda não tem registro pago de desenvolvedor na Apple. Abra **Ajustes do Sistema → Privacidade e Segurança** e clique em **Abrir Mesmo Assim** (em versões anteriores ao macOS 15, clique com o botão direito no app → **Abrir**).
 - **Linux:** `AppImage` (abre direto, sem instalar) ou pacote `.deb` (Ubuntu/Debian).
   > No `AppImage`, marque *Permitir executar como programa* nas propriedades do arquivo (ou rode `chmod +x Prisma-*.AppImage`).
 
-**Atualizações:** o app procura novidades ao abrir e pelo botão de atualizar no cabeçalho (ou *Verificar atualizações…* no menu). Na versão instalada do Windows e no `AppImage`, o próprio app baixa a atualização, que é aplicada ao reiniciar. No macOS, no `.deb` e na versão portátil do Windows, o app avisa e abre a página de download.
+**Atualizações:** o app procura novidades ao abrir e pelo botão de atualizar no cabeçalho (ou *Verificar atualizações…* no menu). Na versão instalada do Windows e no `AppImage`, quando a chave de assinatura do atualizador está configurada na release, o próprio app baixa e aplica a atualização ao reiniciar. No macOS, no `.deb` e no `.zip` portátil do Windows, o app avisa das novidades e abre a página de download.
 
 ---
 
@@ -133,18 +133,20 @@ A pasta `dist/` gerada por `npm run build` é 100% estática (com Service Worker
 
 ### Executar ou empacotar o aplicativo desktop localmente
 
-```bash
-# 1. Instalar dependências do wrapper desktop (isoladas em desktop/)
-npm run desktop:install
+O aplicativo desktop usa [Tauri v2](https://v2.tauri.app/) (Rust + WebView nativa do sistema). Para compilar localmente, além do Node.js, instale o [Rust](https://rustup.rs/) e os pré-requisitos do seu sistema (no Ubuntu/Debian: `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev`).
 
-# 2. Construir a web e abrir o aplicativo desktop
+```bash
+# 1. Instalar dependências (inclui o CLI do Tauri)
+npm install
+
+# 2. Abrir o aplicativo desktop em modo de desenvolvimento
 npm run desktop:dev
 
-# 3. Gerar instaladores para o seu sistema operacional atual (saída em desktop/release/)
+# 3. Gerar instaladores para o seu sistema operacional atual (saída em src-tauri/target/release/bundle/)
 npm run desktop:build
 ```
 
-Os pacotes desktop são gerados automaticamente pelo workflow [`.github/workflows/release-desktop.yml`](./.github/workflows/release-desktop.yml) a cada nova tag `v*` ou sob demanda pela aba **Actions**. O texto de cada release vem da seção da versão no [CHANGELOG.md](./CHANGELOG.md).
+Os pacotes desktop são gerados automaticamente pelo workflow [`.github/workflows/release-desktop.yml`](./.github/workflows/release-desktop.yml) a cada nova tag `v*` ou sob demanda pela aba **Actions**. O texto de cada release vem da seção da versão no [CHANGELOG.md](./CHANGELOG.md). Para habilitar atualizações assinadas no Windows e no `AppImage`, gere um par de chaves com `npx tauri signer generate` e cadastre `TAURI_SIGNING_PRIVATE_KEY` e `TAURI_SIGNING_PUBLIC_KEY` (e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, se houver senha) nos secrets do GitHub.
 
 ---
 
@@ -153,13 +155,15 @@ Os pacotes desktop são gerados automaticamente pelo workflow [`.github/workflow
 ```text
 ├── .github/workflows/
 │   ├── deploy-pages.yml                       # Deploy automático Web + PWA no GitHub Pages
-│   └── release-desktop.yml                    # Build & Release desktop (Windows, macOS e Linux)
-├── desktop/                                   # Wrapper Electron + configuração electron-builder
-│   ├── main.cjs                               # Janela principal e protocolo offline app://prisma
-│   ├── preload.cjs                            # Bridge segura para detecção do modo desktop
-│   ├── updater.cjs                            # Atualização pelo app (GitHub Releases)
-│   ├── scripts/sync-web.mjs                   # Sincroniza dist/ para o empacotamento desktop
-│   └── package.json                           # Dependências e alvos de build desktop
+│   └── release-desktop.yml                    # Build & Release desktop Tauri (Windows, macOS e Linux)
+├── src-tauri/                                 # Wrapper desktop Tauri v2 (Rust)
+│   ├── src/main.rs                            # Ponto de entrada do binário nativo
+│   ├── src/lib.rs                             # Janela principal, menu nativo, zoom e instância única
+│   ├── src/updater.rs                         # Verificação e instalação de atualizações (GitHub Releases)
+│   ├── capabilities/default.json              # Permissões mínimas da janela principal
+│   ├── icons/                                 # Ícones nativos (.ico, .icns e PNGs)
+│   ├── Cargo.toml                             # Dependências Rust do app desktop
+│   └── tauri.conf.json                        # Configuração de empacotamento e atualizador
 ├── docs/                                      # Vídeo de demonstração e capturas de tela
 ├── eclipses_3d_prof_joao_guilherme_v2.html    # Versão original intacta (referência)
 ├── index.html                                 # Catálogo Prisma (Hub)

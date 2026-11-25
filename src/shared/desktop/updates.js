@@ -1,6 +1,40 @@
-// Botão "Verificar atualizações" do app desktop. Fora do Electron não faz nada.
+// Botão "Verificar atualizações" do app desktop (Tauri). No navegador/PWA não faz nada.
 
 const TOAST_ID = 'update-toast';
+
+function resolveDesktopUpdates() {
+  if (window.prismaDesktop?.updates) return window.prismaDesktop.updates;
+
+  const invoke = window.__TAURI__?.core?.invoke;
+  const listen = window.__TAURI__?.event?.listen;
+  if (typeof invoke !== 'function' || typeof listen !== 'function') return null;
+
+  return {
+    getState: () => invoke('updater_get_state'),
+    check: () => invoke('updater_check'),
+    download: () => invoke('updater_download'),
+    install: () => invoke('updater_install'),
+    openReleases: () => invoke('updater_open_releases'),
+    onState: (callback) => {
+      let active = true;
+      let unlistenFn = null;
+      Promise.resolve(
+        listen('updater:state', (event) => {
+          if (active) callback(event.payload);
+        })
+      )
+        .then((fn) => {
+          if (active) unlistenFn = fn;
+          else if (typeof fn === 'function') fn();
+        })
+        .catch(() => {});
+      return () => {
+        active = false;
+        if (typeof unlistenFn === 'function') unlistenFn();
+      };
+    },
+  };
+}
 
 function ensureStyles() {
   if (document.getElementById('update-toast-styles')) return;
@@ -161,7 +195,7 @@ function fillPopover(pop, state, onMore) {
 }
 
 export function initDesktopUpdates() {
-  const updates = window.prismaDesktop?.updates;
+  const updates = resolveDesktopUpdates();
   const button = document.getElementById('btn-update');
   if (!updates || !button) return;
 
@@ -350,6 +384,11 @@ export function initDesktopUpdates() {
     if (state) dismissedFor = `${state.status}:${state.version}:${state.error}`;
   });
 
-  updates.onState(render);
-  updates.getState().then(render);
+  const unlisten = updates.onState(render);
+  if (typeof unlisten === 'function') {
+    window.addEventListener('pagehide', unlisten, { once: true });
+  }
+  Promise.resolve(updates.getState())
+    .then(render)
+    .catch(() => {});
 }

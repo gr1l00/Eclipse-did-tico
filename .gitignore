@@ -3,6 +3,8 @@ dist/
 .DS_Store
 *.log
 .vite/
-desktop/node_modules/
-desktop/web-dist/
-desktop/release/
+src-tauri/target/
+src-tauri/gen/schemas/
+src-tauri/tauri.ci.conf.json
+dist-desktop/
+portable-staging/
