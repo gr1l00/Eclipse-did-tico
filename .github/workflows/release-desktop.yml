@@ -295,10 +295,12 @@ jobs:
           ls -lh dist-desktop
 
       - name: Upload installer artifacts
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: prisma-desktop-${{ matrix.platform }}
           path: dist-desktop/*
+          retention-days: 5
           if-no-files-found: error
 
   publish:
