@@ -7,11 +7,23 @@ e o projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-27
+
+### Added
+
+- Em Probabilidade com Dados, novo botão "Lançar automático" com velocidades ajustáveis (4, 20, 60 e 240 lançamentos por segundo), animação do dado em 60 fps e gráfico de convergência que preserva o histórico inicial mesmo após milhares de lançamentos.
+- Em Lançamento Oblíquo, Vertical e Horizontal, nova velocidade 2× (rápido) para acompanhar voos mais longos em gravidades baixas, como a da Lua.
+
 ### Changed
 
 - Aplicativo desktop migrado de Electron para Tauri v2 (Rust + WebView nativa do sistema), reduzindo o consumo de memória RAM e o tamanho dos pacotes no macOS, no Windows e no `.deb` do Linux (o `AppImage` segue maior por embutir bibliotecas de compatibilidade).
 - No Windows 10 e 11, o instalador NSIS passa a instalar para o usuário atual sem exigir senha de administrador, acompanhado de uma versão portátil em `.zip` para pendrive. Computadores com Windows 8 ou anterior devem usar a versão web instalável (PWA) pelo navegador.
 - Quem já tinha instalado a v0.1.3 (baseada em Electron) precisa baixar e instalar esta nova versão manualmente uma vez; depois disso, as atualizações continuam pelo próprio app.
+- Em Lançamentos, os valores de tempo de voo, altura máxima e alcance atualizam ao vivo durante o primeiro voo sem antecipar o resultado, e os 4 laboratórios de Física ganharam mais contraste em grades, eixos e rótulos para uso em projetor.
+
+### Fixed
+
+- Gráficos e prévias 2D mais nítidos, sem serrilhado em telas comuns (`1366×768`) e projetores escolares.
 
 ## [0.1.3] - 2026-11-21
 
@@ -68,7 +80,8 @@ e o projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 - Versão web instalável (PWA) com funcionamento offline e publicação no GitHub Pages.
 - App desktop para Windows, macOS e Linux, gerado automaticamente a cada tag `v*`.
 
-[Unreleased]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.1.0...v0.1.1
