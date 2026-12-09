@@ -7,6 +7,12 @@ e o projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-09
+
+### Fixed
+
+- Corrigido o fechamento inesperado do app desktop ao verificar atualizações no macOS, no `.deb` do Linux e no `.zip` portátil do Windows.
+
 ## [0.2.1] - 2026-12-09
 
 ### Changed
@@ -86,7 +92,8 @@ e o projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 - Versão web instalável (PWA) com funcionamento offline e publicação no GitHub Pages.
 - App desktop para Windows, macOS e Linux, gerado automaticamente a cada tag `v*`.
 
-[Unreleased]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.1.2...v0.1.3
