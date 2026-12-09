@@ -1,6 +1,6 @@
 [package]
 name = "prisma"
-version = "0.2.0"
+version = "0.2.1"
 description = "Aplicativo desktop offline do Prisma — Simulações interativas de Ciências e Matemática"
 authors = ["Comunidade Prisma <prisma@users.noreply.github.com>"]
 license = "MIT"
