@@ -2921,6 +2921,7 @@ name = "prisma"
 version = "0.2.1"
 dependencies = [
  "reqwest",
+ "rustls",
  "semver",
  "serde",
  "serde_json",

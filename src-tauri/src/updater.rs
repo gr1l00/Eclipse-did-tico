@@ -576,15 +576,26 @@ pub fn parse_release_notes(raw: &str) -> Vec<ReleaseNoteSection> {
     sections.into_iter().filter(|s| !s.items.is_empty()).collect()
 }
 
-async fn check_remote_release_fallback(
-    current_version: &str,
-) -> Result<Option<(String, String)>, RemoteCheckError> {
-    let client = reqwest::Client::builder()
+fn ensure_rustls_provider() {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+}
+
+fn build_remote_client(current_version: &str) -> Result<reqwest::Client, RemoteCheckError> {
+    ensure_rustls_provider();
+    reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(CHECK_TIMEOUT_SECS))
         .timeout(Duration::from_secs(CHECK_TIMEOUT_SECS + 5))
         .user_agent(format!("Prisma/{current_version}"))
         .build()
-        .map_err(|e| RemoteCheckError::Other(e.to_string()))?;
+        .map_err(|e| RemoteCheckError::Other(e.to_string()))
+}
+
+async fn check_remote_release_fallback(
+    current_version: &str,
+) -> Result<Option<(String, String)>, RemoteCheckError> {
+    let client = build_remote_client(current_version)?;
 
     // Tenta primeiro o manifesto estático latest.json (sem limite de 60 req/h por IP NAT escolar).
     match client.get(LATEST_MANIFEST_URL).send().await {
@@ -1211,5 +1222,12 @@ mod tests {
         assert_eq!(notes.len(), 1);
         assert_eq!(notes[0].section, "Mudanças");
         assert_eq!(notes[0].items, vec!["Ajusta espaçamento no principal."]);
+    }
+
+    #[test]
+    fn builds_remote_client_with_rustls_provider() {
+        assert!(build_remote_client("0.2.1").is_ok());
+        assert!(rustls::crypto::CryptoProvider::get_default().is_some());
+        assert!(build_remote_client("0.2.1").is_ok());
     }
 }
