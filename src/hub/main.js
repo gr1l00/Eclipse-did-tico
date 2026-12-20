@@ -1,5 +1,6 @@
 import { DISCIPLINE_GROUPS, SIMULATIONS } from '../shared/data/catalog.js';
 import { initPwa } from '../shared/pwa/registerPwa.js';
+import { setMathText } from '../shared/ui/mathText.js';
 import { initPerfToggles } from '../shared/ui/theme.js';
 
 initPwa({
@@ -113,7 +114,7 @@ function setActiveSimulation(sim) {
 
   previewMetaEl.textContent = `${sim.discipline} · ${sim.grade}`;
   previewTitleEl.textContent = sim.title;
-  previewDescEl.textContent = sim.description || sim.subtitle || '';
+  setMathText(previewDescEl, sim.description || sim.subtitle || '');
 
   const isAvailable = sim.status === 'available' && Boolean(sim.href);
   previewStageEl.classList.toggle('is-clickable', isAvailable);

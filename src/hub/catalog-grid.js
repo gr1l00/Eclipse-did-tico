@@ -1,5 +1,6 @@
 import { DISCIPLINE_GROUPS, SIMULATIONS } from '../shared/data/catalog.js';
 import { initPwa } from '../shared/pwa/registerPwa.js';
+import { setMathText } from '../shared/ui/mathText.js';
 import { isLightMode, isReducedMotion, onPerfChange } from '../shared/ui/performanceTier.js';
 import { initLabShell } from '../shared/ui/theme.js';
 import { createPreviewEngine } from './previews.js';
@@ -112,7 +113,7 @@ for (const simulation of availableSims) {
   title.textContent = simulation.title;
 
   const summary = document.createElement('p');
-  summary.textContent = simulation.subtitle;
+  setMathText(summary, simulation.subtitle);
 
   body.append(meta, title, summary);
   card.append(body);

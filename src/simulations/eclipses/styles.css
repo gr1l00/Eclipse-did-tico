@@ -1,13 +1,14 @@
 /* Estilo Observatório — Simulações Interativas Prisma */
 
 :root {
-  --side-panel-top: 4.15rem;
+  --side-panel-top: calc(4.15rem + env(safe-area-inset-top));
   --side-panel-width: 15.75rem;
-  --side-panel-height: min(35rem, calc(100vh - 10rem));
+  --side-panel-height: min(35rem, calc(100vh - 10rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
 }
 
 html {
   font-size: 16px;
+  background: var(--space-bg);
 }
 
 html.projector-mode {
@@ -103,9 +104,9 @@ body {
 /* ---- Barra Superior ---- */
 .topbar {
   position: fixed;
-  top: 0.85rem;
-  left: 1rem;
-  right: 1rem;
+  top: calc(0.85rem + env(safe-area-inset-top));
+  left: calc(1rem + env(safe-area-inset-left));
+  right: calc(1rem + env(safe-area-inset-right));
   z-index: 30;
   display: flex;
   align-items: center;
@@ -873,7 +874,7 @@ body {
 /* ---- Barra Inferior Unificada: Linha do Tempo ---- */
 .timeline-dock {
   position: fixed;
-  bottom: 0.9rem;
+  bottom: calc(0.9rem + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: 25;

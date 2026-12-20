@@ -41,10 +41,20 @@ export function isDarkTheme() {
 export function applyTheme(dark) {
   const root = document.documentElement;
   root.toggleAttribute('data-dark-theme', dark);
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) {
-    meta.content = dark ? '#17171a' : '#ffffff';
+
+  const color = dark ? '#17171a' : '#ffffff';
+  const oldMeta = document.querySelector('meta[name="theme-color"]');
+  const nextMeta = document.createElement('meta');
+  nextMeta.name = 'theme-color';
+  nextMeta.content = color;
+  if (oldMeta) oldMeta.replaceWith(nextMeta);
+  else document.head.appendChild(nextMeta);
+
+  const statusMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+  if (statusMeta) {
+    statusMeta.content = dark ? 'black-translucent' : 'default';
   }
+
   const btn = document.getElementById('btn-theme');
   if (btn) {
     btn.setAttribute('aria-pressed', String(dark));
