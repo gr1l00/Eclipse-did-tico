@@ -1,5 +1,6 @@
 import { isDarkTheme, onThemeChange } from '../../shared/ui/theme.js';
-import { getCanvasScale } from '../../shared/ui/canvasDpr.js';
+import { createSafeResizeObserver, syncCanvasResolution } from '../../shared/ui/canvasDpr.js';
+import { isReducedMotion, onPerfChange } from '../../shared/ui/performanceTier.js';
 import { select } from './ui.js';
 
 const methods = [
@@ -137,7 +138,6 @@ function drawBeaker(ctx, x, y, w, h, layers, t, ink, glassFill) {
     ctx.globalAlpha = kind === 'saltwater' || kind === 'water' || kind === 'alcohol' ? 0.58 : 0.9;
     ctx.fillRect(x, top, w, lh);
 
-    // Textura sutil de grãos para areia ou limalha de ferro
     if (kind === 'sand' || kind === 'iron') {
       ctx.fillStyle = kind === 'iron' ? '#1e293b' : '#92400e';
       ctx.globalAlpha = 0.45;
@@ -147,7 +147,6 @@ function drawBeaker(ctx, x, y, w, h, layers, t, ink, glassFill) {
         ctx.fillRect(gx, gy, kind === 'iron' ? 4 : 2.5, 2.5);
       }
     } else {
-      // Onda suave na superfície líquida
       ctx.strokeStyle = 'rgba(255,255,255,0.45)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -172,7 +171,6 @@ function drawBeaker(ctx, x, y, w, h, layers, t, ink, glassFill) {
   }
   ctx.restore();
 
-  // Contorno de vidro + graduações
   ctx.strokeStyle = ink;
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -208,7 +206,6 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Bancada
   ctx.strokeStyle = dark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.12)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
@@ -216,7 +213,6 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
   ctx.lineTo(W - 24, H - 22);
   ctx.stroke();
 
-  // Lado esquerdo: béquer atual
   drawBeaker(ctx, 42, 74, 152, 162, remaining, t, glassStroke, glassFill);
   ctx.fillStyle = textCol;
   ctx.font = '600 11.5px -apple-system, BlinkMacSystemFont, Inter Variable, system-ui, sans-serif';
@@ -224,7 +220,6 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
   ctx.fillText(remaining.length ? 'Recipiente atual' : 'Mistura separada ✓', 118, 56);
 
   if (complete) {
-    // Mostra frascos finais com todos os componentes separados em destaque
     ctx.fillStyle = '#22c55e';
     ctx.font = '700 12.5px -apple-system, BlinkMacSystemFont, Inter Variable, system-ui, sans-serif';
     ctx.textAlign = 'center';
@@ -246,7 +241,6 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
     return;
   }
 
-  // Seta central
   ctx.strokeStyle = dark ? '#475569' : '#94a3b8';
   ctx.lineWidth = 1.6;
   ctx.setLineDash([4, 4]);
@@ -263,7 +257,6 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
   ctx.closePath();
   ctx.fill();
 
-  // Lado direito: aparato animado da técnica selecionada (ou recém-aplicada)
   const tech = activeAnim || technique;
   const rx = 266;
   const cx = 382;
@@ -274,7 +267,6 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
 
   if (tech === 'filter') {
     ctx.fillText('Aparato: Filtração', cx, 30);
-    // Funil + papel de filtro
     ctx.fillStyle = glassFill;
     ctx.strokeStyle = glassStroke;
     ctx.lineWidth = 2;
@@ -289,7 +281,6 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
     ctx.fill();
     ctx.stroke();
 
-    // Papel de filtro + areia retida
     ctx.strokeStyle = dark ? '#e2e8f0' : '#cbd5e1';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
@@ -306,7 +297,6 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
     ctx.closePath();
     ctx.fill();
 
-    // Gotas caindo no Erlenmeyer
     for (let i = 0; i < 3; i += 1) {
       const p = (t * 0.9 + i * 0.33) % 1;
       const dy = 148 + p * 48;
@@ -316,7 +306,6 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
       ctx.fill();
     }
 
-    // Frasco coletor (Erlenmeyer)
     ctx.beginPath();
     ctx.moveTo(cx - 18, 152);
     ctx.lineTo(cx - 48, 236);
@@ -335,7 +324,6 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
     ctx.stroke();
   } else if (tech === 'decant') {
     ctx.fillText('Aparato: Funil de separação', cx, 30);
-    // Funil de decantação (forma de pera)
     ctx.beginPath();
     ctx.moveTo(cx - 28, 50);
     ctx.lineTo(cx + 28, 50);
@@ -359,7 +347,6 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Torneira
     ctx.strokeStyle = '#ef4444';
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -367,12 +354,10 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
     ctx.lineTo(cx + 14, 150);
     ctx.stroke();
 
-    // Fio d'água descendo
     const pulse = 0.6 + 0.4 * Math.sin(t * 5);
     ctx.fillStyle = `rgba(56, 189, 248, ${pulse})`;
     ctx.fillRect(cx - 2.2, 166, 4.4, 42);
 
-    // Béquer inferior
     drawBeaker(ctx, cx - 34, 184, 68, 52, [['Água', 'water', 52]], t, glassStroke, glassFill);
   } else if (tech === 'distill' || tech === 'fractional') {
     const isFrac = tech === 'fractional';
@@ -380,7 +365,6 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
 
     const bx = rx + 58;
     const by = 180;
-    // Chama do bico de Bunsen
     const fl = 4 * Math.sin(t * 10);
     ctx.fillStyle = '#f97316';
     ctx.beginPath();
@@ -393,7 +377,6 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
     ctx.quadraticCurveTo(bx, 217 + fl * 0.5, bx + 5, 236);
     ctx.fill();
 
-    // Balão de fundo redondo
     ctx.beginPath();
     ctx.arc(bx, by, 32, 0, Math.PI * 2);
     ctx.fillStyle = glassFill;
@@ -402,7 +385,6 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
     ctx.clip();
     ctx.fillStyle = isFrac ? 'rgba(167, 139, 250, 0.55)' : 'rgba(96, 165, 250, 0.55)';
     ctx.fillRect(bx - 36, by - 2, 72, 38);
-    // Bolhas de ebulição
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     for (let b = 0; b < 5; b += 1) {
       const bp = (t * 1.4 + b * 0.21) % 1;
@@ -415,14 +397,12 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Pescoço / Coluna de fracionamento
     const topY = isFrac ? 66 : 112;
     ctx.fillStyle = glassFill;
     ctx.fillRect(bx - 9, topY, 18, by - 30 - topY);
     ctx.strokeRect(bx - 9, topY, 18, by - 30 - topY);
 
     if (isFrac) {
-      // Pratos / bolinhas de vidro na coluna
       ctx.strokeStyle = dark ? '#94a3b8' : '#64748b';
       ctx.lineWidth = 1.2;
       for (let py = 80; py < 142; py += 12) {
@@ -431,14 +411,12 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
         ctx.lineTo(bx + 7, py);
         ctx.stroke();
       }
-      // Termômetro 78 °C
       ctx.fillStyle = '#ef4444';
       ctx.font = '600 10px -apple-system, BlinkMacSystemFont, Inter Variable, system-ui, sans-serif';
       ctx.textAlign = 'left';
       ctx.fillText('78 °C', bx + 13, 74);
     }
 
-    // Tubo condensador inclinado
     const cx2 = rx + 188;
     const cy2 = 166;
     ctx.strokeStyle = glassStroke;
@@ -448,7 +426,6 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
     ctx.lineTo(cx2, cy2);
     ctx.stroke();
 
-    // Camisa de resfriamento do condensador
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
     ctx.lineWidth = 10;
     ctx.lineCap = 'round';
@@ -457,7 +434,6 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
     ctx.lineTo(cx2 - 18, cy2 - 12);
     ctx.stroke();
 
-    // Partículas de vapor condensando
     for (let v = 0; v < 4; v += 1) {
       const vp = (t * 0.75 + v * 0.25) % 1;
       const vx = bx + 10 + vp * (cx2 - bx - 10);
@@ -468,7 +444,6 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
       ctx.fill();
     }
 
-    // Gota caindo no coletor
     const dp = (t * 1.1) % 1;
     ctx.fillStyle = isFrac ? '#a78bfa' : '#38bdf8';
     ctx.beginPath();
@@ -479,10 +454,8 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
   } else if (tech === 'magnet') {
     ctx.fillText('Aparato: Imantação (ímã)', cx, 30);
 
-    // Recipiente aberto com areia e ferro
     drawBeaker(ctx, cx - 54, 152, 108, 84, [['Areia', 'sand', 34]], t, glassStroke, glassFill);
 
-    // Ímã em U oscilando suavemente
     const lift = Math.sin(t * 2.2) * 7;
     const my = 76 + lift;
     ctx.lineWidth = 14;
@@ -498,7 +471,6 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
     ctx.arc(cx, my + 24, 24, Math.PI * 1.5, Math.PI * 2);
     ctx.stroke();
 
-    // Pernas do ímã
     ctx.strokeStyle = '#ef4444';
     ctx.beginPath();
     ctx.moveTo(cx - 24, my + 24);
@@ -511,7 +483,6 @@ function drawApparatus(ctx, technique, remaining, t, activeAnim, complete, produ
     ctx.lineTo(cx + 24, my + 52);
     ctx.stroke();
 
-    // Linhas de campo e limalhas subindo
     ctx.fillStyle = dark ? '#cbd5e1' : '#334155';
     for (let f = 0; f < 10; f += 1) {
       const fp = (t * 0.9 + f * 0.1) % 1;
@@ -531,43 +502,69 @@ export function mixtures({ form, visual, result, example }) {
     </div>`;
   const { mixture, method } = form.elements;
 
+  // Estrutura persistente: mantém <canvas> e contexto 2D sem recriar via innerHTML a cada passo
+  visual.innerHTML = `
+    <div class="lab-caption">
+      <strong id="mix-label"></strong>
+      <span id="mix-badge" class="lab-badge"></span>
+    </div>
+    <div id="mix-stepper" class="mix-stepper" aria-label="Progresso das etapas"></div>
+    <div id="mix-feedback" class="mix-feedback" role="status" aria-live="polite" hidden></div>
+    <p id="mix-note" class="lab-note"></p>
+    <canvas id="mixture-canvas" width="${W}" height="${H}" class="mix-canvas" role="img" aria-label="Aparato de separação de misturas"></canvas>
+    <div id="mix-collected" class="collected-section"></div>`;
+
+  const labelEl = visual.querySelector('#mix-label');
+  const badgeEl = visual.querySelector('#mix-badge');
+  const stepperEl = visual.querySelector('#mix-stepper');
+  const feedbackEl = visual.querySelector('#mix-feedback');
+  const noteEl = visual.querySelector('#mix-note');
+  const canvas = visual.querySelector('#mixture-canvas');
+  const ctx = canvas.getContext('2d');
+  const collectedEl = visual.querySelector('#mix-collected');
+  const applyBtn = form.querySelector('[data-action="apply"]');
+
+  function syncCanvas() {
+    syncCanvasResolution(canvas, ctx, W, H, { minScale: 1 });
+  }
+  syncCanvas();
+
   let step = 0;
   let products = [];
   let completedMethods = [];
   let feedback = { kind: 'info', title: '', text: '' };
   let activeAnim = null;
   let rafId = null;
+  let disposed = false;
   const startTime = performance.now();
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const methodLabelMap = Object.fromEntries(methods);
 
-  function renderFrame(now) {
-    const canvas = visual.querySelector('#mixture-canvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const dpr = getCanvasScale(canvas, W, { minScale: 1.75, maxScale: 2 });
-    const targetW = Math.round(W * dpr);
-    const targetH = Math.round(H * dpr);
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW;
-      canvas.height = targetH;
+  function stopLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
     }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function renderFrame(now) {
+    rafId = null;
+    if (disposed || !ctx) return;
 
     const material = materials[mixture.value];
     const remaining = step ? material.steps[step - 1].remaining : material.layers;
     const complete = step === material.steps.length;
-    const t = reduceMotion.matches ? 1.2 : (now - startTime) / 1000;
+    const reduced = isReducedMotion();
+    const t = reduced || complete ? 1.2 : (now - startTime) / 1000;
+
     drawApparatus(ctx, method.value, remaining, t, activeAnim, complete, products);
 
-    if (!reduceMotion.matches) {
+    if (!complete && !reduced && !document.hidden) {
       rafId = requestAnimationFrame(renderFrame);
     }
   }
 
   function startLoop() {
-    cancelAnimationFrame(rafId);
+    stopLoop();
     renderFrame(performance.now());
   }
 
@@ -581,45 +578,45 @@ export function mixtures({ form, visual, result, example }) {
         ? `Etapa ${step + 1} de ${totalSteps} (${totalSteps} técnicas necessárias)`
         : '1 técnica necessária';
 
-    const stepperHtml = `<div class="mix-stepper" aria-label="Progresso das etapas">
-      ${material.steps.map((_, idx) => {
-        const done = idx < step;
-        const current = idx === step && !complete;
-        const stateCls = done ? 'is-done' : current ? 'is-current' : '';
-        const text = done
-          ? `✓ Etapa ${idx + 1}: ${methodLabelMap[completedMethods[idx]]}`
-          : current
-            ? `Etapa ${idx + 1} (agora)`
-            : `Etapa ${idx + 1}`;
-        return `<span class="mix-step-pill ${stateCls}">${text}</span>`;
-      }).join('')}
-    </div>`;
+    labelEl.textContent = material.label;
+    badgeEl.textContent = stepBadge;
+    badgeEl.className = `lab-badge${complete ? ' lab-badge--accent' : ''}`;
 
-    const feedbackHtml = feedback.title
-      ? `<div class="mix-feedback mix-feedback--${feedback.kind}" role="status" aria-live="polite">
-          <strong>${feedback.title}</strong>
-          <span>${feedback.text}</span>
-        </div>`
-      : '';
+    stepperEl.innerHTML = material.steps.map((_, idx) => {
+      const done = idx < step;
+      const current = idx === step && !complete;
+      const stateCls = done ? 'is-done' : current ? 'is-current' : '';
+      const text = done
+        ? `✓ Etapa ${idx + 1}: ${methodLabelMap[completedMethods[idx]]}`
+        : current
+          ? `Etapa ${idx + 1} (agora)`
+          : `Etapa ${idx + 1}`;
+      return `<span class="mix-step-pill ${stateCls}">${text}</span>`;
+    }).join('');
 
-    visual.innerHTML = `
-      <div class="lab-caption">
-        <strong>${material.label}</strong>
-        <span class="lab-badge${complete ? ' lab-badge--accent' : ''}">${stepBadge}</span>
-      </div>
-      ${stepperHtml}
-      ${feedbackHtml}
-      <p class="lab-note">${step ? (complete ? 'Todos os componentes da mistura foram separados com sucesso.' : `Falta${totalSteps - step === 1 ? '' : 'm'} ${totalSteps - step} etapa${totalSteps - step === 1 ? '' : 's'} — veja o que ainda restou no recipiente à esquerda.`) : material.type}</p>
-      <canvas id="mixture-canvas" width="${W}" height="${H}" class="mix-canvas" role="img" aria-label="Aparato de separação de misturas"></canvas>
-      <div class="collected-section">
-        <span class="collected-title">Frações já separadas (${products.length})</span>
-        ${products.length
-          ? `<div class="collected-grid">${products.map((item) =>
-              `<div class="collected-chip"><span class="chip-swatch" style="background:${LAYER_COLORS[item.kind] || '#60a5fa'}"></span><span>${item.name}</span></div>`).join('')}</div>`
-          : '<p class="lab-note">Nenhuma fração separada ainda. Escolha uma técnica ao lado e clique em "Aplicar técnica".</p>'}
-      </div>`;
+    if (feedback.title) {
+      feedbackEl.hidden = false;
+      feedbackEl.className = `mix-feedback mix-feedback--${feedback.kind}`;
+      feedbackEl.innerHTML = `<strong>${feedback.title}</strong><span>${feedback.text}</span>`;
+    } else {
+      feedbackEl.hidden = true;
+      feedbackEl.textContent = '';
+    }
 
-    form.querySelector('[data-action="apply"]').disabled = complete;
+    noteEl.textContent = step
+      ? (complete
+        ? 'Todos os componentes da mistura foram separados com sucesso.'
+        : `Falta${totalSteps - step === 1 ? '' : 'm'} ${totalSteps - step} etapa${totalSteps - step === 1 ? '' : 's'} — veja o que ainda restou no recipiente à esquerda.`)
+      : material.type;
+
+    collectedEl.innerHTML = `
+      <span class="collected-title">Frações já separadas (${products.length})</span>
+      ${products.length
+        ? `<div class="collected-grid">${products.map((item) =>
+            `<div class="collected-chip"><span class="chip-swatch" style="background:${LAYER_COLORS[item.kind] || '#60a5fa'}"></span><span>${item.name}</span></div>`).join('')}</div>`
+        : '<p class="lab-note">Nenhuma fração separada ainda. Escolha uma técnica ao lado e clique em "Aplicar técnica".</p>'}`;
+
+    applyBtn.disabled = complete;
     result.textContent = feedback.text || (totalSteps > 1
       ? `Esta mistura precisa de ${totalSteps} técnicas em sequência. Observe o recipiente atual, escolha a técnica para a etapa 1 e clique em "Aplicar técnica".`
       : 'Observe o aspecto da mistura, escolha a técnica adequada e clique em "Aplicar técnica".');
@@ -695,10 +692,32 @@ export function mixtures({ form, visual, result, example }) {
     reset();
   };
 
+  const onVisibilityChange = () => {
+    if (document.hidden) stopLoop();
+    else startLoop();
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  const canvasRo = createSafeResizeObserver(canvas, () => {
+    if (canvas.clientWidth > 0) {
+      syncCanvas();
+      startLoop();
+    }
+  });
+
   const stopTheme = onThemeChange(() => startLoop());
+  const stopPerf = onPerfChange(() => {
+    syncCanvas();
+    startLoop();
+  });
+
   render();
   return () => {
-    cancelAnimationFrame(rafId);
+    disposed = true;
+    stopLoop();
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    canvasRo.disconnect();
     stopTheme();
+    stopPerf();
   };
 }

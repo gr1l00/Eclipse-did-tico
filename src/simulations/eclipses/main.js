@@ -1,4 +1,6 @@
-import * as THREE from 'three';
+import { initPwa } from '../../shared/pwa/registerPwa.js';
+import { getQualityProfile, onPerfChange } from '../../shared/ui/performanceTier.js';
+import { initPerfToggles } from '../../shared/ui/theme.js';
 import { LESSON_STEPS } from './data/lessonSteps.js';
 import {
   DEFAULT_NODE_LINE_ANGLE,
@@ -10,9 +12,9 @@ import {
 } from './physics/orbitalMath.js';
 import { EclipseScene } from './scene/EclipseScene.js';
 import { UIController } from './ui/UIController.js';
-import { initPwa } from '../../shared/pwa/registerPwa.js';
 
 initPwa();
+const cleanupPerfToggles = initPerfToggles();
 
 const state = {
   isPlaying: false,
@@ -39,105 +41,209 @@ function setEarthAngleCoherently(newEarthRad) {
   state.earthOrbitAngle = normalizeRadians(newEarthRad);
 }
 
+let rafId = null;
+let lastFrameTime = 0;
+let isContextLost = false;
+let isDisposed = false;
+let renderDirty = true;
+let currentProfile = getQualityProfile();
+
+function stopLoop() {
+  if (rafId !== null) {
+    cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+  lastFrameTime = 0;
+}
+
+function requestRender() {
+  if (isDisposed || isContextLost || document.hidden) return;
+  renderDirty = true;
+  if (rafId === null) {
+    rafId = requestAnimationFrame(animate);
+  }
+}
+
+let ui = null;
+
 const sceneController = new EclipseScene({
   container: document.getElementById('canvas-container'),
   labelsContainer: document.getElementById('labels-container'),
   earthOrbitRadius: 75,
   moonOrbitRadius: 20,
   onBodySelect: (target) => {
-    if (target === 'earth' || target === 'moon' || target === 'sun') {
+    if (ui && (target === 'earth' || target === 'moon' || target === 'sun')) {
       ui.setActiveFocusBtn(target);
       ui.setActiveCameraBtn(null);
     }
+    requestRender();
+  },
+  onNeedRender: () => requestRender(),
+  onContextLost: () => {
+    isContextLost = true;
+    stopLoop();
+  },
+  onContextRestored: () => {
+    isContextLost = false;
+    requestRender();
   },
 });
 
-const ui = new UIController({
-  steps: LESSON_STEPS,
-  state,
-  callbacks: {
-    onSelectStep: (stepId) => applyLessonStep(stepId),
-    onTiltChange: (deg) => {
-      state.tiltDegrees = deg;
-      ui.syncTilt(deg);
+if (!sceneController.isAvailable) {
+  // Oculta painéis flutuantes para não obstruir o cartão de fallback WebGL
+  ['lesson-rail', 'right-cards', 'btn-open-rail', 'orbit-hint'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.hidden = true;
+  });
+  const dock = document.querySelector('.timeline-dock');
+  if (dock) dock.hidden = true;
+
+  window.addEventListener(
+    'pagehide',
+    () => {
+      cleanupPerfToggles();
     },
-    onCameraPreset: (preset) => {
-      sceneController.applyCameraPreset(preset);
+    { once: true }
+  );
+} else {
+  ui = new UIController({
+    steps: LESSON_STEPS,
+    state,
+    callbacks: {
+      onSelectStep: (stepId) => applyLessonStep(stepId),
+      onTiltChange: (deg) => {
+        state.tiltDegrees = deg;
+        ui.syncTilt(deg);
+        requestRender();
+      },
+      onCameraPreset: (preset) => {
+        sceneController.applyCameraPreset(preset);
+        ui.setActiveFocusBtn('sun');
+        requestRender();
+      },
+      onFocusBody: (body) => {
+        sceneController.focusOnTarget(body);
+        requestRender();
+      },
+      onLayerToggle: (key, checked) => {
+        state.layers[key] = checked;
+        sceneController.updateVisibility(state.layers, state.showAlignmentLine);
+        requestRender();
+      },
+      onTogglePlay: () => {
+        state.isPlaying = !state.isPlaying;
+        ui.syncPlayback(state.isPlaying, state.speed);
+        requestRender();
+      },
+      onSetPlaying: (playing) => {
+        state.isPlaying = playing;
+        ui.syncPlayback(state.isPlaying, state.speed);
+        requestRender();
+      },
+      onSpeedChange: (speed) => {
+        state.speed = speed;
+        ui.syncPlayback(state.isPlaying, state.speed);
+        requestRender();
+      },
+      onSetEarthAngle: (rad) => {
+        setEarthAngleCoherently(rad);
+        requestRender();
+      },
+    },
+  });
+
+  function applyLessonStep(stepId, immediate = false) {
+    const step = LESSON_STEPS.find((s) => s.id === stepId) || LESSON_STEPS[0];
+    state.currentStepId = step.id;
+    state.isPlaying = step.config.isPlaying;
+    state.speed = step.config.speed;
+    state.showAlignmentLine = step.config.showAlignmentLine;
+    // Preserva state.tiltDegrees escolhido pelo usuário (padrão inicial = 5°)
+
+    if (step.config.earthOrbitAngle !== null) {
+      state.earthOrbitAngle = step.config.earthOrbitAngle;
+    }
+    if (step.config.moonOrbitAngle !== null) {
+      state.moonOrbitAngle = step.config.moonOrbitAngle;
+    }
+
+    // Atualiza posições imediatamente antes de posicionar a câmera para o alvo exato
+    sceneController.updateBodies(state, 0);
+    sceneController.updateVisibility(state.layers, state.showAlignmentLine);
+    sceneController.applyCameraPreset(step.config.cameraMode, immediate);
+
+    if (
+      step.config.cameraMode === 'focus-earth' ||
+      step.config.cameraMode === 'solar-closeup' ||
+      step.config.cameraMode === 'lunar-closeup'
+    ) {
+      ui.setActiveFocusBtn('earth');
+      ui.setActiveCameraBtn(null);
+    } else {
       ui.setActiveFocusBtn('sun');
-    },
-    onFocusBody: (body) => sceneController.focusOnTarget(body),
-    onLayerToggle: (key, checked) => {
-      state.layers[key] = checked;
-      sceneController.updateVisibility(state.layers, state.showAlignmentLine);
-    },
-    onTogglePlay: () => {
-      state.isPlaying = !state.isPlaying;
-      ui.syncPlayback(state.isPlaying, state.speed);
-    },
-    onSetPlaying: (playing) => {
-      state.isPlaying = playing;
-      ui.syncPlayback(state.isPlaying, state.speed);
-    },
-    onSpeedChange: (speed) => {
-      state.speed = speed;
-      ui.syncPlayback(state.isPlaying, state.speed);
-    },
-    onSetEarthAngle: (rad) => {
-      setEarthAngleCoherently(rad);
-    },
-  },
-});
+      ui.setActiveCameraBtn('free');
+    }
 
-function applyLessonStep(stepId) {
-  const step = LESSON_STEPS.find((s) => s.id === stepId) || LESSON_STEPS[0];
-  state.currentStepId = step.id;
-  state.isPlaying = step.config.isPlaying;
-  state.speed = step.config.speed;
-  state.showAlignmentLine = step.config.showAlignmentLine;
-  // Preserva state.tiltDegrees escolhido pelo usuário (padrão inicial = 5°)
-
-  if (step.config.earthOrbitAngle !== null) {
-    state.earthOrbitAngle = step.config.earthOrbitAngle;
-  }
-  if (step.config.moonOrbitAngle !== null) {
-    state.moonOrbitAngle = step.config.moonOrbitAngle;
+    ui.renderActiveStep(step);
+    ui.syncTilt(state.tiltDegrees);
+    ui.syncPlayback(state.isPlaying, state.speed);
+    requestRender();
   }
 
-  // Atualiza posições imediatamente antes de posicionar a câmera para o alvo exato
-  sceneController.updateBodies(state, 0);
-  sceneController.updateVisibility(state.layers, state.showAlignmentLine);
-  sceneController.applyCameraPreset(step.config.cameraMode);
+  // Inicializa no Passo 1
+  applyLessonStep('slide1', true);
 
-  if (
-    step.config.cameraMode === 'focus-earth' ||
-    step.config.cameraMode === 'solar-closeup' ||
-    step.config.cameraMode === 'lunar-closeup'
-  ) {
-    ui.setActiveFocusBtn('earth');
-    ui.setActiveCameraBtn(null);
-  } else {
-    ui.setActiveFocusBtn('sun');
-    ui.setActiveCameraBtn('free');
-  }
+  const unsubscribePerf = onPerfChange(({ profile }) => {
+    currentProfile = profile;
+    requestRender();
+  });
 
-  ui.renderActiveStep(step);
-  ui.syncTilt(state.tiltDegrees);
-  ui.syncPlayback(state.isPlaying, state.speed);
+  const onVisibilityChange = () => {
+    if (document.hidden) {
+      stopLoop();
+    } else {
+      lastFrameTime = 0;
+      requestRender();
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  const disposeAll = () => {
+    if (isDisposed) return;
+    isDisposed = true;
+    stopLoop();
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    unsubscribePerf();
+    ui.dispose();
+    sceneController.dispose();
+    cleanupPerfToggles();
+  };
+  window.addEventListener('pagehide', disposeAll, { once: true });
 }
 
-// Inicializa no Passo 1
-applyLessonStep('slide1');
+function animate(now) {
+  rafId = null;
+  if (isDisposed || isContextLost || document.hidden) return;
 
-// Loop principal de simulação
-const clock = new THREE.Clock();
+  // Limita taxa de quadros no Modo Leve (30 FPS) preservando velocidade física real
+  const targetFps = currentProfile?.targetFps || 60;
+  const minIntervalMs = targetFps < 55 ? 1000 / targetFps : 0;
+  if (!renderDirty && minIntervalMs > 0 && lastFrameTime > 0 && now - lastFrameTime < minIntervalMs - 1) {
+    rafId = requestAnimationFrame(animate);
+    return;
+  }
 
-function animate() {
-  requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const dt = lastFrameTime > 0 ? Math.min((now - lastFrameTime) / 1000, 0.1) : 0;
+  lastFrameTime = now;
+  renderDirty = false;
 
-  if (state.isPlaying) {
-    state.earthOrbitAngle = normalizeRadians(state.earthOrbitAngle + EARTH_ORBIT_RATE * state.speed * dt);
-    state.moonOrbitAngle = normalizeRadians(state.moonOrbitAngle + MOON_ORBIT_RATE * state.speed * dt);
+  if (state.isPlaying && dt > 0) {
+    state.earthOrbitAngle = normalizeRadians(
+      state.earthOrbitAngle + EARTH_ORBIT_RATE * state.speed * dt
+    );
+    state.moonOrbitAngle = normalizeRadians(
+      state.moonOrbitAngle + MOON_ORBIT_RATE * state.speed * dt
+    );
   }
 
   const positions = sceneController.updateBodies(state, dt);
@@ -155,6 +261,10 @@ function animate() {
   ui.updateTimeline(state.earthOrbitAngle, state.nodeLineAngle, state.tiltDegrees);
 
   sceneController.render(state.layers);
-}
 
-animate();
+  if (renderDirty || sceneController.needsNextFrame(state)) {
+    rafId = requestAnimationFrame(animate);
+  } else {
+    lastFrameTime = 0;
+  }
+}

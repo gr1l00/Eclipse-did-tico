@@ -1,12 +1,34 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { createSafeResizeObserver } from '../../shared/ui/canvasDpr.js';
+import {
+  getQualityProfile,
+  isLightMode,
+  isReducedMotion,
+  onPerfChange,
+} from '../../shared/ui/performanceTier.js';
+import {
+  attachContextLossHandlers,
+  createSafeWebGLRenderer,
+  disposeObject3D,
+  disposeRenderer,
+} from '../../shared/ui/webgl.js';
 
 /**
- * Estados Físicos e Agitação Molecular em Câmara de Vidro 3D (Three.js InstancedMesh a 60 fps).
+ * Estados Físicos e Agitação Molecular em Câmara de Vidro 3D (Three.js InstancedMesh).
  */
-export function mountParticles3D(container) {
+export function mountParticles3D(container, options = {}) {
   const width = container.clientWidth || 560;
   const height = 310;
+  const lightInit = isLightMode();
+
+  const safe = createSafeWebGLRenderer(THREE);
+  if (!safe) {
+    throw new Error('WebGL 2 indisponível para a câmara de partículas 3D.');
+  }
+  const { renderer } = safe;
+  renderer.setSize(width, height);
+  container.replaceChildren(renderer.domElement);
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x091120);
@@ -14,13 +36,8 @@ export function mountParticles3D(container) {
   const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
   camera.position.set(3.4, 2.3, 4.8);
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(width, height);
-  container.replaceChildren(renderer.domElement);
-
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true;
+  controls.enableDamping = !isReducedMotion();
   controls.dampingFactor = 0.07;
   controls.enablePan = false;
   controls.minDistance = 3.5;
@@ -38,6 +55,7 @@ export function mountParticles3D(container) {
     new THREE.EdgesGeometry(boxGeo),
     new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.65 }),
   );
+  boxGeo.dispose();
   scene.add(boxEdges);
 
   // Volume translúcido da fase líquida
@@ -48,30 +66,38 @@ export function mountParticles3D(container) {
   waterBox.position.y = -HALF + (HALF * 1.05) / 2;
   scene.add(waterBox);
 
-  // Bloco translúcido de gelo / sólido cristalino (visível no sólido e na fusão)
+  // Bloco translúcido de gelo / sólido cristalino (sem MeshPhysicalMaterial)
   const solidBlockGroup = new THREE.Group();
-  const solidBlockMat = new THREE.MeshPhysicalMaterial({
-    color: 0xbae6fd,
-    transparent: true,
-    opacity: 0.24,
-    roughness: 0.12,
-    metalness: 0.05,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const solidBlockMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), solidBlockMat);
+  const solidBlockMat = lightInit
+    ? new THREE.MeshLambertMaterial({
+        color: 0xbae6fd,
+        transparent: true,
+        opacity: 0.24,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    : new THREE.MeshStandardMaterial({
+        color: 0xbae6fd,
+        transparent: true,
+        opacity: 0.24,
+        roughness: 0.16,
+        metalness: 0.05,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+  const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+  const solidBlockMesh = new THREE.Mesh(unitBoxGeo, solidBlockMat);
   const solidBlockEdgeMat = new THREE.LineBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.72 });
-  const solidBlockEdges = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
-    solidBlockEdgeMat,
-  );
+  const solidBlockEdges = new THREE.LineSegments(new THREE.EdgesGeometry(unitBoxGeo), solidBlockEdgeMat);
   solidBlockGroup.add(solidBlockMesh, solidBlockEdges);
   scene.add(solidBlockGroup);
 
   // 64 partículas em InstancedMesh (4x4x4)
   const COUNT = 64;
-  const sphereGeo = new THREE.SphereGeometry(0.13, 14, 12);
-  const sphereMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, metalness: 0.1 });
+  const sphereGeo = new THREE.SphereGeometry(0.13, lightInit ? 10 : 14, lightInit ? 8 : 12);
+  const sphereMat = lightInit
+    ? new THREE.MeshLambertMaterial({ color: 0xffffff })
+    : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, metalness: 0.1 });
   const instanced = new THREE.InstancedMesh(sphereGeo, sphereMat, COUNT);
   scene.add(instanced);
 
@@ -93,7 +119,7 @@ export function mountParticles3D(container) {
     };
   });
 
-  // Ligações da rede cristalina 3D (visíveis no estado sólido e fusão)
+  // Ligações da rede cristalina 3D (máx. 3 arestas por vértice -> 64 * 3 * 2 = 384 vértices)
   const bondPositions = new Float32Array(COUNT * 6 * 3);
   const bondGeo = new THREE.BufferGeometry();
   bondGeo.setAttribute('position', new THREE.BufferAttribute(bondPositions, 3));
@@ -107,10 +133,12 @@ export function mountParticles3D(container) {
   const color = new THREE.Color();
 
   let state = { phase: 'liquid', normT: 0.32, solidFloats: true, solidStyle: 'ice', paused: false };
+  let active = true;
+  let contextLost = false;
+  let disposed = false;
   let rafId = null;
   let lastTime;
   let elapsed = 0;
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
   function step(dt) {
     const { phase, normT, solidFloats, solidStyle, paused } = state;
@@ -118,9 +146,11 @@ export function mountParticles3D(container) {
     const waterTop = phase === 'boiling' ? -0.35 : -0.05;
     waterBox.visible = phase === 'liquid' || phase === 'melting' || phase === 'boiling';
 
-    // Posiciona e estiliza o bloco 3D de gelo / cristal no sólido e na fusão
     const hasSolidBlock = phase === 'solid' || phase === 'melting';
     solidBlockGroup.visible = hasSolidBlock;
+    const solidDim = phase === 'melting' ? 3 : 4;
+    const solidCount = hasSolidBlock ? solidDim * solidDim * solidDim : 0;
+
     if (hasSolidBlock) {
       const styleColors = {
         ice: [0xbae6fd, 0xe0f2fe],
@@ -133,44 +163,41 @@ export function mountParticles3D(container) {
       solidBlockMat.color.setHex(fillHex);
       solidBlockEdgeMat.color.setHex(edgeHex);
 
-      const dim = phase === 'melting' ? 3 : 4;
       const sp = solidFloats ? 0.58 : 0.48;
-      const spanXZ = (dim - 1) * sp + 0.44;
+      const spanXZ = (solidDim - 1) * sp + 0.44;
       const stepY = phase === 'melting' ? (solidFloats ? 0.44 : 0.42) : sp;
-      const spanY = (dim - 1) * stepY + 0.44;
+      const spanY = (solidDim - 1) * stepY + 0.44;
       const baseY0 = phase === 'melting'
         ? (solidFloats ? waterTop - 0.35 : -HALF + 0.25)
         : -HALF + 0.3;
       const bob = phase === 'melting' && solidFloats ? Math.sin(elapsed * 2.1) * 0.04 : 0;
       solidBlockGroup.scale.set(spanXZ, spanY, spanXZ);
-      solidBlockGroup.position.set(0, baseY0 + ((dim - 1) * stepY) / 2 + bob, 0);
+      solidBlockGroup.position.set(0, baseY0 + ((solidDim - 1) * stepY) / 2 + bob, 0);
     }
 
-    const solidCoords = [];
+    const reduced = isReducedMotion();
     for (let i = 0; i < COUNT; i += 1) {
       const p = particles[i];
-      const isSolid = phase === 'solid' || (phase === 'melting' && i < 27);
+      const isSolid = i < solidCount;
       const isGas = phase === 'gas' || (phase === 'boiling' && i < 30);
 
       if (isSolid) {
-        const dim = phase === 'melting' ? 3 : 4;
-        const gx = i % dim;
-        const gy = Math.floor(i / dim) % dim;
-        const gz = Math.floor(i / (dim * dim));
+        const gx = i % solidDim;
+        const gy = Math.floor(i / solidDim) % solidDim;
+        const gz = Math.floor(i / (solidDim * solidDim));
         const sp = solidFloats ? 0.58 : 0.48;
         const baseY = phase === 'melting'
           ? (solidFloats ? waterTop - 0.35 + gy * 0.44 : -HALF + 0.25 + gy * 0.42)
           : -HALF + 0.3 + gy * sp;
         const vib = 0.025 + normT * 0.065;
-        p.x = (gx - (dim - 1) / 2) * sp + Math.sin(elapsed * (7 + normT * 8) + p.seed) * vib;
+        p.x = (gx - (solidDim - 1) / 2) * sp + Math.sin(elapsed * (7 + normT * 8) + p.seed) * vib;
         p.y = baseY + Math.cos(elapsed * (7 + normT * 8) + p.seed * 1.3) * vib;
-        p.z = (gz - (dim - 1) / 2) * sp + Math.sin(elapsed * (6 + normT * 8) + p.seed * 0.7) * vib;
-        solidCoords.push(p);
+        p.z = (gz - (solidDim - 1) / 2) * sp + Math.sin(elapsed * (6 + normT * 8) + p.seed * 0.7) * vib;
       } else {
         const minY = isGas && phase === 'boiling' ? waterTop + 0.14 : -HALF + 0.15;
         const maxY = isGas ? HALF - 0.15 : waterTop - 0.14;
         const rate = isGas ? 1.8 : 0.65;
-        if (!paused && !reduceMotion.matches && dt > 0) {
+        if (!paused && !reduced && dt > 0) {
           p.x += p.vx * speedScale * rate * dt;
           p.y += p.vy * speedScale * rate * dt;
           p.z += p.vz * speedScale * rate * dt;
@@ -197,57 +224,178 @@ export function mountParticles3D(container) {
     instanced.instanceMatrix.needsUpdate = true;
     if (instanced.instanceColor) instanced.instanceColor.needsUpdate = true;
 
-    // Atualiza ligações da rede cristalina 3D
+    // Ligações da rede cristalina 3D em O(N) via vizinhos de grade (gx+1, gy+1, gz+1)
     let ptr = 0;
-    const maxDist2 = (solidFloats ? 0.68 : 0.56) ** 2;
-    for (let i = 0; i < solidCoords.length && ptr < bondPositions.length - 6; i += 1) {
-      for (let j = i + 1; j < solidCoords.length && ptr < bondPositions.length - 6; j += 1) {
-        const dx = solidCoords[i].x - solidCoords[j].x;
-        const dy = solidCoords[i].y - solidCoords[j].y;
-        const dz = solidCoords[i].z - solidCoords[j].z;
-        if (dx * dx + dy * dy + dz * dz < maxDist2) {
-          bondPositions[ptr++] = solidCoords[i].x;
-          bondPositions[ptr++] = solidCoords[i].y;
-          bondPositions[ptr++] = solidCoords[i].z;
-          bondPositions[ptr++] = solidCoords[j].x;
-          bondPositions[ptr++] = solidCoords[j].y;
-          bondPositions[ptr++] = solidCoords[j].z;
+    if (solidCount > 0) {
+      const planeStride = solidDim * solidDim;
+      for (let gz = 0; gz < solidDim; gz += 1) {
+        for (let gy = 0; gy < solidDim; gy += 1) {
+          for (let gx = 0; gx < solidDim; gx += 1) {
+            const idx = gx + gy * solidDim + gz * planeStride;
+            const a = particles[idx];
+            if (gx + 1 < solidDim) {
+              const b = particles[idx + 1];
+              bondPositions[ptr++] = a.x;
+              bondPositions[ptr++] = a.y;
+              bondPositions[ptr++] = a.z;
+              bondPositions[ptr++] = b.x;
+              bondPositions[ptr++] = b.y;
+              bondPositions[ptr++] = b.z;
+            }
+            if (gy + 1 < solidDim) {
+              const b = particles[idx + solidDim];
+              bondPositions[ptr++] = a.x;
+              bondPositions[ptr++] = a.y;
+              bondPositions[ptr++] = a.z;
+              bondPositions[ptr++] = b.x;
+              bondPositions[ptr++] = b.y;
+              bondPositions[ptr++] = b.z;
+            }
+            if (gz + 1 < solidDim) {
+              const b = particles[idx + planeStride];
+              bondPositions[ptr++] = a.x;
+              bondPositions[ptr++] = a.y;
+              bondPositions[ptr++] = a.z;
+              bondPositions[ptr++] = b.x;
+              bondPositions[ptr++] = b.y;
+              bondPositions[ptr++] = b.z;
+            }
+          }
         }
       }
     }
+    bondLines.visible = ptr > 0;
     bondGeo.setDrawRange(0, ptr / 3);
     bondGeo.attributes.position.needsUpdate = true;
   }
 
+  function renderCameraOnly() {
+    if (disposed || !active || contextLost) return;
+    controls.update();
+    renderer.render(scene, camera);
+  }
+
+  function stopLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    lastTime = undefined;
+  }
+
+  function shouldAnimate() {
+    return !disposed && active && !contextLost && !document.hidden && !state.paused && !isReducedMotion();
+  }
+
   function animate(now) {
+    rafId = null;
+    if (!shouldAnimate()) return;
     const dt = lastTime === undefined ? 0 : Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
-    if (!state.paused && !reduceMotion.matches) elapsed += dt;
+    elapsed += dt;
     step(dt);
     controls.update();
     renderer.render(scene, camera);
     rafId = requestAnimationFrame(animate);
   }
 
-  const ro = new ResizeObserver(() => {
-    const w = container.clientWidth || 560;
+  function syncLoop() {
+    stopLoop();
+    if (disposed || !active || contextLost || document.hidden) return;
+    controls.enableDamping = shouldAnimate();
+    if (shouldAnimate()) {
+      rafId = requestAnimationFrame(animate);
+    } else {
+      renderCameraOnly();
+    }
+  }
+
+  const onControlsChange = () => {
+    if (!shouldAnimate()) renderCameraOnly();
+  };
+  controls.addEventListener('change', onControlsChange);
+
+  const onVisibilityChange = () => {
+    if (document.hidden) stopLoop();
+    else syncLoop();
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  const syncSize = () => {
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+    if (!w || !h) return;
     camera.aspect = w / height;
     camera.updateProjectionMatrix();
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, getQualityProfile().maxDpr));
     renderer.setSize(w, height);
-  });
-  ro.observe(container);
+    if (!shouldAnimate()) renderCameraOnly();
+  };
 
-  rafId = requestAnimationFrame(animate);
+  const ro = createSafeResizeObserver(container, syncSize);
+
+  const detachContext = attachContextLossHandlers(renderer.domElement, {
+    container,
+    onLost: (ev) => {
+      contextLost = true;
+      stopLoop();
+      if (typeof options.onContextLost === 'function') options.onContextLost(ev);
+    },
+    onRestored: () => {
+      contextLost = false;
+      syncLoop();
+    },
+  });
+
+  const stopPerf = onPerfChange((detail) => {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, detail.profile.maxDpr));
+    syncLoop();
+  });
+
+  step(0);
+  syncLoop();
 
   return {
+    setActive(nextActive) {
+      const flag = Boolean(nextActive);
+      if (flag === active) return;
+      active = flag;
+      if (!active) {
+        stopLoop();
+      } else {
+        syncSize();
+        step(0);
+        syncLoop();
+      }
+    },
     update(nextState) {
+      const prevPaused = state.paused;
+      const stateChanged =
+        nextState.phase !== state.phase ||
+        nextState.normT !== state.normT ||
+        nextState.solidFloats !== state.solidFloats ||
+        nextState.solidStyle !== state.solidStyle;
       state = { ...state, ...nextState };
+      if (stateChanged) {
+        step(0);
+        if (!shouldAnimate()) renderCameraOnly();
+      }
+      if (state.paused !== prevPaused) {
+        syncLoop();
+      }
     },
     dispose() {
-      cancelAnimationFrame(rafId);
+      disposed = true;
+      active = false;
+      stopLoop();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      controls.removeEventListener('change', onControlsChange);
       ro.disconnect();
+      detachContext();
+      stopPerf();
       controls.dispose();
-      renderer.dispose();
+      disposeObject3D(scene);
+      disposeRenderer(renderer);
       container.replaceChildren();
     },
   };

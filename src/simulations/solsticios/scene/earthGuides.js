@@ -35,35 +35,36 @@ function createCircleRing(
  * - Linhas imaginárias (Equador, Trópicos de Câncer e Capricórnio, Círculos Polares)
  * - Eixo de rotação (Polo Norte e Polo Sul) + seta de rotação
  * - Anel da latitude selecionada + ponto marcador no meridiano do meio-dia
- * - Raios de luz solar paralelos (sempre alinhados na direção Sol -> Terra)
+ * - Raios de luz solar paralelos via InstancedMesh compartilhado (2 draw calls em vez de 14)
  */
-export function createEarthGuides(earthRadius = 5.4) {
+export function createEarthGuides(earthRadius = 5.4, { isLight = false } = {}) {
   const rLine = earthRadius * 1.022;
+  const ringSegments = isLight ? 72 : 128;
 
   // Grupo das linhas imaginárias (preso ao earthTilt)
   const latitudeGroup = new THREE.Group();
 
-  const equatorRing = createCircleRing(rLine, 0xf43f5e, 0.95, false);
+  const equatorRing = createCircleRing(rLine, 0xf43f5e, 0.95, false, ringSegments);
   latitudeGroup.add(equatorRing);
 
   // Anéis unitários (raio 1) escalados dinamicamente pela latitude (~5x no mundo)
-  const unitCancer = createCircleRing(1, 0xf59e0b, 0.88, true, 128, 0.08, 0.05);
-  const unitCapricorn = createCircleRing(1, 0xf59e0b, 0.88, true, 128, 0.08, 0.05);
-  const unitArctic = createCircleRing(1, 0x38bdf8, 0.85, true, 128, 0.08, 0.05);
-  const unitAntarctic = createCircleRing(1, 0x38bdf8, 0.85, true, 128, 0.08, 0.05);
+  const unitCancer = createCircleRing(1, 0xf59e0b, 0.88, true, ringSegments, 0.08, 0.05);
+  const unitCapricorn = createCircleRing(1, 0xf59e0b, 0.88, true, ringSegments, 0.08, 0.05);
+  const unitArctic = createCircleRing(1, 0x38bdf8, 0.85, true, ringSegments, 0.08, 0.05);
+  const unitAntarctic = createCircleRing(1, 0x38bdf8, 0.85, true, ringSegments, 0.08, 0.05);
   latitudeGroup.add(unitCancer, unitCapricorn, unitArctic, unitAntarctic);
 
   // Grupo da latitude selecionada pelo usuário
   const selectedLatGroup = new THREE.Group();
-  const selectedLatRing = createCircleRing(1, 0x3dd6a3, 0.96, false);
+  const selectedLatRing = createCircleRing(1, 0x3dd6a3, 0.96, false, ringSegments);
   selectedLatGroup.add(selectedLatRing);
 
   const latPin = new THREE.Mesh(
-    new THREE.SphereGeometry(0.24, 16, 16),
+    new THREE.SphereGeometry(0.24, 14, 14),
     new THREE.MeshBasicMaterial({ color: 0x3dd6a3 })
   );
   const latPinHalo = new THREE.Mesh(
-    new THREE.SphereGeometry(0.42, 16, 16),
+    new THREE.SphereGeometry(0.42, 14, 14),
     new THREE.MeshBasicMaterial({ color: 0x3dd6a3, transparent: true, opacity: 0.28 })
   );
   latPin.add(latPinHalo);
@@ -73,20 +74,15 @@ export function createEarthGuides(earthRadius = 5.4) {
   const axisGroup = new THREE.Group();
   const axisLen = earthRadius * 2.95;
   const axisRod = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.055, 0.055, axisLen, 16),
+    new THREE.CylinderGeometry(0.055, 0.055, axisLen, 12),
     new THREE.MeshBasicMaterial({ color: 0xf4f1ea, transparent: true, opacity: 0.88 })
   );
   axisGroup.add(axisRod);
 
-  const northCap = new THREE.Mesh(
-    new THREE.SphereGeometry(0.16, 16, 16),
-    new THREE.MeshBasicMaterial({ color: 0x60a5fa })
-  );
+  const capGeo = new THREE.SphereGeometry(0.16, 14, 14);
+  const northCap = new THREE.Mesh(capGeo, new THREE.MeshBasicMaterial({ color: 0x60a5fa }));
   northCap.position.set(0, axisLen * 0.5, 0);
-  const southCap = new THREE.Mesh(
-    new THREE.SphereGeometry(0.16, 16, 16),
-    new THREE.MeshBasicMaterial({ color: 0xf2b94b })
-  );
+  const southCap = new THREE.Mesh(capGeo, new THREE.MeshBasicMaterial({ color: 0xf2b94b }));
   southCap.position.set(0, -axisLen * 0.5, 0);
   axisGroup.add(northCap, southCap);
 
@@ -115,44 +111,54 @@ export function createEarthGuides(earthRadius = 5.4) {
   spinArrow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent);
   axisGroup.add(spinArrow);
 
-  // Raios de luz solar paralelos (presos ao earthGroup, sempre apontando do Sol para a Terra)
+  // Raios de luz solar paralelos: 1 geometria de haste + 1 de ponta em 2 InstancedMeshes
   const sunRaysGroup = new THREE.Group();
   const rayOffsets = [-0.82, -0.55, -0.275, 0, 0.275, 0.55, 0.82];
   const rayStartDist = earthRadius * 2.45;
   const rayEndDist = earthRadius * 1.18;
+  const rayLen = rayStartDist - rayEndDist;
 
+  const rayShaftGeo = new THREE.CylinderGeometry(0.036, 0.036, rayLen, 10);
+  rayShaftGeo.rotateZ(Math.PI / 2);
   const rayShaftMat = new THREE.MeshBasicMaterial({
     color: 0xf8c860,
     transparent: true,
     opacity: 0.72,
   });
+
+  const rayHeadGeo = new THREE.ConeGeometry(0.13, 0.42, 12);
+  rayHeadGeo.rotateZ(Math.PI / 2); // ponta apontando para -X (em direção à Terra)
   const rayHeadMat = new THREE.MeshBasicMaterial({
     color: 0xfde68a,
     transparent: true,
     opacity: 0.92,
   });
 
+  const shaftInstances = new THREE.InstancedMesh(rayShaftGeo, rayShaftMat, rayOffsets.length);
+  const headInstances = new THREE.InstancedMesh(rayHeadGeo, rayHeadMat, rayOffsets.length);
+  const dummy = new THREE.Object3D();
+
   // Os raios chegam ao longo de +X -> -X (local +X = direção do Sol)
-  rayOffsets.forEach((frac) => {
+  for (let i = 0; i < rayOffsets.length; i += 1) {
+    const frac = rayOffsets[i];
     const y = frac * earthRadius * 0.94;
     const isCenter = Math.abs(frac) < 0.01;
-    const len = rayStartDist - rayEndDist;
-    const shaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(isCenter ? 0.055 : 0.036, isCenter ? 0.055 : 0.036, len, 10),
-      rayShaftMat
-    );
-    shaft.rotation.z = Math.PI / 2;
-    shaft.position.set(rayEndDist + len * 0.5, y, 0);
-    sunRaysGroup.add(shaft);
 
-    const head = new THREE.Mesh(
-      new THREE.ConeGeometry(isCenter ? 0.17 : 0.13, 0.42, 12),
-      rayHeadMat
-    );
-    head.rotation.z = Math.PI / 2; // ponta apontando para -X (em direção à Terra)
-    head.position.set(rayEndDist - 0.12, y, 0);
-    sunRaysGroup.add(head);
-  });
+    const shaftRadialScale = isCenter ? 0.055 / 0.036 : 1;
+    dummy.position.set(rayEndDist + rayLen * 0.5, y, 0);
+    dummy.scale.set(1, shaftRadialScale, shaftRadialScale);
+    dummy.updateMatrix();
+    shaftInstances.setMatrixAt(i, dummy.matrix);
+
+    const headRadialScale = isCenter ? 0.17 / 0.13 : 1;
+    dummy.position.set(rayEndDist - 0.12, y, 0);
+    dummy.scale.set(1, headRadialScale, headRadialScale);
+    dummy.updateMatrix();
+    headInstances.setMatrixAt(i, dummy.matrix);
+  }
+  shaftInstances.instanceMatrix.needsUpdate = true;
+  headInstances.instanceMatrix.needsUpdate = true;
+  sunRaysGroup.add(shaftInstances, headInstances);
 
   function positionUnitRing(ring, latDeg) {
     const rad = latDeg * DEG_TO_RAD;
@@ -209,15 +215,15 @@ export function createEarthGuides(earthRadius = 5.4) {
 /**
  * Cria a órbita da Terra ao redor do Sol + os 4 marcos sazonais no plano da eclíptica.
  */
-export function createOrbitGuides(orbitRadius = 68) {
+export function createOrbitGuides(orbitRadius = 68, { isLight = false } = {}) {
   const group = new THREE.Group();
 
   // Anel orbital suave
-  const orbitRing = createCircleRing(orbitRadius, 0x5ca9ff, 0.42, false, 180);
+  const orbitRing = createCircleRing(orbitRadius, 0x5ca9ff, 0.42, false, isLight ? 108 : 180);
   group.add(orbitRing);
 
   // Plano translúcido da eclíptica
-  const discGeo = new THREE.RingGeometry(16, orbitRadius + 4, 96);
+  const discGeo = new THREE.RingGeometry(16, orbitRadius + 4, isLight ? 64 : 96);
   const discMat = new THREE.MeshBasicMaterial({
     color: 0x1b3a68,
     side: THREE.DoubleSide,
@@ -229,22 +235,22 @@ export function createOrbitGuides(orbitRadius = 68) {
   disc.rotation.x = Math.PI / 2;
   group.add(disc);
 
-  // 4 marcadores dos Solstícios e Equinócios na órbita
+  // 4 marcadores dos Solstícios e Equinócios na órbita (geometrias compartilhadas)
+  const dotGeo = new THREE.SphereGeometry(1.15, 14, 14);
+  const haloGeo = new THREE.RingGeometry(1.5, 2.2, 24);
   const markerAnchors = {};
+
   SEASON_MARKERS.forEach((m) => {
     const rad = m.lambdaDeg * DEG_TO_RAD;
     const x = Math.cos(rad) * orbitRadius;
     const z = -Math.sin(rad) * orbitRadius;
 
-    const dot = new THREE.Mesh(
-      new THREE.SphereGeometry(1.15, 16, 16),
-      new THREE.MeshBasicMaterial({ color: m.color })
-    );
+    const dot = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color: m.color }));
     dot.position.set(x, 0, z);
     group.add(dot);
 
     const halo = new THREE.Mesh(
-      new THREE.RingGeometry(1.5, 2.2, 32),
+      haloGeo,
       new THREE.MeshBasicMaterial({
         color: m.color,
         side: THREE.DoubleSide,

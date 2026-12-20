@@ -1,5 +1,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { createSafeResizeObserver } from '../../../shared/ui/canvasDpr.js';
+import { getQualityProfile, isReducedMotion, onPerfChange } from '../../../shared/ui/performanceTier.js';
+import {
+  attachContextLossHandlers,
+  createSafeWebGLRenderer,
+  disposeObject3D,
+  disposeRenderer,
+  renderWebGLFallback,
+} from '../../../shared/ui/webgl.js';
 import { createEarth, createMoon, createStarfield, createSun } from './celestialBodies.js';
 import { createOrbitalGuides } from './orbitalGuides.js';
 import { createShadowCones } from './shadowCones.js';
@@ -8,12 +17,37 @@ const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 
 export class EclipseScene {
-  constructor({ container, labelsContainer, earthOrbitRadius = 75, moonOrbitRadius = 20, onBodySelect }) {
+  constructor({
+    container,
+    labelsContainer,
+    earthOrbitRadius = 75,
+    moonOrbitRadius = 20,
+    onBodySelect,
+    onNeedRender,
+    onContextLost,
+    onContextRestored,
+  }) {
     this.container = container;
     this.labelsContainer = labelsContainer;
     this.earthOrbitRadius = earthOrbitRadius;
     this.moonOrbitRadius = moonOrbitRadius;
     this.onBodySelect = onBodySelect;
+    this.onNeedRender = onNeedRender;
+    this.onContextLost = onContextLost;
+    this.onContextRestored = onContextRestored;
+
+    this.isAvailable = false;
+    this._disposed = false;
+    this._contextLost = false;
+    this._inRender = false;
+    this._controlsMoved = false;
+    this._pointerInteracting = false;
+    this._shadowDirty = true;
+    this._lastShadowKey = '';
+    this.profile = getQualityProfile();
+
+    this.width = this.container.clientWidth || window.innerWidth || 1;
+    this.height = this.container.clientHeight || window.innerHeight || 1;
 
     this.trackedTarget = null; // 'earth' | 'moon' | 'sun' | null
     this.camTransition = false;
@@ -32,12 +66,22 @@ export class EclipseScene {
     this._prevTrackedPos = new THREE.Vector3();
     this._deltaVec = new THREE.Vector3();
     this._hasPrevTrackedPos = false;
+    this._lastLabelsVisible = null;
 
-    this._initRenderer();
+    if (!this._initRenderer()) {
+      return;
+    }
+
+    this.isAvailable = true;
     this._initLighting();
     this._initObjects();
     this._initLabels();
     this._initInteraction();
+    this._applyShadowTier(this.profile);
+
+    this._unsubscribePerf = onPerfChange(({ profile }) => {
+      this._applyPerformanceProfile(profile);
+    });
   }
 
   _initRenderer() {
@@ -45,23 +89,56 @@ export class EclipseScene {
     this.scene.background = new THREE.Color('#03060d');
     this.scene.fog = new THREE.FogExp2('#03060d', 0.00055);
 
-    const width = this.container.clientWidth || window.innerWidth;
-    const height = this.container.clientHeight || window.innerHeight;
+    this.width = this.container.clientWidth || window.innerWidth || 1;
+    this.height = this.container.clientHeight || window.innerHeight || 1;
 
-    this.camera = new THREE.PerspectiveCamera(44, width / height, 0.2, 2400);
+    const created = createSafeWebGLRenderer(THREE);
+    if (!created) {
+      renderWebGLFallback(this.container, {
+        title: 'Visualização 3D indisponível neste dispositivo',
+        message:
+          'Não foi possível iniciar o WebGL 2 para exibir o sistema Sol, Terra e Lua em 3D. Tente recarregar a página, ativar a aceleração por hardware ou voltar ao catálogo.',
+        actions: [
+          {
+            label: 'Voltar ao catálogo',
+            href: '../../index.html#sim=eclipses',
+            primary: true,
+          },
+          {
+            label: 'Recarregar página',
+            onClick: () => window.location.reload(),
+          },
+        ],
+      });
+      return false;
+    }
+
+    this.renderer = created.renderer;
+    this.profile = created.profile;
+
+    this.camera = new THREE.PerspectiveCamera(44, this.width / Math.max(1, this.height), 0.2, 2400);
     this.camera.position.set(92, 20, 30);
 
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      powerPreference: 'high-performance',
-    });
-    this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.setSize(this.width, this.height);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.profile.maxDpr));
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.container.appendChild(this.renderer.domElement);
+
+    this._detachContextLoss = attachContextLossHandlers(this.renderer.domElement, {
+      container: this.container,
+      onLost: () => {
+        this._contextLost = true;
+        this.onContextLost?.();
+      },
+      onRestored: () => {
+        this._contextLost = false;
+        this._shadowDirty = true;
+        this.resize();
+        this.onContextRestored?.();
+      },
+    });
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -72,8 +149,9 @@ export class EclipseScene {
     this.controls.target.set(this.earthOrbitRadius, 0, 0);
 
     // Ao girar ou dar zoom manualmente, interrompemos apenas a animação de entrada,
-    // mantendo o astro focado sempre travado no centro da câmera!
+    // mantendo o astro focado sempre travado no centro da câmera
     this.controls.addEventListener('start', () => {
+      this._pointerInteracting = true;
       if (this.camTransition && this.trackedTarget) {
         const bodyPos = this._getTrackedWorldPos();
         if (bodyPos) {
@@ -83,7 +161,22 @@ export class EclipseScene {
         }
       }
       this.camTransition = false;
+      this.onNeedRender?.();
     });
+
+    this.controls.addEventListener('end', () => {
+      this._pointerInteracting = false;
+      this.onNeedRender?.();
+    });
+
+    this.controls.addEventListener('change', () => {
+      this._controlsMoved = true;
+      if (!this._inRender) {
+        this.onNeedRender?.();
+      }
+    });
+
+    return true;
   }
 
   _initLighting() {
@@ -94,10 +187,9 @@ export class EclipseScene {
     const hemi = new THREE.HemisphereLight('#a8c8ff', '#101829', 0.16);
     this.scene.add(hemi);
 
-    // Luz direcional focada no sistema Terra-Lua (gera sombra real e nítida de eclipses)
+    // Luz direcional focada no sistema Terra-Lua (gera sombra real e nítida de eclipses no modo completo)
     this.sunLight = new THREE.DirectionalLight('#fff8e8', 3.25);
-    this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.mapSize.set(1024, 1024);
     this.sunLight.shadow.camera.near = 5;
     this.sunLight.shadow.camera.far = 180;
     const frustum = 30;
@@ -114,33 +206,100 @@ export class EclipseScene {
     this.scene.add(this.sunLight);
   }
 
+  _applyShadowTier(profile) {
+    if (!this.renderer || !this.sunLight) return;
+    const enableShadows = !profile.isLight && Boolean(profile.shadows);
+    const prevEnabled = this.renderer.shadowMap.enabled;
+
+    this.renderer.shadowMap.enabled = enableShadows;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.sunLight.castShadow = enableShadows;
+
+    if (enableShadows) {
+      const targetSize = Math.min(1024, profile.shadowMapSize || 1024);
+      this.renderer.shadowMap.type = THREE.PCFShadowMap;
+      if (this.sunLight.shadow.mapSize.x !== targetSize) {
+        this.sunLight.shadow.mapSize.set(targetSize, targetSize);
+        if (this.sunLight.shadow.map) {
+          this.sunLight.shadow.map.dispose();
+          this.sunLight.shadow.map = null;
+        }
+      }
+      this._shadowDirty = true;
+    }
+
+    if (prevEnabled !== enableShadows) {
+      if (this.earthMesh?.material) this.earthMesh.material.needsUpdate = true;
+      if (this.moonMesh?.material) this.moonMesh.material.needsUpdate = true;
+    }
+  }
+
+  _applyPerformanceProfile(profile) {
+    if (this._disposed || !this.renderer) return;
+    this.profile = profile;
+
+    const maxAnisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, profile.maxDpr));
+    this._applyShadowTier(profile);
+
+    this.starfield?.userData?.setLightMode?.(profile.isLight);
+    this.sunController?.setQuality({
+      isLight: profile.isLight,
+      reducedMotion: profile.reducedMotion,
+    });
+    this.earthController?.setQuality({
+      isLight: profile.isLight,
+      maxAnisotropy,
+    });
+    this.moonController?.setQuality({
+      isLight: profile.isLight,
+      maxAnisotropy,
+    });
+
+    if (profile.reducedMotion && this.camTransition) {
+      this._snapCameraToGoal();
+    }
+
+    this._shadowDirty = true;
+    this.onNeedRender?.();
+  }
+
   _initObjects() {
-    this.scene.add(createStarfield());
+    const isLight = this.profile.isLight;
+    const reducedMotion = this.profile.reducedMotion;
+    const maxAnisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    const onTextureLoad = () => {
+      if (!this._disposed) this.onNeedRender?.();
+    };
+
+    this.starfield = createStarfield({ isLight });
+    this.scene.add(this.starfield);
 
     // Sol na origem
-    const { sunMesh, updateSun } = createSun(11.5);
-    this.sunMesh = sunMesh;
-    this.updateSun = updateSun;
+    this.sunController = createSun(11.5, { isLight, reducedMotion });
+    this.sunMesh = this.sunController.sunMesh;
+    this.updateSun = this.sunController.updateSun;
     this.scene.add(this.sunMesh);
 
-    // Terra fotorrealista (NASA Blue Marble + nuvens + atmosfera Rayleigh)
-    const { earthGroup, earthMesh, cloudMesh, setSunDirection } = createEarth(3.9);
-    this.earthGroup = earthGroup;
-    this.earthMesh = earthMesh;
-    this.cloudMesh = cloudMesh;
-    this.setEarthSunDirection = setSunDirection;
+    // Terra (WebP + tier de qualidade)
+    this.earthController = createEarth(3.9, { isLight, maxAnisotropy, onTextureLoad });
+    this.earthGroup = this.earthController.earthGroup;
+    this.earthMesh = this.earthController.earthMesh;
+    this.cloudMesh = this.earthController.cloudMesh;
+    this.setEarthSunDirection = this.earthController.setSunDirection;
     this.scene.add(this.earthGroup);
 
-    // Lua
-    const { moonMesh, moonMark, setLunarEclipseIntensity } = createMoon(1.25);
-    this.moonMesh = moonMesh;
-    this.moonMark = moonMark;
-    this.setLunarEclipseIntensity = setLunarEclipseIntensity;
+    // Lua (upload único de moon.webp)
+    this.moonController = createMoon(1.25, { isLight, maxAnisotropy, onTextureLoad });
+    this.moonMesh = this.moonController.moonMesh;
+    this.moonMark = this.moonController.moonMark;
+    this.setLunarEclipseIntensity = this.moonController.setLunarEclipseIntensity;
 
     // Planos, anéis e nós
     this.guides = createOrbitalGuides({
       earthOrbitRadius: this.earthOrbitRadius,
       moonOrbitRadius: this.moonOrbitRadius,
+      isLight,
     });
     this.scene.add(this.guides.eclipticPlaneMesh);
     this.scene.add(this.guides.earthOrbitRing);
@@ -150,8 +309,8 @@ export class EclipseScene {
     this.guides.lunarOrbitGroup.add(this.moonMesh);
     this.earthGroup.add(this.guides.nodeLineGroup);
 
-    // Cones de sombra suaves (Umbra + Penumbra)
-    const { earthShadowCone, moonShadowCone } = createShadowCones();
+    // Cones de sombra suaves (Umbra + Penumbra em 2 draw calls por astro)
+    const { earthShadowCone, moonShadowCone } = createShadowCones({ isLight });
     this.earthShadowCone = earthShadowCone;
     this.moonShadowCone = moonShadowCone;
     this.earthGroup.add(this.earthShadowCone);
@@ -175,7 +334,21 @@ export class EclipseScene {
       el.textContent = item.text;
       this.labelsContainer.appendChild(el);
       item.el = el;
+      item._lastVisible = null;
+      item._lastX = '';
+      item._lastY = '';
+      item._lastOpacity = '';
     });
+  }
+
+  _invalidateLabelCache() {
+    if (!this.labels) return;
+    for (let i = 0; i < this.labels.length; i += 1) {
+      this.labels[i]._lastVisible = null;
+      this.labels[i]._lastX = '';
+      this.labels[i]._lastY = '';
+      this.labels[i]._lastOpacity = '';
+    }
   }
 
   _initInteraction() {
@@ -184,11 +357,11 @@ export class EclipseScene {
     this._pointerDownPos = { x: 0, y: 0 };
 
     const dom = this.renderer.domElement;
-    dom.addEventListener('pointerdown', (e) => {
+    this._onPointerDown = (e) => {
       this._pointerDownPos = { x: e.clientX, y: e.clientY };
-    });
+    };
 
-    dom.addEventListener('pointerup', (e) => {
+    this._onPointerUp = (e) => {
       // Só considera clique de seleção se o usuário não arrastou a câmera
       const dist = Math.hypot(e.clientX - this._pointerDownPos.x, e.clientY - this._pointerDownPos.y);
       if (dist > 6) return;
@@ -224,24 +397,38 @@ export class EclipseScene {
         this.setCameraView(worldPos.clone().add(new THREE.Vector3(10, 8, 12)), worldPos);
         this.onBodySelect?.(name);
       }
-    });
+    };
 
-    window.addEventListener('resize', () => this.resize());
+    this._onWindowResize = () => this.resize();
+
+    dom.addEventListener('pointerdown', this._onPointerDown);
+    dom.addEventListener('pointerup', this._onPointerUp);
+    window.addEventListener('resize', this._onWindowResize);
+    this._resizeObserver = createSafeResizeObserver(this.container, () => this.resize());
   }
 
   resize() {
-    const width = this.container.clientWidth || window.innerWidth;
-    const height = this.container.clientHeight || window.innerHeight;
-    this.camera.aspect = width / height;
+    if (this._disposed || !this.renderer || !this.camera) return;
+    const width = this.container.clientWidth || window.innerWidth || 1;
+    const height = this.container.clientHeight || window.innerHeight || 1;
+    this.width = width;
+    this.height = height;
+    this.camera.aspect = width / Math.max(1, height);
     this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.profile.maxDpr));
     this.renderer.setSize(width, height);
+    this._invalidateLabelCache();
+    this.onNeedRender?.();
   }
 
   /**
    * Atualiza posições dos astros, sombras, luz direcional e retorna a posição mundial da Lua.
    */
   updateBodies(state, dt) {
-    this.elapsedTime += dt;
+    const animateDecor = Boolean(state.isPlaying && !isReducedMotion());
+    if (animateDecor) {
+      this.elapsedTime += dt;
+    }
 
     // Posição da Terra na eclíptica (sentido anti-horário visto de cima)
     const ex = Math.cos(state.earthOrbitAngle) * this.earthOrbitRadius;
@@ -269,7 +456,7 @@ export class EclipseScene {
     this.moonMesh.updateMatrixWorld(true);
     this.moonMesh.getWorldPosition(this._moonWorldPos);
 
-    // Luz solar direcional acompanha o vetor Sol -> Terra para manter sombras super nítidas
+    // Luz solar direcional acompanha o vetor Sol -> Terra para manter sombras nítidas
     this._sunToEarth.subVectors(this.earthGroup.position, this.sunMesh.position).normalize();
     this.sunLight.position
       .copy(this.earthGroup.position)
@@ -288,17 +475,26 @@ export class EclipseScene {
     this.moonShadowCone.position.copy(this._moonWorldPos);
     this.moonShadowCone.quaternion.setFromUnitVectors(Z_AXIS, this._sunToMoon);
 
-    // Rotações suaves contínuas
-    this.earthMesh.rotation.y += 0.34 * dt;
-    this.cloudMesh.rotation.y += 0.4 * dt;
-    this.sunMesh.rotation.y += 0.05 * dt;
+    // Animações decorativas pausam quando a simulação está pausada ou em movimento reduzido
+    if (animateDecor) {
+      this.earthMesh.rotation.y += 0.34 * dt;
+      if (this.cloudMesh.visible) {
+        this.cloudMesh.rotation.y += 0.4 * dt;
+      }
+      this.sunMesh.rotation.y += 0.05 * dt;
+      this.updateSun(this.elapsedTime, true);
 
-    // Plasma animado do Sol e pulso suave dos halos dos Nós
-    this.updateSun(this.elapsedTime);
+      const nodePulse = 1 + Math.sin(this.elapsedTime * 2.4) * 0.12;
+      this.guides.nodeAHalo.scale.set(nodePulse, nodePulse, 1);
+      this.guides.nodeBHalo.scale.set(nodePulse, nodePulse, 1);
+    }
 
-    const nodePulse = 1 + Math.sin(this.elapsedTime * 2.4) * 0.12;
-    this.guides.nodeAHalo.scale.set(nodePulse, nodePulse, 1);
-    this.guides.nodeBHalo.scale.set(nodePulse, nodePulse, 1);
+    // Marca shadowMap para atualização apenas quando posições orbitais mudam
+    const shadowKey = `${state.earthOrbitAngle.toFixed(4)}|${state.moonOrbitAngle.toFixed(4)}|${state.tiltDegrees.toFixed(2)}|${state.nodeLineAngle.toFixed(4)}`;
+    if (shadowKey !== this._lastShadowKey) {
+      this._lastShadowKey = shadowKey;
+      this._shadowDirty = true;
+    }
 
     // Atualiza posições dos rótulos 3D
     this.labels[0].pos.copy(this.sunMesh.position);
@@ -325,7 +521,13 @@ export class EclipseScene {
     this.moonShadowCone.visible = layers.shadows;
     this.moonMark.visible = layers.moonMark;
     this.guides.alignmentLineMesh.visible = layers.nodesLine && showAlignmentLine;
-    this.labelsContainer.style.display = layers.labels ? 'block' : 'none';
+
+    if (this._lastLabelsVisible !== layers.labels) {
+      this._lastLabelsVisible = layers.labels;
+      this.labelsContainer.style.display = layers.labels ? 'block' : 'none';
+    }
+    this._shadowDirty = true;
+    this.onNeedRender?.();
   }
 
   _getTrackedWorldPos() {
@@ -346,7 +548,22 @@ export class EclipseScene {
       .add(new THREE.Vector3(0, upDist, 0));
   }
 
-  focusOnTarget(targetType, customOffset = null) {
+  _snapCameraToGoal() {
+    const bodyPos = this._getTrackedWorldPos();
+    if (bodyPos) {
+      this.controls.target.copy(bodyPos);
+      this.camera.position.copy(bodyPos).add(this.trackOffsetGoal);
+      this._prevTrackedPos.copy(bodyPos);
+      this._hasPrevTrackedPos = true;
+    } else {
+      this.camera.position.copy(this.camGoalPos);
+      this.controls.target.copy(this.camGoalLookAt);
+    }
+    this.camTransition = false;
+    this.controls.update();
+  }
+
+  focusOnTarget(targetType, customOffset = null, immediate = false) {
     this.trackedTarget = targetType;
     this.controls.enablePan = false;
     this._hasPrevTrackedPos = false;
@@ -371,10 +588,16 @@ export class EclipseScene {
     this.camGoalPos.copy(targetPos).add(offset);
     this.camGoalLookAt.copy(targetPos);
     this.trackOffsetGoal.copy(offset);
-    this.camTransition = true;
+
+    if (immediate || isReducedMotion()) {
+      this._snapCameraToGoal();
+    } else {
+      this.camTransition = true;
+    }
+    this.onNeedRender?.();
   }
 
-  setCameraView(pos, lookAt, trackTarget = null) {
+  setCameraView(pos, lookAt, trackTarget = null, immediate = false) {
     this.trackedTarget = trackTarget;
     this.controls.enablePan = trackTarget === null;
     this._hasPrevTrackedPos = false;
@@ -383,24 +606,30 @@ export class EclipseScene {
     if (trackTarget) {
       this.trackOffsetGoal.subVectors(pos, lookAt);
     }
-    this.camTransition = true;
+
+    if (immediate || isReducedMotion()) {
+      this._snapCameraToGoal();
+    } else {
+      this.camTransition = true;
+    }
+    this.onNeedRender?.();
   }
 
-  applyCameraPreset(mode) {
+  applyCameraPreset(mode, immediate = false) {
     if (mode === 'focus-earth') {
-      this.focusOnTarget('earth');
+      this.focusOnTarget('earth', null, immediate);
     } else if (mode === 'overview') {
-      this.focusOnTarget('sun', new THREE.Vector3(0, 118, 124));
+      this.focusOnTarget('sun', new THREE.Vector3(0, 118, 124), immediate);
     } else if (mode === 'solar-closeup') {
-      this.focusOnTarget('earth', this._getEarthRelativeOffset(-13, 25, 9));
+      this.focusOnTarget('earth', this._getEarthRelativeOffset(-13, 25, 9), immediate);
     } else if (mode === 'lunar-closeup') {
-      this.focusOnTarget('earth', this._getEarthRelativeOffset(15, 28, 11));
+      this.focusOnTarget('earth', this._getEarthRelativeOffset(15, 28, 11), immediate);
     } else if (mode === 'free') {
-      this.focusOnTarget('sun', new THREE.Vector3(0, 56, 112));
+      this.focusOnTarget('sun', new THREE.Vector3(0, 56, 112), immediate);
     } else if (mode === 'top') {
-      this.focusOnTarget('sun', new THREE.Vector3(0, 168, 0.1));
+      this.focusOnTarget('sun', new THREE.Vector3(0, 168, 0.1), immediate);
     } else if (mode === 'side') {
-      this.focusOnTarget('sun', new THREE.Vector3(0, 4, 138));
+      this.focusOnTarget('sun', new THREE.Vector3(0, 4, 138), immediate);
     }
   }
 
@@ -409,21 +638,25 @@ export class EclipseScene {
 
     if (bodyPos) {
       if (this.camTransition) {
-        this._offsetVec.subVectors(this.camera.position, this.controls.target);
-        this._offsetVec.lerp(this.trackOffsetGoal, 0.085);
-        this.controls.target.lerp(bodyPos, 0.1);
-        this.camera.position.copy(this.controls.target).add(this._offsetVec);
+        if (isReducedMotion()) {
+          this._snapCameraToGoal();
+        } else {
+          this._offsetVec.subVectors(this.camera.position, this.controls.target);
+          this._offsetVec.lerp(this.trackOffsetGoal, 0.085);
+          this.controls.target.lerp(bodyPos, 0.1);
+          this.camera.position.copy(this.controls.target).add(this._offsetVec);
 
-        if (
-          this._offsetVec.distanceTo(this.trackOffsetGoal) < 0.15 &&
-          this.controls.target.distanceTo(bodyPos) < 0.15
-        ) {
-          this.controls.target.copy(bodyPos);
-          this.camera.position.copy(bodyPos).add(this.trackOffsetGoal);
-          this.camTransition = false;
+          if (
+            this._offsetVec.distanceTo(this.trackOffsetGoal) < 0.15 &&
+            this.controls.target.distanceTo(bodyPos) < 0.15
+          ) {
+            this.controls.target.copy(bodyPos);
+            this.camera.position.copy(bodyPos).add(this.trackOffsetGoal);
+            this.camTransition = false;
+          }
+          this._prevTrackedPos.copy(bodyPos);
+          this._hasPrevTrackedPos = true;
         }
-        this._prevTrackedPos.copy(bodyPos);
-        this._hasPrevTrackedPos = true;
       } else {
         // Deslocamento exato do astro: mantém foco travado sem brigar com zoom ou rotação
         if (this._hasPrevTrackedPos) {
@@ -435,26 +668,37 @@ export class EclipseScene {
         this._hasPrevTrackedPos = true;
       }
     } else if (this.camTransition) {
-      this.camera.position.lerp(this.camGoalPos, 0.075);
-      this.controls.target.lerp(this.camGoalLookAt, 0.075);
-      if (this.camera.position.distanceTo(this.camGoalPos) < 0.15) {
-        this.camTransition = false;
+      if (isReducedMotion()) {
+        this._snapCameraToGoal();
+      } else {
+        this.camera.position.lerp(this.camGoalPos, 0.075);
+        this.controls.target.lerp(this.camGoalLookAt, 0.075);
+        if (this.camera.position.distanceTo(this.camGoalPos) < 0.15) {
+          this.camera.position.copy(this.camGoalPos);
+          this.controls.target.copy(this.camGoalLookAt);
+          this.camTransition = false;
+        }
       }
     }
 
+    this._controlsMoved = false;
     this.controls.update();
   }
 
   _updateLabels(showLabels, showNodesLine) {
     if (!showLabels) return;
-    const width = this.container.clientWidth || window.innerWidth;
-    const height = this.container.clientHeight || window.innerHeight;
+    const width = this.width;
+    const height = this.height;
 
-    this.labels.forEach((item) => {
+    for (let i = 0; i < this.labels.length; i += 1) {
+      const item = this.labels[i];
       const isNode = item.id === 'label-node-a' || item.id === 'label-node-b';
       if (isNode && !showNodesLine) {
-        item.el.style.display = 'none';
-        return;
+        if (item._lastVisible !== false) {
+          item._lastVisible = false;
+          item.el.style.display = 'none';
+        }
+        continue;
       }
 
       this._tempVec.copy(item.pos);
@@ -462,29 +706,98 @@ export class EclipseScene {
       this._tempVec.project(this.camera);
 
       if (this._tempVec.z > 1 || this._tempVec.z < -1) {
-        item.el.style.display = 'none';
-        return;
+        if (item._lastVisible !== false) {
+          item._lastVisible = false;
+          item.el.style.display = 'none';
+        }
+        continue;
       }
 
-      const x = (this._tempVec.x * 0.5 + 0.5) * width;
-      const y = (this._tempVec.y * -0.5 + 0.5) * height;
+      const xStr = ((this._tempVec.x * 0.5 + 0.5) * width).toFixed(1);
+      const yStr = ((this._tempVec.y * -0.5 + 0.5) * height).toFixed(1);
       const dist = this.camera.position.distanceTo(item.pos);
 
-      // Suaviza rótulos dos nós quando a câmera está muito distante para não poluir a tela
       let opacity = 1;
       if (isNode && dist > 165) {
         opacity = Math.max(0.35, 1 - (dist - 165) / 140);
       }
+      const opacityStr = opacity.toFixed(2);
 
-      item.el.style.display = 'block';
-      item.el.style.opacity = opacity.toFixed(2);
-      item.el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
-    });
+      if (item._lastVisible !== true) {
+        item._lastVisible = true;
+        item.el.style.display = 'block';
+      }
+      if (item._lastOpacity !== opacityStr) {
+        item._lastOpacity = opacityStr;
+        item.el.style.opacity = opacityStr;
+      }
+      if (item._lastX !== xStr || item._lastY !== yStr) {
+        item._lastX = xStr;
+        item._lastY = yStr;
+        item.el.style.transform = `translate3d(${xStr}px, ${yStr}px, 0) translate(-50%, -100%)`;
+      }
+    }
+  }
+
+  needsNextFrame(state) {
+    if (this._disposed || this._contextLost) return false;
+    return Boolean(
+      state.isPlaying || this.camTransition || this._controlsMoved || this._pointerInteracting
+    );
   }
 
   render(layers) {
-    this._updateCamera();
-    this.renderer.render(this.scene, this.camera);
-    this._updateLabels(layers.labels, layers.nodesLine);
+    if (this._disposed || this._contextLost || !this.renderer) return;
+    this._inRender = true;
+    try {
+      this._updateCamera();
+      if (this.renderer.shadowMap.enabled && this._shadowDirty) {
+        this.renderer.shadowMap.needsUpdate = true;
+        this._shadowDirty = false;
+      }
+      this.renderer.render(this.scene, this.camera);
+      this._updateLabels(layers.labels, layers.nodesLine);
+    } finally {
+      this._inRender = false;
+    }
+  }
+
+  dispose() {
+    if (this._disposed) return;
+    this._disposed = true;
+
+    this._unsubscribePerf?.();
+    this._unsubscribePerf = null;
+
+    this._detachContextLoss?.();
+    this._detachContextLoss = null;
+
+    this._resizeObserver?.disconnect();
+    this._resizeObserver = null;
+
+    if (this._onWindowResize) {
+      window.removeEventListener('resize', this._onWindowResize);
+      this._onWindowResize = null;
+    }
+
+    if (this.renderer?.domElement) {
+      if (this._onPointerDown) {
+        this.renderer.domElement.removeEventListener('pointerdown', this._onPointerDown);
+      }
+      if (this._onPointerUp) {
+        this.renderer.domElement.removeEventListener('pointerup', this._onPointerUp);
+      }
+    }
+
+    this.controls?.dispose();
+    this.sunController?.disposeExtra?.();
+    this.earthController?.disposeExtra?.();
+    disposeObject3D(this.scene);
+
+    if (this.renderer?.domElement && this.renderer.domElement.parentNode) {
+      this.renderer.domElement.parentNode.removeChild(this.renderer.domElement);
+    }
+    disposeRenderer(this.renderer);
+    this.renderer = null;
   }
 }

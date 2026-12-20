@@ -5,14 +5,14 @@ import { createOrbitalDiscTexture } from './textures.js';
  * Constrói os guias geométricos didáticos:
  * - Plano da Eclíptica e trajetória da Terra
  * - Plano Orbital Lunar e anel da órbita lunar
- * - Linha dos Nós e marcadores luminosos Nó A (Ascendente) e Nó B (Descendente)
+ * - Linha dos Nós (InstancedMesh único) e marcadores luminosos Nó A (Ascendente) e Nó B (Descendente)
  * - Linha de alinhamento Sol–Terra (exibida nos passos de alinhamento/eclipse)
  */
-export function createOrbitalGuides({ earthOrbitRadius, moonOrbitRadius }) {
+export function createOrbitalGuides({ earthOrbitRadius, moonOrbitRadius, isLight = false }) {
   // --- 1. Plano da Eclíptica ---
   const eclipticTex = createOrbitalDiscTexture('92, 169, 255', 0.24, 0.1);
   const eclipticPlaneMesh = new THREE.Mesh(
-    new THREE.CircleGeometry(earthOrbitRadius + 28, 96),
+    new THREE.CircleGeometry(earthOrbitRadius + 28, isLight ? 64 : 96),
     new THREE.MeshBasicMaterial({
       map: eclipticTex,
       transparent: true,
@@ -25,7 +25,7 @@ export function createOrbitalGuides({ earthOrbitRadius, moonOrbitRadius }) {
 
   // Trilha da órbita terrestre (torus ultrafino para espessura consistente em WebGL)
   const earthOrbitRing = new THREE.Mesh(
-    new THREE.TorusGeometry(earthOrbitRadius, 0.16, 8, 160),
+    new THREE.TorusGeometry(earthOrbitRadius, 0.16, 8, isLight ? 96 : 160),
     new THREE.MeshBasicMaterial({
       color: '#5ca9ff',
       transparent: true,
@@ -39,7 +39,7 @@ export function createOrbitalGuides({ earthOrbitRadius, moonOrbitRadius }) {
 
   const lunarTex = createOrbitalDiscTexture('242, 185, 75', 0.34, 0.16);
   const lunarPlaneMesh = new THREE.Mesh(
-    new THREE.CircleGeometry(moonOrbitRadius + 2.4, 72),
+    new THREE.CircleGeometry(moonOrbitRadius + 2.4, isLight ? 48 : 72),
     new THREE.MeshBasicMaterial({
       map: lunarTex,
       transparent: true,
@@ -53,7 +53,7 @@ export function createOrbitalGuides({ earthOrbitRadius, moonOrbitRadius }) {
 
   // Anel brilhante da órbita lunar (garante leitura nítida no projetor)
   const lunarOrbitRing = new THREE.Mesh(
-    new THREE.TorusGeometry(moonOrbitRadius, 0.11, 10, 120),
+    new THREE.TorusGeometry(moonOrbitRadius, 0.11, 8, isLight ? 72 : 120),
     new THREE.MeshBasicMaterial({
       color: '#f8e6ba',
       transparent: true,
@@ -66,8 +66,7 @@ export function createOrbitalGuides({ earthOrbitRadius, moonOrbitRadius }) {
   // --- 3. Linha dos Nós + Nó A e Nó B ---
   const nodeLineGroup = new THREE.Group();
 
-  // Linha dos nós tracejada em segmentos cilíndricos suaves (visível em qualquer GPU)
-  const dashGroup = new THREE.Group();
+  // Linha dos nós tracejada em 1 único InstancedMesh (1 draw call em vez de 21)
   const halfLen = moonOrbitRadius + 6.5;
   const dashLen = 1.3;
   const gapLen = 0.85;
@@ -79,21 +78,32 @@ export function createOrbitalGuides({ earthOrbitRadius, moonOrbitRadius }) {
     opacity: 0.85,
   });
 
+  const dashPositions = [];
   for (let x = -halfLen; x <= halfLen; x += dashLen + gapLen) {
     // Deixa um respiro limpo exatamente sobre a Terra
     if (Math.abs(x) < 4.5) continue;
-    const seg = new THREE.Mesh(dashGeo, dashMat);
-    seg.position.x = x;
-    dashGroup.add(seg);
+    dashPositions.push(x);
   }
-  nodeLineGroup.add(dashGroup);
+
+  const dashInstanced = new THREE.InstancedMesh(dashGeo, dashMat, dashPositions.length);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < dashPositions.length; i += 1) {
+    dummy.position.set(dashPositions[i], 0, 0);
+    dummy.updateMatrix();
+    dashInstanced.setMatrixAt(i, dummy.matrix);
+  }
+  dashInstanced.instanceMatrix.needsUpdate = true;
+  nodeLineGroup.add(dashInstanced);
+
+  const nodeCoreGeo = new THREE.SphereGeometry(0.72, 16, 16);
+  const nodeHaloGeo = new THREE.RingGeometry(0.95, 1.32, 28);
 
   const createNodeMarker = (colorHex, emissiveHex, xPos, userName) => {
     const holder = new THREE.Group();
     holder.position.set(xPos, 0, 0);
 
     const core = new THREE.Mesh(
-      new THREE.SphereGeometry(0.72, 20, 20),
+      nodeCoreGeo,
       new THREE.MeshStandardMaterial({
         color: colorHex,
         emissive: emissiveHex,
@@ -104,7 +114,7 @@ export function createOrbitalGuides({ earthOrbitRadius, moonOrbitRadius }) {
     core.userData = { name: userName };
 
     const halo = new THREE.Mesh(
-      new THREE.RingGeometry(0.95, 1.32, 32),
+      nodeHaloGeo,
       new THREE.MeshBasicMaterial({
         color: colorHex,
         side: THREE.DoubleSide,

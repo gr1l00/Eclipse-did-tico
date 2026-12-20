@@ -143,6 +143,7 @@ body {
   text-decoration: none;
   transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
   backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .obs-pill:hover {
@@ -167,6 +168,7 @@ body {
   background: var(--obs-surface);
   border: 1px solid var(--obs-border);
   backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .brand-badge__dot {
@@ -208,6 +210,7 @@ body {
   background: var(--obs-surface);
   border: 1px solid var(--obs-border);
   backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   gap: 0.15rem;
 }
 
@@ -268,6 +271,11 @@ body {
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
   backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.icon-pill[hidden] {
+  display: none;
 }
 
 .icon-pill:hover {
@@ -283,10 +291,22 @@ body {
   color: #dcecff;
 }
 
+.icon-pill.perf-toggle.is-light-mode,
+.icon-pill.perf-toggle[aria-pressed='true'] {
+  background: var(--accent-node-a-soft);
+  border-color: rgba(61, 214, 163, 0.55);
+  color: #9bf2d2;
+}
+
 .icon-pill--mono {
   font-family: var(--font-display);
   min-width: 2.45rem;
   padding: 0 0.6rem;
+}
+
+.icon-pill--square {
+  width: 2.35rem;
+  padding: 0;
 }
 
 /* Popover de Camadas */
@@ -406,12 +426,14 @@ body {
 .lesson-rail {
   left: 1rem;
   padding-top: 0.45rem;
-  transition: transform 0.24s ease, opacity 0.24s ease;
+  transition: transform 0.24s ease, opacity 0.24s ease, visibility 0.24s ease;
 }
 
-.lesson-rail.is-collapsed {
+.lesson-rail.is-collapsed,
+.lesson-rail[inert] {
   transform: translateX(calc(-100% - 1.5rem));
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
 }
 
@@ -1039,17 +1061,134 @@ body {
   border-radius: 999px;
 }
 
-/* Responsividade para telas menores / tablets */
-@media (max-width: 1080px) {
+/* Modo leve e redução de transparência: desativa backdrop-filter com superfície opaca legível */
+html[data-perf="light"] .panel,
+html[data-perf="light"] .obs-pill,
+html[data-perf="light"] .brand-badge,
+html[data-perf="light"] .seg-group,
+html[data-perf="light"] .icon-pill {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(11, 15, 25, 0.94);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .panel,
+  .obs-pill,
+  .brand-badge,
+  .seg-group,
+  .icon-pill {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(11, 15, 25, 0.94);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Responsividade intermediária (1024x768, 960px–1180px e modo projetor) */
+@media (max-width: 1360px) {
+  html.projector-mode .hide-md,
+  html.projector-mode .hide-sm {
+    display: none;
+  }
+
+  html.projector-mode .topbar {
+    gap: 0.4rem;
+  }
+
+  html.projector-mode .topbar__controls {
+    gap: 0.3rem;
+  }
+
+  html.projector-mode .seg-btn {
+    padding: 0 0.44rem;
+  }
+
+  html.projector-mode .icon-pill {
+    padding: 0 0.52rem;
+  }
+
+  html.projector-mode .icon-pill--square {
+    padding: 0;
+  }
+}
+
+@media (max-width: 1180px) {
   .brand-badge__text span,
+  .hide-md,
   .hide-sm {
     display: none;
+  }
+
+  .topbar {
+    gap: 0.42rem;
+  }
+
+  .topbar__left,
+  .topbar__controls {
+    gap: 0.32rem;
+  }
+
+  .brand-badge {
+    padding: 0 0.65rem;
+    gap: 0.45rem;
+  }
+
+  .brand-badge__text h1 {
+    font-size: 0.84rem;
+  }
+
+  .seg-btn {
+    padding: 0 0.46rem;
+    font-size: 0.74rem;
+  }
+
+  .icon-pill {
+    padding: 0 0.55rem;
+  }
+
+  .icon-pill--square {
+    padding: 0;
+  }
+
+  html.projector-mode .topbar {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  html.projector-mode .topbar__controls {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-left: auto;
   }
 }
 
 @media (max-width: 980px) {
   :root {
-    --side-panel-width: 14.75rem;
+    --side-panel-width: 14.25rem;
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .topbar__controls {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-left: auto;
+  }
+
+  .brand-badge {
+    display: none;
   }
 }
 
@@ -1060,7 +1199,9 @@ body {
   }
 
   .topbar {
-    gap: 0.4rem;
+    gap: 0.35rem;
+    left: 0.7rem;
+    right: 0.7rem;
   }
 
   .brand-badge {

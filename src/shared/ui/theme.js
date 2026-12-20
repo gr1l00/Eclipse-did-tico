@@ -1,4 +1,38 @@
+import { bindPerfToggle } from './performanceTier.js';
+
 const STORAGE_KEY = 'prisma-home-theme';
+
+function isFullscreenEnabled() {
+  if (typeof document === 'undefined') return false;
+  return Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+}
+
+function getFullscreenElement() {
+  if (typeof document === 'undefined') return null;
+  return document.fullscreenElement || document.webkitFullscreenElement || null;
+}
+
+function requestFullscreen(el) {
+  if (!el) return Promise.resolve();
+  const fn = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (typeof fn !== 'function') return Promise.resolve();
+  try {
+    return Promise.resolve(fn.call(el)).catch(() => {});
+  } catch {
+    return Promise.resolve();
+  }
+}
+
+function exitFullscreen() {
+  if (typeof document === 'undefined') return Promise.resolve();
+  const fn = document.exitFullscreen || document.webkitExitFullscreen;
+  if (typeof fn !== 'function') return Promise.resolve();
+  try {
+    return Promise.resolve(fn.call(document)).catch(() => {});
+  } catch {
+    return Promise.resolve();
+  }
+}
 
 export function isDarkTheme() {
   return document.documentElement.hasAttribute('data-dark-theme');
@@ -35,11 +69,37 @@ export function setLabBackTarget(simId) {
   syncBackHref();
 }
 
+/**
+ * Conecta automaticamente todos os botões `[data-perf-toggle]` encontrados em `root`.
+ * Retorna uma função de limpeza que desconecta os botões vinculados.
+ *
+ * @param {ParentNode} [root=document]
+ * @returns {() => void}
+ */
+export function initPerfToggles(root) {
+  const scope = root || (typeof document !== 'undefined' ? document : null);
+  if (!scope || typeof scope.querySelectorAll !== 'function') {
+    return () => {};
+  }
+  const cleanups = [];
+  const buttons = scope.querySelectorAll('[data-perf-toggle]');
+  for (let i = 0; i < buttons.length; i += 1) {
+    cleanups.push(bindPerfToggle(buttons[i]));
+  }
+  return () => {
+    for (let i = 0; i < cleanups.length; i += 1) {
+      cleanups[i]();
+    }
+  };
+}
+
 export function initLabShell() {
   const root = document.documentElement;
   const themeBtn = document.getElementById('btn-theme');
   const projectorBtn = document.getElementById('btn-projector');
   const fullscreenBtn = document.getElementById('btn-fullscreen');
+
+  initPerfToggles(document);
 
   if (themeBtn) {
     themeBtn.setAttribute('aria-pressed', String(isDarkTheme()));
@@ -69,25 +129,26 @@ export function initLabShell() {
   }
 
   function toggleFullscreen() {
-    if (!document.fullscreenEnabled) return;
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
+    if (!isFullscreenEnabled()) return;
+    if (getFullscreenElement()) {
+      exitFullscreen();
     } else {
-      root.requestFullscreen().catch(() => {});
+      requestFullscreen(root);
     }
   }
 
   if (fullscreenBtn) {
-    if (!document.fullscreenEnabled) {
+    if (!isFullscreenEnabled()) {
       fullscreenBtn.hidden = true;
     } else {
       const syncFs = () => {
-        const active = Boolean(document.fullscreenElement);
+        const active = Boolean(getFullscreenElement());
         fullscreenBtn.setAttribute('aria-pressed', String(active));
         fullscreenBtn.classList.toggle('is-active', active);
       };
       fullscreenBtn.addEventListener('click', toggleFullscreen);
       document.addEventListener('fullscreenchange', syncFs);
+      document.addEventListener('webkitfullscreenchange', syncFs);
       syncFs();
     }
   }
@@ -100,7 +161,7 @@ export function initLabShell() {
       if (projectorBtn && (event.key === 'p' || event.key === 'P')) {
         event.preventDefault();
         setProjector(!root.hasAttribute('data-projector'));
-      } else if (fullscreenBtn && document.fullscreenEnabled && (event.key === 'f' || event.key === 'F')) {
+      } else if (fullscreenBtn && isFullscreenEnabled() && (event.key === 'f' || event.key === 'F')) {
         event.preventDefault();
         toggleFullscreen();
       }
@@ -112,4 +173,13 @@ export function onThemeChange(callback) {
   const handler = (event) => callback(event.detail?.dark ?? isDarkTheme());
   window.addEventListener('prisma-theme-change', handler);
   return () => window.removeEventListener('prisma-theme-change', handler);
+}
+
+// Vincula automaticamente quaisquer botões [data-perf-toggle] presentes na página.
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => initPerfToggles(document), { once: true });
+  } else {
+    initPerfToggles(document);
+  }
 }

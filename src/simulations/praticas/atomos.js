@@ -1,5 +1,12 @@
-import { isDarkTheme, onThemeChange } from '../../shared/ui/theme.js';
-import { getCanvasScale } from '../../shared/ui/canvasDpr.js';
+import { onThemeChange } from '../../shared/ui/theme.js';
+import { createSafeResizeObserver, syncCanvasResolution } from '../../shared/ui/canvasDpr.js';
+import {
+  getQualityProfile,
+  isLightMode,
+  isReducedMotion,
+  onPerfChange,
+} from '../../shared/ui/performanceTier.js';
+import { isWebGL2Available } from '../../shared/ui/webgl.js';
 import { bind, range, resetButton, select, setSlider } from './ui.js';
 
 const ELEMENTS = [
@@ -36,6 +43,35 @@ const SIZE = 340;
 const CX = SIZE / 2;
 const CY = SIZE / 2;
 
+// Sementes pré-computadas para a nuvem eletrônica 2D (evita Math.sin/pow repetido por ponto)
+const CLOUD_SEEDS = Array.from({ length: 360 }, (_, i) => {
+  const h1 = Math.abs(Math.sin(i * 12.9898 + 4.1414) * 43758.5453) % 1;
+  const h2 = Math.abs(Math.sin(i * 78.233 + 1.2345) * 29713.1234) % 1;
+  return {
+    r1s: Math.pow(h1, 1.45) * 126,
+    a1s: h2 * Math.PI * 2,
+    r2p: 18 + Math.pow(h1, 0.9) * 96,
+    s2p: (h2 - 0.5) * 1.15,
+    r3d: 20 + Math.pow(h1, 0.95) * 102,
+    a3d: (i % 4) * (Math.PI / 2) + Math.PI / 4 + (h2 - 0.5) * 0.62,
+    even: i % 2 === 0,
+    phase: i * 0.7,
+  };
+});
+
+const BLUE_BUCKETS = [
+  'rgba(56, 189, 248, 0.30)',
+  'rgba(56, 189, 248, 0.50)',
+  'rgba(56, 189, 248, 0.70)',
+  'rgba(56, 189, 248, 0.88)',
+];
+const VIOLET_BUCKETS = [
+  'rgba(167, 139, 250, 0.30)',
+  'rgba(167, 139, 250, 0.50)',
+  'rgba(167, 139, 250, 0.70)',
+  'rgba(167, 139, 250, 0.88)',
+];
+
 function getShellDistribution(electrons) {
   let rem = electrons;
   return [2, 8, 8].map((cap) => {
@@ -47,51 +83,67 @@ function getShellDistribution(electrons) {
 
 function drawNucleusCluster(ctx, protons, neutrons, t) {
   const total = protons + neutrons;
-  // Monta uma lista intercalada de prótons e nêutrons
-  const nucleons = [];
-  let pLeft = protons;
-  let nLeft = neutrons;
-  for (let i = 0; i < total; i += 1) {
-    if (pLeft > 0 && (nLeft === 0 || i % 2 === 0)) {
-      nucleons.push('p');
-      pLeft -= 1;
-    } else {
-      nucleons.push('n');
-      nLeft -= 1;
-    }
-  }
-
   const particleR = total > 24 ? 5.2 : total > 10 ? 6.2 : 7.4;
   const spread = total === 1 ? 0 : Math.min(26, 6 + Math.sqrt(total) * 3.8);
 
-  // Brilho suave do núcleo
-  const glow = ctx.createRadialGradient(CX, CY, 2, CX, CY, spread + 16);
-  glow.addColorStop(0, 'rgba(248, 113, 113, 0.35)');
-  glow.addColorStop(1, 'rgba(248, 113, 113, 0)');
-  ctx.fillStyle = glow;
+  // Halo suave sem gradiente pesado em modo leve
+  if (isLightMode()) {
+    ctx.fillStyle = 'rgba(248, 113, 113, 0.16)';
+  } else {
+    const glow = ctx.createRadialGradient(CX, CY, 2, CX, CY, spread + 16);
+    glow.addColorStop(0, 'rgba(248, 113, 113, 0.35)');
+    glow.addColorStop(1, 'rgba(248, 113, 113, 0)');
+    ctx.fillStyle = glow;
+  }
   ctx.beginPath();
   ctx.arc(CX, CY, spread + 16, 0, Math.PI * 2);
   ctx.fill();
 
-  nucleons.forEach((kind, i) => {
+  // Sombreamento em 2 círculos (base + reflexo especular) sem criar 42 gradientes por quadro
+  const protonCoords = [];
+  const neutronCoords = [];
+  let pLeft = protons;
+  let nLeft = neutrons;
+  for (let i = 0; i < total; i += 1) {
+    const isP = pLeft > 0 && (nLeft === 0 || i % 2 === 0);
+    if (isP) pLeft -= 1;
+    else nLeft -= 1;
+
     const r = total === 1 ? 0 : spread * Math.sqrt((i + 0.5) / total);
     const angle = i * 2.39996 + t * 0.22;
     const x = CX + Math.cos(angle) * r + Math.sin(t * 3 + i) * 0.6;
     const y = CY + Math.sin(angle) * r + Math.cos(t * 2.7 + i) * 0.6;
+    if (isP) protonCoords.push(x, y);
+    else neutronCoords.push(x, y);
+  }
 
-    const grad = ctx.createRadialGradient(x - 2, y - 2, 1, x, y, particleR);
-    if (kind === 'p') {
-      grad.addColorStop(0, '#fca5a5');
-      grad.addColorStop(1, '#dc2626');
-    } else {
-      grad.addColorStop(0, '#cbd5e1');
-      grad.addColorStop(1, '#475569');
-    }
-    ctx.fillStyle = grad;
+  const drawBatch = (coords, baseCol, hiCol) => {
+    if (coords.length === 0) return;
+    ctx.fillStyle = baseCol;
     ctx.beginPath();
-    ctx.arc(x, y, particleR, 0, Math.PI * 2);
+    for (let i = 0; i < coords.length; i += 2) {
+      const x = coords[i];
+      const y = coords[i + 1];
+      ctx.moveTo(x + particleR, y);
+      ctx.arc(x, y, particleR, 0, Math.PI * 2);
+    }
     ctx.fill();
-  });
+
+    const hiR = particleR * 0.44;
+    const off = particleR * 0.28;
+    ctx.fillStyle = hiCol;
+    ctx.beginPath();
+    for (let i = 0; i < coords.length; i += 2) {
+      const x = coords[i] - off;
+      const y = coords[i + 1] - off;
+      ctx.moveTo(x + hiR, y);
+      ctx.arc(x, y, hiR, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  };
+
+  drawBatch(neutronCoords, '#475569', 'rgba(203, 213, 225, 0.72)');
+  drawBatch(protonCoords, '#dc2626', 'rgba(252, 165, 165, 0.76)');
 }
 
 function drawElectron(ctx, x, y) {
@@ -182,12 +234,10 @@ function drawScene(ctx, state, t) {
       ctx.textAlign = 'center';
       ctx.fillText('Cada elemento tem esferas de massa própria', CX, SIZE - 20);
     } else {
-      // Reação 2 H₂ + O₂ -> 2 H₂O (átomos indivisíveis apenas se rearranjam!)
-      const phase = (Math.sin(t * 0.9 - Math.PI / 2) + 1) / 2; // 0 = reagentes, 1 = produtos
+      const phase = (Math.sin(t * 0.9 - Math.PI / 2) + 1) / 2;
       const ease = phase * phase * (3 - 2 * phase);
       const lerp = (a, b) => a + (b - a) * ease;
 
-      // Dois oxigênios (O) e quatro hidrogênios (H)
       const atomsList = [
         { s: 'O', r: 24, l: '#fca5a5', d: '#dc2626', x0: 215, y0: CY - 24, x1: 112, y1: CY },
         { s: 'O', r: 24, l: '#fca5a5', d: '#dc2626', x0: 215, y0: CY + 24, x1: 236, y1: CY },
@@ -208,7 +258,6 @@ function drawScene(ctx, state, t) {
   } else if (mode === 'thomson') {
     const fieldOn = Boolean(thomsonField);
     if (fieldOn) {
-      // Placas do campo elétrico (- esquerda, + direita)
       ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
       ctx.fillRect(16, 46, 14, SIZE - 92);
       ctx.fillStyle = 'rgba(248, 113, 113, 0.28)';
@@ -245,7 +294,6 @@ function drawScene(ctx, state, t) {
       drawElectron(ctx, ex, ey);
     });
 
-    // Feixe de raios catódicos desviando para a placa positiva (+) quando o campo está ligado
     if (fieldOn) {
       for (let k = 0; k < 4; k += 1) {
         const u = (t * 0.8 + k * 0.25) % 1;
@@ -265,7 +313,6 @@ function drawScene(ctx, state, t) {
       ctx.fillText('Raios catódicos (e⁻) atraídos pela placa +', CX, SIZE - 16);
     }
   } else if (mode === 'rutherford') {
-    // Feixe animado de partículas alfa (experimento da folha de ouro)
     const lanes = [-108, -72, -36, -11, 13, 44, 80, 112];
     lanes.forEach((laneY, idx) => {
       const p = (t * 0.42 + idx * 0.14) % 1;
@@ -276,14 +323,12 @@ function drawScene(ctx, state, t) {
       let y = CY + laneY;
       let drawX = x;
       if (nearNucleus && x > CX - 24) {
-        // Forte desvio coulombiano perto do núcleo positivo!
         const progress = (x - (CX - 24)) / (SIZE - (CX - 24));
         const sign = laneY < 0 ? -1 : 1;
         drawX = CX - 24 - progress * 120;
         y = CY + laneY + sign * progress * 118;
       }
 
-      // Trilha
       ctx.strokeStyle = nearNucleus ? 'rgba(251, 191, 36, 0.55)' : 'rgba(251, 191, 36, 0.25)';
       ctx.lineWidth = nearNucleus ? 1.8 : 1.1;
       ctx.beginPath();
@@ -303,7 +348,6 @@ function drawScene(ctx, state, t) {
       ctx.fill();
     });
 
-    // Órbitas elípticas sutis + elétrons
     for (let k = 0; k < 3; k += 1) {
       ctx.save();
       ctx.translate(CX, CY);
@@ -319,7 +363,6 @@ function drawScene(ctx, state, t) {
       ctx.restore();
     }
 
-    // Núcleo minúsculo e denso
     ctx.fillStyle = '#ef4444';
     ctx.beginPath();
     ctx.arc(CX, CY, 11, 0, Math.PI * 2);
@@ -349,7 +392,6 @@ function drawScene(ctx, state, t) {
       ctx.fillText(`n = ${idx + 1}`, CX, CY - r - 8);
     });
 
-    // Núcleo do hidrogênio
     ctx.fillStyle = '#ef4444';
     ctx.beginPath();
     ctx.arc(CX, CY, 13, 0, Math.PI * 2);
@@ -360,14 +402,12 @@ function drawScene(ctx, state, t) {
     ctx.textBaseline = 'middle';
     ctx.fillText('+', CX, CY + 0.5);
 
-    // Elétron no nível atual
     const r = radii[bohrLevel - 1];
     const ang = t * (1.3 - (bohrLevel - 1) * 0.28);
     const ex = CX + Math.cos(ang) * r;
     const ey = CY + Math.sin(ang) * r;
     drawElectron(ctx, ex, ey);
 
-    // Onda do fóton (absorção ou emissão)
     if (photonAnim && t - photonAnim.start < 1.35) {
       const p = (t - photonAnim.start) / 1.35;
       const dir = photonAnim.kind === 'emit' ? 1 : -1;
@@ -391,7 +431,6 @@ function drawScene(ctx, state, t) {
     }
   } else if (mode === 'cloud') {
     const orb = cloudOrbital || '1s';
-    // Halo de densidade de probabilidade + centenas de pontos cintilantes (orbital quântico)
     if (orb === '1s') {
       const g = ctx.createRadialGradient(CX, CY, 6, CX, CY, 128);
       g.addColorStop(0, 'rgba(56, 189, 248, 0.52)');
@@ -403,41 +442,56 @@ function drawScene(ctx, state, t) {
       ctx.fill();
     }
 
-    const totalPts = 360;
+    // Agrupa os pontos por cor e faixa de opacidade (4-8 draw calls em vez de 360)
+    const totalPts = isLightMode() ? 180 : 360;
+    const bluePts = [[], [], [], []];
+    const violetPts = [[], [], [], []];
+    const drift = t * 0.14;
+
     for (let i = 0; i < totalPts; i += 1) {
-      const h1 = Math.abs(Math.sin(i * 12.9898 + 4.1414) * 43758.5453) % 1;
-      const h2 = Math.abs(Math.sin(i * 78.233 + 1.2345) * 29713.1234) % 1;
-      const shimmer = 0.45 + 0.55 * Math.sin(t * 3.2 + i * 0.7);
+      const s = CLOUD_SEEDS[i];
+      const shimmer = 0.5 + 0.5 * Math.sin(t * 3.2 + s.phase);
+      const bucket = Math.min(3, Math.floor(shimmer * 4));
       let px;
       let py;
       if (orb === '1s') {
-        const r = Math.pow(h1, 1.45) * 126;
-        const a = h2 * Math.PI * 2 + t * 0.14;
-        px = CX + Math.cos(a) * r;
-        py = CY + Math.sin(a) * r;
+        const a = s.a1s + drift;
+        px = CX + Math.cos(a) * s.r1s;
+        py = CY + Math.sin(a) * s.r1s;
       } else if (orb === '2p') {
-        const sign = i % 2 === 0 ? 1 : -1;
-        const r = 18 + Math.pow(h1, 0.9) * 96;
-        const spread = (h2 - 0.5) * 1.15;
-        px = CX + Math.sin(spread) * r * 0.62;
-        py = CY + sign * Math.cos(spread) * r;
+        const sign = s.even ? 1 : -1;
+        px = CX + Math.sin(s.s2p) * s.r2p * 0.62;
+        py = CY + sign * Math.cos(s.s2p) * s.r2p;
       } else {
-        const lobe = i % 4;
-        const baseAng = lobe * (Math.PI / 2) + Math.PI / 4;
-        const r = 20 + Math.pow(h1, 0.95) * 102;
-        const a = baseAng + (h2 - 0.5) * 0.62;
-        px = CX + Math.cos(a) * r;
-        py = CY + Math.sin(a) * r;
+        px = CX + Math.cos(s.a3d) * s.r3d;
+        py = CY + Math.sin(s.a3d) * s.r3d;
       }
-      ctx.fillStyle = orb === '2p' && i % 2 === 0
-        ? `rgba(167, 139, 250, ${0.22 + shimmer * 0.68})`
-        : `rgba(56, 189, 248, ${0.22 + shimmer * 0.68})`;
-      ctx.beginPath();
-      ctx.arc(px, py, 1.8, 0, Math.PI * 2);
-      ctx.fill();
+      if (orb === '2p' && s.even) {
+        violetPts[bucket].push(px, py);
+      } else {
+        bluePts[bucket].push(px, py);
+      }
     }
 
-    // Núcleo diminuto no centro
+    const flushBuckets = (groups, styles) => {
+      for (let b = 0; b < 4; b += 1) {
+        const arr = groups[b];
+        if (arr.length === 0) continue;
+        ctx.fillStyle = styles[b];
+        ctx.beginPath();
+        for (let i = 0; i < arr.length; i += 2) {
+          const x = arr[i];
+          const y = arr[i + 1];
+          ctx.moveTo(x + 1.8, y);
+          ctx.arc(x, y, 1.8, 0, Math.PI * 2);
+        }
+        ctx.fill();
+      }
+    };
+
+    flushBuckets(bluePts, BLUE_BUCKETS);
+    if (orb === '2p') flushBuckets(violetPts, VIOLET_BUCKETS);
+
     ctx.fillStyle = '#ef4444';
     ctx.beginPath();
     ctx.arc(CX, CY, 6.5, 0, Math.PI * 2);
@@ -451,6 +505,9 @@ function drawScene(ctx, state, t) {
 }
 
 export function atoms({ form, visual, result, example }) {
+  const can3D = isWebGL2Available();
+  const prefer2D = getQualityProfile().prefer2D || !can3D;
+
   form.innerHTML = `${select('renderMode', 'Visualização', [
     ['3d', '3D Interativo'],
     ['2d', '2D Plano'],
@@ -491,12 +548,13 @@ export function atoms({ form, visual, result, example }) {
     ${resetButton}`;
 
   const { renderMode, model, protons, neutrons, electrons, daltonDemo, cloudOrbital } = form.elements;
+  renderMode.value = prefer2D ? '2d' : '3d';
+
   const builderControls = form.querySelector('#build-controls');
   const bohrControls = form.querySelector('#bohr-controls');
   const daltonControls = form.querySelector('#dalton-controls');
   const thomsonControls = form.querySelector('#thomson-controls');
   const cloudControls = form.querySelector('#cloud-controls');
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
   const animState = {
     mode: 'builder',
@@ -521,6 +579,7 @@ export function atoms({ form, visual, result, example }) {
       <strong id="atom-model-name"></strong>
       <span id="atom-scale-tag" class="lab-badge">Fora de escala</span>
     </div>
+    <p id="atom-fallback-note" class="lab-fallback-note" role="status" hidden></p>
     <div id="atom-3d-host" style="width:100%;height:340px;border-radius:10px;overflow:hidden;cursor:grab"></div>
     <p id="atom-3d-hint" class="lab-note">Arraste para girar o átomo em 3D e role para aproximar ou afastar.</p>
     <div class="atom-stage-wrap" hidden>
@@ -530,16 +589,51 @@ export function atoms({ form, visual, result, example }) {
 
   const host3D = visual.querySelector('#atom-3d-host');
   const hint3D = visual.querySelector('#atom-3d-hint');
+  const fallbackNote = visual.querySelector('#atom-fallback-note');
   const stage2D = visual.querySelector('.atom-stage-wrap');
   const canvas = visual.querySelector('#atom-canvas');
   const ctx = canvas.getContext('2d');
-  const dpr = getCanvasScale(canvas, SIZE, { minScale: 1.75, maxScale: 2 });
-  canvas.width = Math.round(SIZE * dpr);
-  canvas.height = Math.round(SIZE * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  function syncCanvas() {
+    syncCanvasResolution(canvas, ctx, SIZE, SIZE, { minScale: 1 });
+  }
+  syncCanvas();
+
+  function setFallbackMessage(text) {
+    if (!fallbackNote) return;
+    if (text) {
+      fallbackNote.textContent = text;
+      fallbackNote.hidden = false;
+    } else {
+      fallbackNote.textContent = '';
+      fallbackNote.hidden = true;
+    }
+  }
+
+  if (!can3D) {
+    setFallbackMessage('WebGL 2 indisponível neste dispositivo — visualização em modo 2D leve.');
+  } else if (isLightMode()) {
+    setFallbackMessage('Modo leve ativo — iniciando em 2D plano (você pode alternar para 3D quando quiser).');
+  }
+
+  function fallbackTo2D(message) {
+    if (disposed) return;
+    if (atom3d) {
+      atom3d.dispose();
+      atom3d = null;
+    }
+    renderMode.value = '2d';
+    setFallbackMessage(message);
+    update();
+  }
 
   async function ensureAtom3D() {
+    if (!isWebGL2Available()) {
+      fallbackTo2D('WebGL 2 indisponível neste navegador — exibindo visualização em 2D.');
+      return;
+    }
     if (atom3d) {
+      atom3d.setActive(true);
       atom3d.update(animState);
       return;
     }
@@ -548,20 +642,46 @@ export function atoms({ form, visual, result, example }) {
     try {
       const mod = await import('./atom3d.js');
       if (disposed) return;
-      atom3d = mod.mountAtom3D(host3D);
+      atom3d = mod.mountAtom3D(host3D, {
+        onContextLost: () => {
+          fallbackTo2D('O contexto gráfico 3D foi perdido — alternado automaticamente para 2D.');
+        },
+      });
+      if (renderMode.value !== '3d') {
+        atom3d.setActive(false);
+        return;
+      }
+      setFallbackMessage('');
       atom3d.update(animState);
+    } catch {
+      fallbackTo2D('Não foi possível iniciar o modo 3D neste dispositivo — exibindo em 2D.');
     } finally {
       atom3dLoading = false;
     }
   }
 
+  function stop2DLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
   function renderFrame(now) {
-    if (renderMode.value === '3d') return;
-    const t = reduceMotion.matches ? 0.5 : (now - startTime) / 1000;
+    rafId = null;
+    if (disposed || renderMode.value === '3d') return;
+    const reduced = isReducedMotion();
+    const t = reduced ? 0.5 : (now - startTime) / 1000;
     drawScene(ctx, animState, t);
-    if (!reduceMotion.matches) {
+    if (!reduced && !document.hidden) {
       rafId = requestAnimationFrame(renderFrame);
     }
+  }
+
+  function start2DLoop() {
+    stop2DLoop();
+    if (disposed || renderMode.value === '3d') return;
+    renderFrame(performance.now());
   }
 
   function update(event) {
@@ -650,11 +770,13 @@ export function atoms({ form, visual, result, example }) {
       result.textContent = description;
     }
 
-    cancelAnimationFrame(rafId);
+    stop2DLoop();
     if (is3D) {
       ensureAtom3D();
     } else {
-      renderFrame(performance.now());
+      atom3d?.setActive(false);
+      syncCanvas();
+      start2DLoop();
     }
   }
 
@@ -698,7 +820,7 @@ export function atoms({ form, visual, result, example }) {
 
   form.onreset = (event) => {
     event.preventDefault();
-    renderMode.value = '3d';
+    renderMode.value = (getQualityProfile().prefer2D || !isWebGL2Available()) ? '2d' : '3d';
     model.value = 'builder';
     protons.value = '6';
     neutrons.value = '6';
@@ -718,16 +840,42 @@ export function atoms({ form, visual, result, example }) {
     update();
   };
 
+  const onVisibilityChange = () => {
+    if (document.hidden) {
+      stop2DLoop();
+    } else if (renderMode.value === '2d') {
+      start2DLoop();
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  const canvasRo = createSafeResizeObserver(canvas, () => {
+    if (renderMode.value === '2d' && canvas.clientWidth > 0) {
+      syncCanvas();
+      if (isReducedMotion()) renderFrame(performance.now());
+    }
+  });
+
   const stopTheme = onThemeChange(() => {
-    if (renderMode.value === '2d' && reduceMotion.matches) renderFrame(performance.now());
+    if (renderMode.value === '2d' && isReducedMotion()) renderFrame(performance.now());
+  });
+
+  const stopPerf = onPerfChange(() => {
+    if (renderMode.value === '2d') {
+      syncCanvas();
+      start2DLoop();
+    }
   });
 
   update();
 
   return () => {
     disposed = true;
-    cancelAnimationFrame(rafId);
+    stop2DLoop();
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    canvasRo.disconnect();
     atom3d?.dispose();
     stopTheme();
+    stopPerf();
   };
 }

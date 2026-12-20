@@ -3,12 +3,19 @@
  * Só executa o loop de animação enquanto o painel de prévia está visível.
  */
 
-import earthDayUrl from '../simulations/eclipses/assets/textures/earth_day.jpg';
-import moonUrl from '../simulations/eclipses/assets/textures/moon.jpg';
-import { getCanvasScale } from '../shared/ui/canvasDpr.js';
+import earthPreviewUrl from './assets/earth-preview.webp';
+import moonPreviewUrl from './assets/moon-preview.webp';
+import { createSafeResizeObserver, getCanvasScale } from '../shared/ui/canvasDpr.js';
+import {
+  getQualityProfile,
+  isLightMode,
+  isReducedMotion,
+  onPerfChange,
+} from '../shared/ui/performanceTier.js';
 
 const W = 480;
 const H = 360;
+const STATIC_T = 1.2;
 
 const STARS = Array.from({ length: 54 }, (_, i) => ({
   x: (i * 97 + 13) % W,
@@ -17,19 +24,34 @@ const STARS = Array.from({ length: 54 }, (_, i) => ({
   a: 0.16 + (i % 5) * 0.11,
 }));
 
-const earthTexture = typeof Image !== 'undefined' ? new Image() : null;
-const moonTexture = typeof Image !== 'undefined' ? new Image() : null;
+let earthTexture = null;
+let moonTexture = null;
 const textureListeners = new Set();
 
-if (earthTexture) {
-  earthTexture.decoding = 'async';
-  earthTexture.onload = () => textureListeners.forEach((cb) => cb());
-  earthTexture.src = earthDayUrl;
+function notifyTextureListeners() {
+  textureListeners.forEach((cb) => cb());
 }
-if (moonTexture) {
-  moonTexture.decoding = 'async';
-  moonTexture.onload = () => textureListeners.forEach((cb) => cb());
-  moonTexture.src = moonUrl;
+
+function getEarthTexture() {
+  if (earthTexture) return earthTexture;
+  if (typeof Image === 'undefined') return null;
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = notifyTextureListeners;
+  img.src = earthPreviewUrl;
+  earthTexture = img;
+  return earthTexture;
+}
+
+function getMoonTexture() {
+  if (moonTexture) return moonTexture;
+  if (typeof Image === 'undefined') return null;
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = notifyTextureListeners;
+  img.src = moonPreviewUrl;
+  moonTexture = img;
+  return moonTexture;
 }
 
 function drawBg(ctx, withStars = false) {
@@ -63,15 +85,16 @@ function drawTexturedEarth(ctx, R, t, sunOnRight = true) {
   ctx.arc(0, 0, R, 0, Math.PI * 2);
   ctx.clip();
 
-  if (earthTexture && earthTexture.complete && earthTexture.naturalWidth > 0) {
+  const earthImg = getEarthTexture();
+  if (earthImg && earthImg.complete && earthImg.naturalWidth > 0) {
     // Mapa equiretangular da NASA deslizando continuamente para simular a rotação
     const texH = R * 2.15;
     const texW = texH * 2;
     const scroll = ((t * 14) % texW + texW) % texW;
     const drawY = -texH / 2;
-    ctx.drawImage(earthTexture, -scroll, drawY, texW, texH);
-    ctx.drawImage(earthTexture, texW - scroll, drawY, texW, texH);
-    ctx.drawImage(earthTexture, -texW - scroll, drawY, texW, texH);
+    ctx.drawImage(earthImg, -scroll, drawY, texW, texH);
+    ctx.drawImage(earthImg, texW - scroll, drawY, texW, texH);
+    ctx.drawImage(earthImg, -texW - scroll, drawY, texW, texH);
   } else {
     const fallback = ctx.createRadialGradient(sunOnRight ? R * 0.3 : -R * 0.3, -R * 0.2, R * 0.12, 0, 0, R);
     fallback.addColorStop(0, '#38bdf8');
@@ -107,8 +130,9 @@ function drawTexturedMoon(ctx, R, sunOnLeft = true) {
   ctx.arc(0, 0, R, 0, Math.PI * 2);
   ctx.clip();
 
-  if (moonTexture && moonTexture.complete && moonTexture.naturalWidth > 0) {
-    ctx.drawImage(moonTexture, -R * 1.15, -R * 1.15, R * 2.3, R * 2.3);
+  const moonImg = getMoonTexture();
+  if (moonImg && moonImg.complete && moonImg.naturalWidth > 0) {
+    ctx.drawImage(moonImg, -R * 1.15, -R * 1.15, R * 2.3, R * 2.3);
   } else {
     ctx.fillStyle = '#e2e8f0';
     ctx.fillRect(-R, -R, R * 2, R * 2);
@@ -869,10 +893,6 @@ function drawOndas(ctx, t) {
   const freq = 0.036 + Math.sin(t * 0.75) * 0.012;
 
   ctx.save();
-  ctx.shadowColor = 'rgba(248, 250, 252, 0.45)';
-  ctx.shadowBlur = 8;
-  ctx.strokeStyle = waveGrad;
-  ctx.lineWidth = 2.4;
   ctx.beginPath();
   for (let x = 28; x <= W - 28; x += 3) {
     const env = Math.sin(((x - 28) / (W - 56)) * Math.PI);
@@ -880,6 +900,11 @@ function drawOndas(ctx, t) {
     if (x === 28) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
+  ctx.strokeStyle = 'rgba(248, 250, 252, 0.22)';
+  ctx.lineWidth = 6.5;
+  ctx.stroke();
+  ctx.strokeStyle = waveGrad;
+  ctx.lineWidth = 2.4;
   ctx.stroke();
   ctx.restore();
 }
@@ -1301,16 +1326,17 @@ function drawFuncoes(ctx, t) {
 
   // Brilho suave da parábola
   ctx.save();
-  ctx.shadowColor = 'rgba(56, 189, 248, 0.55)';
-  ctx.shadowBlur = 12;
-  ctx.strokeStyle = '#38bdf8';
-  ctx.lineWidth = 3;
   ctx.beginPath();
   for (let x = 44; x <= W - 44; x += 3) {
     const y = evalQuad(x - W / 2);
     if (x === 44) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+  ctx.lineWidth = 8;
+  ctx.stroke();
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 3;
   ctx.stroke();
   ctx.restore();
 
@@ -1352,10 +1378,6 @@ function drawPolinomios(ctx, t) {
   const evalPoly = (x) => 0.46 * (x - r1) * (x - r2) * (x - r3);
 
   ctx.save();
-  ctx.shadowColor = 'rgba(167, 139, 250, 0.55)';
-  ctx.shadowBlur = 12;
-  ctx.strokeStyle = '#a78bfa';
-  ctx.lineWidth = 3;
   ctx.beginPath();
   let started = false;
   for (let px = 36; px <= W - 36; px += 3) {
@@ -1372,6 +1394,11 @@ function drawPolinomios(ctx, t) {
       ctx.lineTo(px, py);
     }
   }
+  ctx.strokeStyle = 'rgba(167, 139, 250, 0.22)';
+  ctx.lineWidth = 8;
+  ctx.stroke();
+  ctx.strokeStyle = '#a78bfa';
+  ctx.lineWidth = 3;
   ctx.stroke();
   ctx.restore();
 
@@ -1401,10 +1428,6 @@ function drawExponenciais(ctx, t) {
 
   // Exponencial f(x) = a^x
   ctx.save();
-  ctx.shadowColor = 'rgba(52, 211, 153, 0.45)';
-  ctx.shadowBlur = 10;
-  ctx.strokeStyle = '#34d399';
-  ctx.lineWidth = 2.8;
   ctx.beginPath();
   let pen = false;
   for (let px = 38; px <= W - 38; px += 3) {
@@ -1415,15 +1438,16 @@ function drawExponenciais(ctx, t) {
     if (!pen) { ctx.moveTo(px, py); pen = true; }
     else ctx.lineTo(px, py);
   }
+  ctx.strokeStyle = 'rgba(52, 211, 153, 0.2)';
+  ctx.lineWidth = 7;
+  ctx.stroke();
+  ctx.strokeStyle = '#34d399';
+  ctx.lineWidth = 2.8;
   ctx.stroke();
   ctx.restore();
 
   // Logaritmo g(x) = log_a(x)
   ctx.save();
-  ctx.shadowColor = 'rgba(167, 139, 250, 0.45)';
-  ctx.shadowBlur = 10;
-  ctx.strokeStyle = '#a78bfa';
-  ctx.lineWidth = 2.8;
   ctx.beginPath();
   pen = false;
   for (let py = H - 22; py >= 22; py -= 3) {
@@ -1434,6 +1458,11 @@ function drawExponenciais(ctx, t) {
     if (!pen) { ctx.moveTo(px, py); pen = true; }
     else ctx.lineTo(px, py);
   }
+  ctx.strokeStyle = 'rgba(167, 139, 250, 0.2)';
+  ctx.lineWidth = 7;
+  ctx.stroke();
+  ctx.strokeStyle = '#a78bfa';
+  ctx.lineWidth = 2.8;
   ctx.stroke();
   ctx.restore();
 
@@ -1587,12 +1616,13 @@ function drawAreaPerimetro(ctx, t) {
 
     // Contorno brilhante (representando o perímetro constante)
     ctx.save();
-    ctx.shadowColor = `${color}66`;
-    ctx.shadowBlur = 10;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.roundRect(x, y, rw, rh, 6);
+    ctx.strokeStyle = `${color}30`;
+    ctx.lineWidth = 7;
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.4;
     ctx.stroke();
     ctx.restore();
   };
@@ -1726,9 +1756,16 @@ function drawProbabilidade(ctx, t) {
   ctx.translate(94, 182 + bob);
   ctx.rotate(tilt);
 
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-  ctx.shadowBlur = 18;
-  ctx.shadowOffsetY = 8;
+  // Sombra translúcida leve sob o dado
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+  ctx.beginPath();
+  ctx.roundRect(-41, -33, 82, 82, 19);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+  ctx.beginPath();
+  ctx.roundRect(-38, -31, 76, 76, 16);
+  ctx.fill();
+
   const dieGrad = ctx.createLinearGradient(-40, -40, 40, 40);
   dieGrad.addColorStop(0, '#f8fafc');
   dieGrad.addColorStop(1, '#cbd5e1');
@@ -1737,7 +1774,6 @@ function drawProbabilidade(ctx, t) {
   ctx.roundRect(-38, -38, 76, 76, 16);
   ctx.fill();
 
-  ctx.shadowColor = 'transparent';
   ctx.fillStyle = '#0f172a';
   for (const [px, py] of DICE_PIPS[curr.face - 1]) {
     ctx.beginPath();
@@ -1841,10 +1877,6 @@ function drawEcossistema(ctx, t) {
 
   for (const s of series) {
     ctx.save();
-    ctx.shadowColor = `${s.color}55`;
-    ctx.shadowBlur = 10;
-    ctx.strokeStyle = s.color;
-    ctx.lineWidth = 2.8;
     ctx.beginPath();
     let lastX = 44;
     let lastY = s.base;
@@ -1856,6 +1888,11 @@ function drawEcossistema(ctx, t) {
       lastX = x;
       lastY = y;
     }
+    ctx.strokeStyle = `${s.color}28`;
+    ctx.lineWidth = 7;
+    ctx.stroke();
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 2.8;
     ctx.stroke();
     ctx.restore();
     drawGlowDot(ctx, lastX, lastY, s.color, 4.8);
@@ -1991,12 +2028,44 @@ const RENDERERS = {
   'probabilidade-dados': drawProbabilidade,
 };
 
-export function createPreviewEngine(canvas, { minScale = 2 } = {}) {
+export function createPreviewEngine(
+  canvas,
+  { minScale = 1, maxScale, targetFps = 30 } = {},
+) {
   const ctx = canvas.getContext('2d');
   let appliedScale = 0;
+  let currentId = null;
+  let wantAnimate = false;
+  let rafId = null;
+  let startTime = performance.now();
+  let lastFrameTime = 0;
+  let disposed = false;
+
+  const motionMql =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : null;
+  let reduceMotion = motionMql ? motionMql.matches : isReducedMotion();
+
+  function getEffectiveFps() {
+    if (reduceMotion || isLightMode()) return 0;
+    const profileFps = getQualityProfile().targetFps || 30;
+    const requested = typeof targetFps === 'number' && Number.isFinite(targetFps) ? targetFps : 30;
+    return Math.max(0, Math.min(requested, profileFps, 30));
+  }
+
+  function shouldAnimate() {
+    return !disposed && Boolean(currentId) && wantAnimate && getEffectiveFps() > 0;
+  }
 
   function syncCanvasResolution() {
-    const scale = getCanvasScale(canvas, W, { minScale, maxScale: 2 });
+    if (disposed || !ctx) return false;
+    const profile = getQualityProfile();
+    const effectiveMax =
+      typeof maxScale === 'number' && Number.isFinite(maxScale) && maxScale > 0
+        ? Math.min(maxScale, profile.canvasMaxScale)
+        : profile.canvasMaxScale;
+    const scale = getCanvasScale(canvas, W, { minScale, maxScale: effectiveMax });
     const targetW = Math.round(W * scale);
     const targetH = Math.round(H * scale);
     if (canvas.width !== targetW || canvas.height !== targetH || appliedScale !== scale) {
@@ -2005,75 +2074,151 @@ export function createPreviewEngine(canvas, { minScale = 2 } = {}) {
       canvas.height = targetH;
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
       ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
       return true;
     }
     return false;
   }
 
-  syncCanvasResolution();
+  function cancelLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
 
-  const resizeObserver =
-    typeof ResizeObserver !== 'undefined'
-      ? new ResizeObserver(() => {
-          if (syncCanvasResolution() && currentId && reduceMotion) {
-            drawFrame(performance.now());
-          }
-        })
+  function renderAt(t) {
+    if (disposed || !currentId || !ctx) return;
+    syncCanvasResolution();
+    const render = Object.prototype.hasOwnProperty.call(RENDERERS, currentId)
+      ? RENDERERS[currentId]
       : null;
-  if (resizeObserver) resizeObserver.observe(canvas);
-
-  const reduceMotion =
-    typeof window !== 'undefined' &&
-    window.matchMedia &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  let currentId = null;
-  let rafId = null;
-  let startTime = performance.now();
-
-  function drawFrame(now) {
-    if (!currentId) return;
-    const render = Object.hasOwn(RENDERERS, currentId) ? RENDERERS[currentId] : null;
     if (!render) {
       drawBg(ctx);
       return;
     }
 
-    const t = reduceMotion ? 1.2 : Math.max(0, now - startTime) / 1000;
     ctx.save();
     render(ctx, t);
     ctx.restore();
-    if (!reduceMotion) {
-      rafId = requestAnimationFrame(drawFrame);
+  }
+
+  function tick(now) {
+    rafId = null;
+    if (!shouldAnimate()) return;
+
+    const fps = getEffectiveFps();
+    const frameInterval = 1000 / Math.max(1, fps);
+    if (lastFrameTime === 0 || now - lastFrameTime >= frameInterval - 1) {
+      lastFrameTime = now;
+      const t = Math.max(0, now - startTime) / 1000;
+      renderAt(t);
+    }
+
+    if (shouldAnimate()) {
+      rafId = requestAnimationFrame(tick);
     }
   }
 
+  function handleEnvironmentChange() {
+    if (disposed) return;
+    reduceMotion = motionMql ? motionMql.matches : isReducedMotion();
+    if (!currentId) return;
+
+    const resized = canvas.clientWidth > 0 ? syncCanvasResolution() : false;
+    if (shouldAnimate()) {
+      if (rafId === null) {
+        lastFrameTime = 0;
+        rafId = requestAnimationFrame(tick);
+      }
+    } else {
+      cancelLoop();
+      if (resized || !wantAnimate || reduceMotion || isLightMode()) {
+        renderAt(STATIC_T);
+      }
+    }
+  }
+
+  const resizeObserver = createSafeResizeObserver(canvas, () => {
+    if (disposed || !currentId || canvas.clientWidth <= 0) return;
+    if (syncCanvasResolution() && rafId === null) {
+      renderAt(STATIC_T);
+    }
+  });
+
+  const onMotionChange = () => handleEnvironmentChange();
+  if (motionMql) {
+    if (typeof motionMql.addEventListener === 'function') {
+      motionMql.addEventListener('change', onMotionChange);
+    } else if (typeof motionMql.addListener === 'function') {
+      motionMql.addListener(onMotionChange);
+    }
+  }
+
+  const unsubscribePerf = onPerfChange(handleEnvironmentChange);
+
   const onTextureReady = () => {
-    if (currentId && reduceMotion) {
-      drawFrame(performance.now());
+    if (
+      !disposed &&
+      currentId &&
+      rafId === null &&
+      (currentId === 'eclipses' || currentId === 'solsticios-equinocios')
+    ) {
+      renderAt(STATIC_T);
     }
   };
   textureListeners.add(onTextureReady);
 
   return {
     show(simId) {
+      if (disposed) return;
       const changed = currentId !== simId;
       currentId = simId;
+      wantAnimate = true;
       if (changed) {
         startTime = performance.now();
       }
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
+      cancelLoop();
+
+      if (shouldAnimate()) {
+        const now = performance.now();
+        lastFrameTime = now;
+        renderAt(Math.max(0, now - startTime) / 1000);
+        rafId = requestAnimationFrame(tick);
+      } else {
+        renderAt(STATIC_T);
       }
-      drawFrame(performance.now());
+    },
+    renderStatic(simId) {
+      if (disposed) return;
+      currentId = simId;
+      wantAnimate = false;
+      cancelLoop();
+      renderAt(STATIC_T);
+    },
+    pause() {
+      wantAnimate = false;
+      cancelLoop();
     },
     stop() {
       currentId = null;
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
+      wantAnimate = false;
+      cancelLoop();
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      currentId = null;
+      wantAnimate = false;
+      cancelLoop();
+      resizeObserver.disconnect();
+      textureListeners.delete(onTextureReady);
+      unsubscribePerf();
+      if (motionMql) {
+        if (typeof motionMql.removeEventListener === 'function') {
+          motionMql.removeEventListener('change', onMotionChange);
+        } else if (typeof motionMql.removeListener === 'function') {
+          motionMql.removeListener(onMotionChange);
+        }
       }
     },
   };

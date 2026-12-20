@@ -1,9 +1,12 @@
 import { SIMULATIONS } from '../../shared/data/catalog.js';
 import { initPwa } from '../../shared/pwa/registerPwa.js';
+import { createSafeResizeObserver } from '../../shared/ui/canvasDpr.js';
+import { onPerfChange } from '../../shared/ui/performanceTier.js';
 import { initLabShell, setLabBackTarget, onThemeChange } from '../../shared/ui/theme.js';
 import { clientToMathX, drawGraph } from './graph.js';
 import { format, labs, number } from './models.js';
 
+const hasOwn = Object.prototype.hasOwnProperty;
 const defaultLab = 'funcoes-e-graficos';
 const graph = document.getElementById('graph');
 const parameters = document.getElementById('parameters');
@@ -20,10 +23,14 @@ let activeUpdate = null;
 
 function openLab() {
   const hash = window.location.hash.slice(1);
-  const id = Object.hasOwn(labs, hash) ? hash : defaultLab;
+  const id = hasOwn.call(labs, hash) ? hash : defaultLab;
   const lab = labs[id];
   const simulation = SIMULATIONS.find((item) => item.id === id);
   let reference;
+  let referenceSeq = 0;
+  let lastEquationHtml = null;
+  let lastExpandedHtml = null;
+  let lastObservationsText = null;
   compareButton.hidden = !lab.compare;
 
   document.title = `${simulation.title} — Prisma`;
@@ -32,7 +39,11 @@ function openLab() {
   document.getElementById('lab-description').textContent = simulation.subtitle;
   setLabBackTarget(id);
 
-  function update() {
+  function update(eventOrOpts) {
+    const onlySample =
+      eventOrOpts === 'sample-only' ||
+      (eventOrOpts && eventOrOpts.target && eventOrOpts.target.id === 'sample');
+
     const raw = Object.fromEntries(fields.map(({ control }) => [control.id, control.value]));
     const values = Object.fromEntries(fields.map(({ control, definition }) => [
       control.id,
@@ -40,31 +51,56 @@ function openLab() {
     ]));
 
     for (const { field, control, output, definition, setLabel } of fields) {
-      if (definition.visibleWhen) {
-        const [parameter, value] = definition.visibleWhen;
-        field.hidden = raw[parameter] !== value;
+      if (!onlySample) {
+        if (definition.visibleWhen) {
+          const [parameter, value] = definition.visibleWhen;
+          field.hidden = raw[parameter] !== value;
+        }
+        if (definition.labelBy) {
+          // Rótulo que muda com outro controle (ex.: f(x) = ax + b na afim, ax² + bx + c na quadrática).
+          const [parameter, labels] = definition.labelBy;
+          setLabel(labels[raw[parameter]] ?? definition.label);
+        }
       }
-      if (definition.labelBy) {
-        // Rótulo que muda com outro controle (ex.: f(x) = ax + b na afim, ax² + bx + c na quadrática).
-        const [parameter, labels] = definition.labelBy;
-        setLabel(labels[raw[parameter]] ?? definition.label);
-      }
-      if (output) {
+      if (output && (!onlySample || control.id === 'sample')) {
         output.value = number.format(Number(control.value));
       }
     }
 
     currentModel = lab.model(values);
-    equation.innerHTML = currentModel.equationHtml;
-    if (currentModel.expandedHtml) {
-      expandedEquation.hidden = false;
-      expandedEquation.innerHTML = currentModel.expandedHtml;
-    } else {
-      expandedEquation.hidden = true;
-      expandedEquation.textContent = '';
+
+    const staticParts = [id, String(reference ? referenceSeq : 0)];
+    for (const { control } of fields) {
+      if (control.id !== 'sample') staticParts.push(`${control.id}=${control.value}`);
+    }
+    currentModel.staticKey = staticParts.join('|');
+
+    if (!onlySample || currentModel.equationHtml !== lastEquationHtml) {
+      if (currentModel.equationHtml !== lastEquationHtml) {
+        lastEquationHtml = currentModel.equationHtml;
+        equation.innerHTML = currentModel.equationHtml;
+      }
     }
 
-    observations.textContent = currentModel.observations;
+    const nextExpanded = currentModel.expandedHtml || '';
+    if (!onlySample || nextExpanded !== lastExpandedHtml) {
+      if (nextExpanded !== lastExpandedHtml) {
+        lastExpandedHtml = nextExpanded;
+        if (nextExpanded) {
+          expandedEquation.hidden = false;
+          expandedEquation.innerHTML = nextExpanded;
+        } else {
+          expandedEquation.hidden = true;
+          expandedEquation.textContent = '';
+        }
+      }
+    }
+
+    if (currentModel.observations !== lastObservationsText) {
+      lastObservationsText = currentModel.observations;
+      observations.textContent = currentModel.observations;
+    }
+
     probeReading.textContent = currentModel.reading;
     referenceEquation.hidden = !reference;
     compareButton.textContent = reference ? 'Remover curva guardada' : 'Guardar curva';
@@ -133,7 +169,7 @@ function openLab() {
       const stepBy = (dir) => {
         const next = Math.min(max, Math.max(min, Number(control.value) + dir * step));
         control.value = String(Math.round(next * 1000) / 1000);
-        update();
+        update(fieldId === 'sample' ? 'sample-only' : undefined);
       };
       decBtn.addEventListener('click', () => stepBy(-1));
       incBtn.addEventListener('click', () => stepBy(1));
@@ -159,6 +195,7 @@ function openLab() {
 
   function setParameters(preset = {}) {
     reference = undefined;
+    referenceSeq += 1;
     for (const { control, definition } of fields) {
       control.value = preset[definition.id] ?? definition.initial;
     }
@@ -166,6 +203,7 @@ function openLab() {
   }
 
   compareButton.onclick = () => {
+    referenceSeq += 1;
     reference = reference
       ? undefined
       : {
@@ -180,12 +218,14 @@ function openLab() {
   update();
 }
 
-// Interação direta no plano cartesiano (arrastar para mover x)
+// Interação direta no plano cartesiano (arrastar para mover x) com coalescência via rAF
 let dragging = false;
+let pendingClientX = null;
+let scrubRafId = null;
 
-function scrubSampleFromPointer(event) {
+function applyScrubClientX(clientX) {
   if (!activeSampleControl || !activeUpdate) return;
-  const mathX = clientToMathX(graph, event.clientX);
+  const mathX = clientToMathX(graph, clientX);
   if (mathX === null) return;
   const min = Number(activeSampleControl.min);
   const max = Number(activeSampleControl.max);
@@ -194,28 +234,51 @@ function scrubSampleFromPointer(event) {
   const clamped = Math.min(max, Math.max(min, snapped));
   if (Number(activeSampleControl.value) !== clamped) {
     activeSampleControl.value = String(clamped);
-    activeUpdate();
+    activeUpdate('sample-only');
+  }
+}
+
+function scheduleScrub(clientX) {
+  pendingClientX = clientX;
+  if (scrubRafId !== null) return;
+  scrubRafId = requestAnimationFrame(() => {
+    scrubRafId = null;
+    if (pendingClientX !== null) {
+      const cx = pendingClientX;
+      pendingClientX = null;
+      applyScrubClientX(cx);
+    }
+  });
+}
+
+function stopDrag() {
+  dragging = false;
+  if (scrubRafId !== null) {
+    cancelAnimationFrame(scrubRafId);
+    scrubRafId = null;
+  }
+  if (pendingClientX !== null) {
+    const cx = pendingClientX;
+    pendingClientX = null;
+    applyScrubClientX(cx);
   }
 }
 
 graph.addEventListener('pointerdown', (event) => {
   dragging = true;
   graph.setPointerCapture(event.pointerId);
-  scrubSampleFromPointer(event);
+  applyScrubClientX(event.clientX);
 });
 graph.addEventListener('pointermove', (event) => {
-  if (dragging) scrubSampleFromPointer(event);
+  if (dragging) scheduleScrub(event.clientX);
 });
-graph.addEventListener('pointerup', () => {
-  dragging = false;
-});
-graph.addEventListener('pointercancel', () => {
-  dragging = false;
-});
+graph.addEventListener('pointerup', stopDrag);
+graph.addEventListener('pointercancel', stopDrag);
 
 initLabShell();
 initPwa();
 openLab();
 window.addEventListener('hashchange', openLab);
-onThemeChange(() => drawGraph(graph, currentModel));
-new ResizeObserver(() => drawGraph(graph, currentModel)).observe(graph);
+onThemeChange(() => drawGraph(graph, currentModel, { forceStatic: true }));
+onPerfChange(() => drawGraph(graph, currentModel, { forceStatic: true }));
+createSafeResizeObserver(graph, () => drawGraph(graph, currentModel, { forceStatic: true }));

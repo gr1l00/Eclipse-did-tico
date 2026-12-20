@@ -15,6 +15,38 @@ const ACCENT_MAP = {
   lunar: { color: 'var(--accent-lunar)', soft: 'var(--accent-lunar-soft)' },
 };
 
+function isFullscreenEnabled() {
+  return Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+}
+
+function getFullscreenElement() {
+  return document.fullscreenElement || document.webkitFullscreenElement || null;
+}
+
+function toggleDocumentFullscreen() {
+  if (!isFullscreenEnabled()) return;
+  if (getFullscreenElement()) {
+    const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+    if (typeof exitFn === 'function') {
+      try {
+        Promise.resolve(exitFn.call(document)).catch(() => {});
+      } catch {
+        // Ignora rejeição em navegadores restritivos.
+      }
+    }
+  } else {
+    const root = document.documentElement;
+    const reqFn = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (typeof reqFn === 'function') {
+      try {
+        Promise.resolve(reqFn.call(root)).catch(() => {});
+      } catch {
+        // Ignora rejeição em navegadores restritivos.
+      }
+    }
+  }
+}
+
 export class UIController {
   constructor({ steps, state, callbacks }) {
     this.steps = steps;
@@ -26,6 +58,8 @@ export class UIController {
     this._lastTimelineKey = '';
     this._draggingTimeline = false;
     this._wasPlayingBeforeDrag = false;
+    this._cleanups = [];
+    this._hintTimer = null;
 
     this._cacheElements();
     this._renderStepsList();
@@ -36,8 +70,20 @@ export class UIController {
     this._setupAutoHideHint();
   }
 
+  _addCleanup(fn) {
+    this._cleanups.push(fn);
+  }
+
+  _on(target, type, handler, options) {
+    if (!target) return;
+    target.addEventListener(type, handler, options);
+    this._addCleanup(() => target.removeEventListener(type, handler, options));
+  }
+
   _isCompactViewport() {
-    return window.innerWidth <= 720;
+    const w = window.innerWidth;
+    if (w <= 860) return true;
+    return w <= 1040 && document.documentElement.classList.contains('projector-mode');
   }
 
   _setRailCollapsed(collapsed) {
@@ -53,7 +99,7 @@ export class UIController {
   }
 
   _applyInitialResponsiveState() {
-    // Em celulares, inicia ambos os painéis recolhidos para deixar o globo livre
+    // Em telas compactas, inicia ambos os painéis recolhidos para deixar o globo livre
     if (this._isCompactViewport()) {
       this._setRailCollapsed(true);
       this._setHudHidden(true);
@@ -88,6 +134,7 @@ export class UIController {
       chkLabels: byId('chk-labels'),
 
       btnProjector: byId('btn-projector'),
+      btnFullscreen: byId('btn-fullscreen'),
       btnToggleHud: byId('btn-toggle-hud'),
       rightCards: byId('right-cards'),
 
@@ -185,7 +232,7 @@ export class UIController {
   }
 
   _bindEvents() {
-    // Recolher / abrir roteiro esquerdo (no mobile, exibe um painel por vez)
+    // Recolher / abrir roteiro esquerdo (em telas compactas, exibe um painel por vez)
     this.el.btnCloseRail.addEventListener('click', () => {
       this._setRailCollapsed(true);
     });
@@ -230,7 +277,7 @@ export class UIController {
       this.el.btnLayers.classList.toggle('is-active', willOpen);
     });
 
-    document.addEventListener('click', (e) => {
+    this._on(document, 'click', (e) => {
       if (!this.el.layersPopover.hidden && !e.target.closest('.popover-anchor')) {
         this.el.layersPopover.hidden = true;
         this.el.btnLayers.setAttribute('aria-expanded', 'false');
@@ -254,9 +301,40 @@ export class UIController {
     this.el.btnProjector.addEventListener('click', () => {
       const enabled = document.documentElement.classList.toggle('projector-mode');
       this.el.btnProjector.setAttribute('aria-pressed', String(enabled));
+      if (enabled && this._isCompactViewport() && !this.el.rightCards.hidden) {
+        this._setRailCollapsed(true);
+      }
     });
 
-    // Alternar painel de observação direito (no mobile, fecha o roteiro ao abrir)
+    // Tela cheia (com fallback webkit*)
+    if (this.el.btnFullscreen) {
+      if (!isFullscreenEnabled()) {
+        this.el.btnFullscreen.hidden = true;
+      } else {
+        const syncFs = () => {
+          const active = Boolean(getFullscreenElement());
+          this.el.btnFullscreen.setAttribute('aria-pressed', String(active));
+          this.el.btnFullscreen.classList.toggle('is-active', active);
+        };
+        this._on(this.el.btnFullscreen, 'click', toggleDocumentFullscreen);
+        this._on(document, 'fullscreenchange', syncFs);
+        this._on(document, 'webkitfullscreenchange', syncFs);
+        syncFs();
+      }
+    }
+
+    // Recolhe automaticamente painéis sobrepostos ao estreitar a janela
+    let wasCompact = this._isCompactViewport();
+    this._on(window, 'resize', () => {
+      const isCompact = this._isCompactViewport();
+      if (isCompact && !wasCompact) {
+        this._setRailCollapsed(true);
+        this._setHudHidden(true);
+      }
+      wasCompact = isCompact;
+    });
+
+    // Alternar painel de observação direito (em telas compactas, fecha o roteiro ao abrir)
     this.el.btnToggleHud.addEventListener('click', () => {
       const willHide = !this.el.rightCards.hidden;
       if (!willHide && this._isCompactViewport()) {
@@ -292,15 +370,16 @@ export class UIController {
       this._draggingTimeline = false;
       if (this._wasPlayingBeforeDrag) this.cb.onSetPlaying(true);
     };
-    window.addEventListener('pointerup', endDrag);
-    window.addEventListener('pointercancel', endDrag);
+    this._on(window, 'pointerup', endDrag);
+    this._on(window, 'pointercancel', endDrag);
 
     this.el.tlRange.addEventListener('input', (e) => {
       this.cb.onSetDayOfYear(parseFloat(e.target.value));
     });
 
     // Atalhos de teclado úteis para o professor (respeitando controles nativos focados)
-    window.addEventListener('keydown', (e) => {
+    this._on(window, 'keydown', (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) {
         return;
@@ -314,14 +393,17 @@ export class UIController {
         if (step) this.cb.onSelectStep(step.id);
       } else if (e.key === 'p' || e.key === 'P') {
         this.el.btnProjector.click();
+      } else if ((e.key === 'f' || e.key === 'F') && isFullscreenEnabled()) {
+        e.preventDefault();
+        toggleDocumentFullscreen();
       }
     });
   }
 
   _setupAutoHideHint() {
     const hideHint = () => this.el.orbitHint?.classList.add('is-hidden');
-    window.addEventListener('pointerdown', hideHint, { once: true });
-    setTimeout(hideHint, 9000);
+    this._on(window, 'pointerdown', hideHint, { once: true });
+    this._hintTimer = window.setTimeout(hideHint, 9000);
   }
 
   setActiveCameraBtn(camId) {
@@ -432,5 +514,16 @@ export class UIController {
     }
     this.el.tlDay.textContent = astro.date.label;
     this.el.tlSub.textContent = `Sul: ${astro.southSeason}`;
+  }
+
+  dispose() {
+    if (this._hintTimer !== null) {
+      window.clearTimeout(this._hintTimer);
+      this._hintTimer = null;
+    }
+    for (let i = 0; i < this._cleanups.length; i += 1) {
+      this._cleanups[i]();
+    }
+    this._cleanups = [];
   }
 }

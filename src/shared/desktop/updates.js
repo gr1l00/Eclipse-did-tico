@@ -220,9 +220,38 @@ export function initDesktopUpdates() {
   }
 
   function placePopover() {
+    const margin = 12;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
     const rect = button.getBoundingClientRect();
-    pop.style.top = `${Math.round(rect.bottom + 8)}px`;
-    pop.style.right = `${Math.max(16, Math.round(window.innerWidth - rect.right))}px`;
+
+    pop.style.right = 'auto';
+    pop.style.bottom = 'auto';
+
+    const popRect = pop.getBoundingClientRect();
+    const popW = popRect.width || Math.min(352, Math.max(0, vw - margin * 2));
+    const popH = popRect.height || 0;
+
+    // Alinha à direita do botão, mas mantém esquerda e direita dentro da viewport.
+    let left = rect.right - popW;
+    const maxLeft = Math.max(margin, vw - margin - popW);
+    left = Math.min(Math.max(margin, left), maxLeft);
+
+    // Prefere abrir abaixo do botão; se estourar o limite inferior, tenta acima e depois limita à viewport.
+    let top = rect.bottom + 8;
+    if (popH > 0 && top + popH > vh - margin) {
+      const aboveTop = rect.top - 8 - popH;
+      if (aboveTop >= margin) {
+        top = aboveTop;
+      } else {
+        top = vh - margin - popH;
+      }
+    }
+    const maxTop = Math.max(margin, vh - margin - popH);
+    top = Math.min(Math.max(margin, top), maxTop);
+
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
   }
 
   function openPopover() {
@@ -230,8 +259,8 @@ export function initDesktopUpdates() {
     if (!hasNotes()) return;
     fillPopover(pop, state, showAllChanges);
     popKey = popoverKey();
-    placePopover();
     pop.hidden = false;
+    placePopover();
     pop.scrollTop = 0;
     requestAnimationFrame(() => pop.classList.add('is-open'));
     button.setAttribute('aria-describedby', pop.id);
@@ -248,19 +277,24 @@ export function initDesktopUpdates() {
     else popTimer = setTimeout(hide, 180); // dá tempo de levar o mouse do botão até o popover
   }
 
-  button.addEventListener('mouseenter', openPopover);
+  const canHover =
+    typeof window.matchMedia === 'function' && window.matchMedia('(hover: hover)').matches;
+  if (canHover) {
+    button.addEventListener('mouseenter', openPopover);
+    button.addEventListener('mouseleave', () => closePopover());
+    pop.addEventListener('mouseenter', () => clearTimeout(popTimer));
+    pop.addEventListener('mouseleave', () => closePopover());
+  }
+
   let ignoreNextFocus = false; // Esc devolve o foco ao botão sem reabrir o popover
   button.addEventListener('focus', () => {
     if (ignoreNextFocus) ignoreNextFocus = false;
     else openPopover();
   });
-  button.addEventListener('mouseleave', () => closePopover());
   button.addEventListener('blur', (event) => {
     if (!pop.contains(event.relatedTarget)) closePopover();
   });
-  pop.addEventListener('mouseenter', () => clearTimeout(popTimer));
   pop.addEventListener('focusin', () => clearTimeout(popTimer));
-  pop.addEventListener('mouseleave', () => closePopover());
   pop.addEventListener('focusout', (event) => {
     if (!pop.contains(event.relatedTarget) && event.relatedTarget !== button) closePopover();
   });
@@ -311,6 +345,7 @@ export function initDesktopUpdates() {
       // muda, para não perder foco, rolagem ou um clique no link a cada tique.
       fillPopover(pop, state, showAllChanges);
       popKey = popoverKey();
+      placePopover();
     }
     button.disabled = state.status === 'checking';
 
