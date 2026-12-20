@@ -1,6 +1,7 @@
 import { SIMULATIONS } from '../../shared/data/catalog.js';
 import { initPwa } from '../../shared/pwa/registerPwa.js';
 import { createSafeResizeObserver } from '../../shared/ui/canvasDpr.js';
+import { setMathText } from '../../shared/ui/mathText.js';
 import { onPerfChange } from '../../shared/ui/performanceTier.js';
 import { initLabShell, setLabBackTarget, onThemeChange } from '../../shared/ui/theme.js';
 import { clientToMathX, drawGraph } from './graph.js';
@@ -36,7 +37,7 @@ function openLab() {
   document.title = `${simulation.title} — Prisma`;
   document.getElementById('lab-subject').textContent = `${simulation.discipline} · ${simulation.grade}`;
   document.getElementById('lab-title').textContent = simulation.title;
-  document.getElementById('lab-description').textContent = simulation.subtitle;
+  setMathText(document.getElementById('lab-description'), simulation.subtitle);
   setLabBackTarget(id);
 
   function update(eventOrOpts) {

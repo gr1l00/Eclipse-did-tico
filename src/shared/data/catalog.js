@@ -74,7 +74,7 @@ export const SIMULATIONS = [
   {
     id: 'lancamentos',
     title: 'Lançamento Oblíquo, Vertical e Horizontal',
-    subtitle: 'Compare trajetórias, vetores vₓ e vᵧ, altura máxima e alcance sob diferentes ângulos e gravidades.',
+    subtitle: 'Compare trajetórias, vetores v_x e v_y, altura máxima e alcance sob diferentes ângulos e gravidades.',
     grade: '9º ano',
     grades: ['9º ano'],
     discipline: 'Física',

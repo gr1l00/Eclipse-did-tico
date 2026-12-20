@@ -1,4 +1,5 @@
 import { onThemeChange } from '../../shared/ui/theme.js';
+import { setMathText } from '../../shared/ui/mathText.js';
 import { createSafeResizeObserver, syncCanvasResolution } from '../../shared/ui/canvasDpr.js';
 import {
   getQualityProfile,
@@ -1397,7 +1398,7 @@ function launchLab({ form, visual, result }) {
   ${resetButton}`;
 
   const W = 560;
-  const H = 310;
+  const H = 330;
   visual.innerHTML = `
     <div class="lab-caption">
       <strong id="lan-title">Lançamento Oblíquo</strong>
@@ -1405,15 +1406,15 @@ function launchLab({ form, visual, result }) {
     </div>
     <canvas id="lan-canvas" width="${W}" height="${H}" class="phys-canvas" role="img" aria-label="Simulação de lançamento oblíquo, vertical e horizontal"></canvas>
     <div class="lan-vec-legend" aria-label="Legenda dos vetores de velocidade">
-      <span class="lan-vec-item"><i class="lan-vec-dot" style="background:#34d399"></i><strong>vₓ (verde):</strong> velocidade horizontal — permanece constante no ar.</span>
-      <span class="lan-vec-item"><i class="lan-vec-dot" style="background:#fb7185"></i><strong>vᵧ (vermelho):</strong> velocidade vertical — varia pela gravidade e zera no ponto mais alto.</span>
-      <span class="lan-vec-item"><i class="lan-vec-dot" style="background:#fbbf24"></i><strong>v (amarelo):</strong> velocidade resultante — soma vetorial de vₓ e vᵧ, tangente à trajetória.</span>
+      <div class="lan-vec-item"><i class="lan-vec-dot" style="background:#34d399" aria-hidden="true"></i><span><strong>v<sub>x</sub> (verde):</strong> velocidade horizontal — permanece constante no ar.</span></div>
+      <div class="lan-vec-item"><i class="lan-vec-dot" style="background:#fb7185" aria-hidden="true"></i><span><strong>v<sub>y</sub> (vermelho):</strong> velocidade vertical — varia pela gravidade e zera no ponto mais alto.</span></div>
+      <div class="lan-vec-item"><i class="lan-vec-dot" style="background:#fbbf24" aria-hidden="true"></i><span><strong>v (amarelo):</strong> velocidade resultante — soma vetorial de v<sub>x</sub> e v<sub>y</sub>, tangente à trajetória.</span></div>
     </div>
     <div class="phys-metrics">
       <div class="phys-metric"><span>Tempo de voo</span><strong id="l-time">0,00 s</strong></div>
       <div class="phys-metric"><span>Altura máxima</span><strong id="l-hmax">0,0 m</strong></div>
       <div class="phys-metric"><span>Alcance</span><strong id="l-range">0,0 m</strong></div>
-      <div class="phys-metric"><span>vₓ / vᵧ atuais</span><strong id="l-vel" style="font-variant-numeric:tabular-nums">15,6 / 0,0 m/s</strong></div>
+      <div class="phys-metric"><span>v<sub>x</sub> / v<sub>y</sub> atuais</span><strong id="l-vel" style="font-variant-numeric:tabular-nums">15,6 / 0,0 m/s</strong></div>
     </div>`;
 
   const canvas = visual.querySelector('#lan-canvas');
@@ -1457,13 +1458,16 @@ function launchLab({ form, visual, result }) {
   }
 
   function syncResultText(p, revealApex) {
-    result.textContent = p.type === 'vertical'
-      ? (revealApex
-        ? `No lançamento vertical (90°), toda a velocidade v₀ = ${p.speed} m/s sobe contra a gravidade até parar no topo (Hₘáₓ = ${formatFixed(p.hMax, 1)} m) e retornar ao ponto de lançamento.`
-        : `No lançamento vertical (90°), toda a velocidade v₀ = ${p.speed} m/s sobe contra a gravidade até parar no ponto mais alto e retornar ao ponto de lançamento.`)
-      : p.type === 'horizontal'
-        ? `No lançamento horizontal (0°), a componente vₓ = ${fmt(p.vx)} m/s permanece constante enquanto a gravidade acelera a queda a partir de ${p.height0} m.`
-        : `A velocidade horizontal vₓ (${fmt(p.vx)} m/s, verde) não muda no ar; apenas vᵧ (vermelho) varia pela gravidade. Use Pausar ou 0,25× para ler os valores no ponto mais alto!`;
+    setMathText(
+      result,
+      p.type === 'vertical'
+        ? (revealApex
+          ? `No lançamento vertical (90°), toda a velocidade v_0 = ${p.speed} m/s sobe contra a gravidade até parar no topo (H_máx = ${formatFixed(p.hMax, 1)} m) e retornar ao ponto de lançamento.`
+          : `No lançamento vertical (90°), toda a velocidade v_0 = ${p.speed} m/s sobe contra a gravidade até parar no ponto mais alto e retornar ao ponto de lançamento.`)
+        : p.type === 'horizontal'
+          ? `No lançamento horizontal (0°), a componente v_x = ${fmt(p.vx)} m/s permanece constante enquanto a gravidade acelera a queda a partir de ${p.height0} m.`
+          : `A velocidade horizontal v_x (${fmt(p.vx)} m/s, verde) não muda no ar; apenas v_y (vermelho) varia pela gravidade. Use Pausar ou 0,25× para ler os valores no ponto mais alto!`,
+    );
   }
 
   function getParams() {
@@ -1485,7 +1489,35 @@ function launchLab({ form, visual, result }) {
     return { type, speed, deg, height0, landY, g, vx, vy0, flightTime, apexT, hMax, rangeM };
   }
 
-  function drawVector(x1, y1, dx, dy, color, label = '') {
+  function drawSubText(base, sub, suffix, x, y, { size = 11.5, weight = '700', align = 'center', baseline = 'middle' } = {}) {
+    const mainFont = `${weight} ${size}px system-ui`;
+    const subFont = `${weight} ${Math.round(size * 0.74 * 10) / 10}px system-ui`;
+    ctx.font = mainFont;
+    const baseW = ctx.measureText(base).width;
+    const suffixW = suffix ? ctx.measureText(suffix).width : 0;
+    ctx.font = subFont;
+    const subW = sub ? ctx.measureText(sub).width : 0;
+    const totalW = baseW + subW + suffixW;
+
+    let startX = x;
+    if (align === 'center') startX = x - totalW / 2;
+    else if (align === 'right') startX = x - totalW;
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = baseline;
+    ctx.font = mainFont;
+    ctx.fillText(base, startX, y);
+    if (sub) {
+      ctx.font = subFont;
+      ctx.fillText(sub, startX + baseW, y + size * 0.24);
+    }
+    if (suffix) {
+      ctx.font = mainFont;
+      ctx.fillText(suffix, startX + baseW + subW, y);
+    }
+  }
+
+  function drawVector(x1, y1, dx, dy, color, label = null, labelOffset = null, maxLabelY = H - 30) {
     const len = Math.hypot(dx, dy);
     if (len < 3) return;
     const x2 = x1 + dx;
@@ -1505,12 +1537,11 @@ function launchLab({ form, visual, result }) {
     ctx.closePath();
     ctx.fill();
     if (label && len >= 14) {
-      ctx.font = '700 11.5px system-ui';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const lx = clamp(x2 + Math.cos(ang) * 11, 16, W - 16);
-      const ly = clamp(y2 + Math.sin(ang) * 11, 14, H - 42);
-      ctx.fillText(label, lx, ly);
+      const rawLx = labelOffset ? x2 + labelOffset.dx : x2 + Math.cos(ang) * 12;
+      const rawLy = labelOffset ? y2 + labelOffset.dy : y2 + Math.sin(ang) * 12;
+      const lx = clamp(rawLx, 16, W - 16);
+      const ly = clamp(rawLy, 14, maxLabelY);
+      drawSubText(label.base, label.sub || '', '', lx, ly, { size: 11.5, weight: '700', align: 'center', baseline: 'middle' });
     }
   }
 
@@ -1519,9 +1550,10 @@ function launchLab({ form, visual, result }) {
     ctx.fillRect(0, 0, W, H);
 
     const padL = 50;
-    const padR = 26;
-    const padT = 26;
-    const groundY = H - 36;
+    const padR = 52;
+    const padT = 24;
+    const groundY = H - 62;
+    const axisY = H - 22;
     const plotW = W - padL - padR;
     const plotH = groundY - padT;
 
@@ -1560,8 +1592,8 @@ function launchLab({ form, visual, result }) {
       const px = sx(xm);
       if (px > W - padR + 4) break;
       ctx.moveTo(px, padT);
-      ctx.lineTo(px, groundY);
-      ctx.fillText(`${xm} m`, px, groundY + 7);
+      ctx.lineTo(px, axisY - 5);
+      ctx.fillText(`${xm} m`, px, axisY);
     }
     ctx.stroke();
 
@@ -1628,10 +1660,12 @@ function launchLab({ form, visual, result }) {
       ctx.beginPath();
       ctx.arc(apexX, apexY, 4, 0, Math.PI * 2);
       ctx.fill();
-      ctx.font = '600 11.5px system-ui';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'alphabetic';
-      ctx.fillText(`Hₘáₓ = ${formatFixed(p.hMax, 1)} m`, clamp(apexX, 62, W - 64), Math.max(16, apexY - 10));
+      drawSubText('H', 'máx', ` = ${formatFixed(p.hMax, 1)} m`, clamp(apexX, 62, W - 64), Math.max(16, apexY - 10), {
+        size: 11.5,
+        weight: '600',
+        align: 'center',
+        baseline: 'alphabetic',
+      });
     }
 
     ctx.save();
@@ -1653,13 +1687,17 @@ function launchLab({ form, visual, result }) {
     const px = sx(curX);
     const py = sy(curY);
 
-    const vScale = 1.65;
-    drawVector(px, py, p.vx * vScale, 0, '#34d399', 'vₓ');
-    drawVector(px, py, 0, -curVy * vScale, '#fb7185', 'vᵧ');
+    const vImpact = Math.hypot(p.vx, p.vy0 - p.g * p.flightTime);
+    const vMax = Math.max(p.speed, vImpact, 10);
+    const vScale = Math.min(1.55, 34 / vMax);
+    const maxLabelY = axisY - 10;
+    const vxLabelDy = curVy < -0.5 ? -8 : curVy > 0.5 ? 8 : 0;
+    drawVector(px, py, p.vx * vScale, 0, '#34d399', { base: 'v', sub: 'x' }, { dx: 12, dy: vxLabelDy }, maxLabelY);
+    drawVector(px, py, 0, -curVy * vScale, '#fb7185', { base: 'v', sub: 'y' }, { dx: -13, dy: curVy < 0 ? -2 : 2 }, maxLabelY);
     if (p.vx > 0.5 && Math.abs(curVy) > 0.5) {
-      drawVector(px, py, p.vx * vScale, -curVy * vScale, '#fbbf24', 'v');
+      drawVector(px, py, p.vx * vScale, -curVy * vScale, '#fbbf24', { base: 'v' }, null, maxLabelY);
     } else {
-      drawVector(px, py, p.vx * vScale, -curVy * vScale, '#fbbf24', '');
+      drawVector(px, py, p.vx * vScale, -curVy * vScale, '#fbbf24', null, null, maxLabelY);
     }
 
     ctx.fillStyle = '#e0f2fe';

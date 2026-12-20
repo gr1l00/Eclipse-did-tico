@@ -1,5 +1,6 @@
 import { SIMULATIONS } from '../../shared/data/catalog.js';
 import { initPwa } from '../../shared/pwa/registerPwa.js';
+import { setMathText } from '../../shared/ui/mathText.js';
 import { initLabShell, setLabBackTarget } from '../../shared/ui/theme.js';
 
 const hasOwn = Object.prototype.hasOwnProperty;
@@ -87,7 +88,7 @@ async function openPractice() {
     document.title = `${simulation.title} — Prisma`;
     document.getElementById('lab-subject').textContent = `${simulation.discipline} · ${simulation.grade}`;
     document.getElementById('lab-title').textContent = simulation.title;
-    document.getElementById('lab-intro').textContent = simulation.subtitle;
+    setMathText(document.getElementById('lab-intro'), simulation.subtitle);
   }
   setLabBackTarget(id);
 

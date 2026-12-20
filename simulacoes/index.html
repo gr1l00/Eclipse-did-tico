@@ -2,21 +2,30 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Prisma — Todas as simulações</title>
   <meta
     name="description"
     content="Prisma: catálogo aberto de simulações interativas de Ciências e Matemática para o Ensino Fundamental."
   />
   <meta name="theme-color" content="#ffffff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Prisma" />
   <script>
     (() => {
       try {
         const root = document.documentElement;
         if (localStorage.getItem('prisma-home-theme') === 'dark') {
           root.setAttribute('data-dark-theme', '');
-          const meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.content = '#17171a';
+          const oldMeta = document.querySelector('meta[name="theme-color"]');
+          const nextMeta = document.createElement('meta');
+          nextMeta.name = 'theme-color';
+          nextMeta.content = '#17171a';
+          if (oldMeta) oldMeta.replaceWith(nextMeta);
+          else document.head.appendChild(nextMeta);
+          const statusMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+          if (statusMeta) statusMeta.content = 'black-translucent';
         }
         const perf = localStorage.getItem('prisma:perf-mode');
         if (perf === 'light' || perf === 'full') {
@@ -26,8 +35,6 @@
     })();
   </script>
   <link rel="stylesheet" href="../src/hub/catalog-grid.css" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-title" content="Prisma" />
   <link rel="icon" type="image/svg+xml" href="../icons/favicon.svg" />
   <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="../src/hub/hub.css" />
