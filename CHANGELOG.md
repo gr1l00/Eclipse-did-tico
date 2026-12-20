@@ -7,6 +7,28 @@ e o projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-19
+
+### Added
+
+- Novo botão "Modo leve" em todas as páginas (e no menu Visualização do app desktop), com detecção automática para computadores com menos memória, poucos núcleos ou vídeo por software.
+- Fallback automático para 2D nas simulações híbridas (Átomos, Célula e Estados Físicos) e nova visualização 2D do prisma de dispersão da luz para computadores sem WebGL 2 ou em Modo leve.
+- Botão de Tela Cheia (atalho `F`) nas simulações de Eclipses e Solstícios.
+- Suporte às flags `--safe-mode` e `--software` (e `PRISMA_OFFLINE=1`) no app desktop para compatibilidade com drivers Linux/WebKitGTK antigos, máquinas virtuais e laboratórios sem internet.
+
+### Changed
+
+- Carregamento inicial muito mais leve: pacote web reduzido em 43%, precache inicial do PWA reduzido de 4,1 MiB para 188 KiB, carregamento sob demanda das práticas e da biblioteca 3D, fonte Inter apenas no subconjunto latino e texturas planetárias convertidas para WebP.
+- Catálogo de simulações (`/simulacoes/`) renderiza quadros estáticos e anima apenas o cartão em foco ou sob o cursor, reduzindo drasticamente o uso de CPU e memória.
+- Cenas 3D de Astronomia e Práticas passam a pausar automaticamente quando paradas ou em aba oculta, sem desfoque pesado (`backdrop-filter`) sobre o canvas em Modo leve e com sombras e shaders otimizados.
+- App desktop agora suporta macOS 12 Monterey (antes exigia macOS 13), ajusta a janela inicial à área útil de telas `1366×768` com tamanho mínimo de `640×480` e grava downloads de atualização em arquivo temporário sem reter o instalador na memória RAM.
+
+### Fixed
+
+- Corrigida compatibilidade com navegadores mais antigos de laboratórios escolares (remoção de `Object.hasOwn` e fallback para `ResizeObserver` e tela cheia no Safari).
+- Eliminados vazamentos de memória de vídeo (GPU) ao alternar simulações 3D/2D e pausados loops 3D que seguiam rodando ocultos atrás do modo 2D.
+- Corrigido o atalho `Cmd+H` no macOS (agora `Cmd+Shift+H` volta ao início e `Cmd+[`/`]` navegam no histórico), o estouro da barra superior de Eclipses em projetores `1024×768` e o modo automático da Seleção Natural quando a redução de movimento do sistema está ativa.
+
 ## [0.2.2] - 2026-12-09
 
 ### Fixed
@@ -92,7 +114,8 @@ e o projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 - Versão web instalável (PWA) com funcionamento offline e publicação no GitHub Pages.
 - App desktop para Windows, macOS e Linux, gerado automaticamente a cada tag `v*`.
 
-[Unreleased]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.1.3...v0.2.0
