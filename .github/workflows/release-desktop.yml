@@ -248,9 +248,11 @@ jobs:
           APPIMAGE="$(ls src-tauri/target/release/bundle/appimage/*.AppImage | head -n 1)"
           DEB="$(ls src-tauri/target/release/bundle/deb/*.deb | head -n 1)"
           test -f "${APPIMAGE}.sig" || { echo "::error::Assinatura .sig do AppImage não foi gerada."; exit 1; }
+          test -f "${DEB}.sig" || { echo "::error::Assinatura .sig do pacote .deb não foi gerada."; exit 1; }
           cp "$APPIMAGE" "dist-desktop/Prisma-${VERSION}-linux-x64.AppImage"
           cp "${APPIMAGE}.sig" "dist-desktop/Prisma-${VERSION}-linux-x64.AppImage.sig"
           cp "$DEB" "dist-desktop/Prisma-${VERSION}-linux-x64.deb"
+          cp "${DEB}.sig" "dist-desktop/Prisma-${VERSION}-linux-x64.deb.sig"
           ls -lh dist-desktop
 
       - name: Build Windows installer and portable zip (unsigned PR/check)
@@ -323,8 +325,8 @@ jobs:
           Compress-Archive -Path "$portableDir/*" -DestinationPath "dist-desktop/Prisma-$version-win-x64-portable.zip" -Force
           Get-ChildItem dist-desktop
 
-      - name: Build macOS bundles (arm64 and x64)
-        if: matrix.platform == 'macos'
+      - name: Build macOS bundles (unsigned PR/check)
+        if: matrix.platform == 'macos' && steps.version.outputs.is_release != 'true'
         shell: bash
         env:
           VITE_BASE_PATH: /
@@ -350,6 +352,46 @@ jobs:
 
             cp "$DMG_PATH" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.dmg"
             ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.zip"
+          done
+          ls -lh dist-desktop
+
+      - name: Build macOS bundles (signed release)
+        if: matrix.platform == 'macos' && steps.version.outputs.is_release == 'true'
+        shell: bash
+        env:
+          VITE_BASE_PATH: /
+          VERSION: ${{ steps.version.outputs.version }}
+          EXTRA_ARGS: ${{ steps.updater_cfg.outputs.extra_args }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist-desktop
+
+          for entry in "aarch64-apple-darwin:arm64" "x86_64-apple-darwin:x64"; do
+            TARGET="${entry%%:*}"
+            ARCH="${entry##*:}"
+            echo "Compilando macOS $ARCH ($TARGET)..."
+            # shellcheck disable=SC2086
+            npx tauri build --target "$TARGET" --bundles dmg,app $EXTRA_ARGS
+
+            APP_PATH="src-tauri/target/${TARGET}/release/bundle/macos/Prisma.app"
+            TAR_PATH="${APP_PATH}.tar.gz"
+            DMG_PATH="$(ls src-tauri/target/${TARGET}/release/bundle/dmg/*.dmg | head -n 1)"
+
+            test -d "$APP_PATH"
+            test -f "$TAR_PATH" || { echo "::error::Pacote .app.tar.gz do macOS ($ARCH) não foi gerado."; exit 1; }
+            test -f "${TAR_PATH}.sig" || { echo "::error::Assinatura .sig do macOS ($ARCH) não foi gerada."; exit 1; }
+
+            codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+            info="$(codesign -dv "$APP_PATH" 2>&1)"
+            echo "$info"
+            grep -qx 'Signature=adhoc' <<< "$info"
+
+            cp "$DMG_PATH" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.dmg"
+            ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.zip"
+            cp "$TAR_PATH" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.app.tar.gz"
+            cp "${TAR_PATH}.sig" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.app.tar.gz.sig"
           done
           ls -lh dist-desktop
 
@@ -461,6 +503,10 @@ jobs:
             const required = [
               { key: "windows-x86_64", file: `Prisma-${version}-win-x64-setup.exe` },
               { key: "linux-x86_64", file: `Prisma-${version}-linux-x64.AppImage` },
+              { key: "linux-x86_64-appimage", file: `Prisma-${version}-linux-x64.AppImage` },
+              { key: "linux-x86_64-deb", file: `Prisma-${version}-linux-x64.deb` },
+              { key: "darwin-aarch64", file: `Prisma-${version}-mac-arm64.app.tar.gz` },
+              { key: "darwin-x86_64", file: `Prisma-${version}-mac-x64.app.tar.gz` },
             ];
 
             const platforms = {};

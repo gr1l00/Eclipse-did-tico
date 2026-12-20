@@ -7,6 +7,15 @@ e o projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Added
+
+- Atualização automática pelo próprio app (download com progresso e instalação ao reiniciar) habilitada também no macOS (`.app` em `Aplicativos`) e no pacote `.deb` do Linux, além do instalador do Windows e do `AppImage`.
+
+### Changed
+
+- Aviso de atualização exibe o estado "Instalando atualização…" enquanto o instalador aplica a nova versão, evitando cliques duplicados.
+- Removidos resquícios da antiga versão em Electron (`window.prismaDesktop` e protocolo `app:`).
+
 ## [0.3.0] - 2026-12-19
 
 ### Added

@@ -1,14 +1,14 @@
 // Atualização do app desktop pelas GitHub Releases.
 //
-// Instalação automática funciona no instalador do Windows (NSIS) e no AppImage
-// do Linux quando a chave pública de assinatura está configurada. No macOS
-// (assinatura ad-hoc, sem Developer ID), no .deb, no .zip portátil do Windows
-// e em builds sem chave pública, o app consulta o manifesto estático latest.json
-// (com fallback para a API de releases do GitHub), mostra as novidades e abre a
-// página de download no navegador.
+// Instalação automática funciona no instalador do Windows (NSIS), no macOS (.app
+// instalado fora de /Volumes e sem App Translocation) e no Linux (AppImage e .deb)
+// quando a chave pública de assinatura está configurada. No .zip portátil do Windows,
+// em apps macOS abertos direto do .dmg/App Translocation e em builds sem chave pública,
+// o app consulta o manifesto estático latest.json (com fallback para a API de releases
+// do GitHub), mostra as novidades e abre a página de download no navegador.
 //
 // Estados: idle -> checking -> up-to-date | available | error | unsupported
-//          available -> downloading -> downloaded -> (reinicia)
+//          available -> downloading -> downloaded -> installing -> (reinicia)
 // Falhas de download voltam para "available" com `error` preenchido (permite tentar
 // de novo); falha ao instalar vai para "install-error", cuja saída é a página de releases.
 
@@ -260,6 +260,42 @@ fn is_windows_portable() -> bool {
     false
 }
 
+fn is_macos_updatable_bundle_path(exe_path: &Path) -> bool {
+    let Some(macos_dir) = exe_path.parent() else {
+        return false;
+    };
+    if macos_dir.file_name().and_then(|n| n.to_str()) != Some("MacOS") {
+        return false;
+    }
+    let Some(contents_dir) = macos_dir.parent() else {
+        return false;
+    };
+    if contents_dir.file_name().and_then(|n| n.to_str()) != Some("Contents") {
+        return false;
+    }
+    let Some(bundle_dir) = contents_dir.parent() else {
+        return false;
+    };
+    if !bundle_dir
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("app"))
+    {
+        return false;
+    }
+    if bundle_dir
+        .components()
+        .any(|c| c.as_os_str() == "AppTranslocation")
+    {
+        return false;
+    }
+    // Imagens .dmg montadas ficam em /Volumes/<nome> (somente leitura).
+    if bundle_dir.starts_with("/Volumes") {
+        return false;
+    }
+    true
+}
+
 fn detect_can_auto_install(app: &AppHandle) -> bool {
     if cfg!(debug_assertions) || !has_updater_pubkey(app) {
         return false;
@@ -269,7 +305,17 @@ fn detect_can_auto_install(app: &AppHandle) -> bool {
         return matches!(kind, Some(BundleType::Nsis)) && !is_windows_portable();
     }
     if cfg!(target_os = "linux") {
-        return matches!(kind, Some(BundleType::AppImage)) && std::env::var_os("APPIMAGE").is_some();
+        return match kind {
+            Some(BundleType::AppImage) => std::env::var_os("APPIMAGE").is_some(),
+            Some(BundleType::Deb) => true,
+            _ => false,
+        };
+    }
+    if cfg!(target_os = "macos") {
+        return matches!(kind, Some(BundleType::App))
+            && tauri::utils::platform::current_exe()
+                .map(|exe| is_macos_updatable_bundle_path(&exe))
+                .unwrap_or(false);
     }
     false
 }
@@ -792,7 +838,7 @@ async fn perform_check(app: &AppHandle) -> UpdaterState {
     let (current_version, can_auto_install, should_wait) = {
         let mut guard = manager.state.lock().unwrap_or_else(|e| e.into_inner());
         match guard.status.as_str() {
-            "downloading" | "downloaded" | "install-error" => return guard.clone(),
+            "downloading" | "downloaded" | "installing" | "install-error" => return guard.clone(),
             "checking" => (guard.current_version.clone(), guard.can_auto_install, true),
             _ => {
                 guard.status = "checking".into();
@@ -818,15 +864,24 @@ async fn perform_check(app: &AppHandle) -> UpdaterState {
     }
 
     if can_auto_install {
-        let updater_res = app
+        let updater_builder = app
             .updater_builder()
             .timeout(Duration::from_secs(CHECK_TIMEOUT_SECS))
             .configure_client(|client| {
                 client
                     .connect_timeout(Duration::from_secs(CONNECT_TIMEOUT_SECS))
                     .read_timeout(Duration::from_secs(DOWNLOAD_READ_TIMEOUT_SECS))
+            });
+
+        #[cfg(target_os = "windows")]
+        let updater_builder = {
+            let exit_app = app.clone();
+            updater_builder.on_before_exit(move || {
+                tauri_plugin_single_instance::destroy(&exit_app);
             })
-            .build();
+        };
+
+        let updater_res = updater_builder.build();
 
         match updater_res {
             Ok(updater) => match updater.check().await {
@@ -1096,6 +1151,11 @@ async fn perform_install(app: &AppHandle) {
         return;
     };
 
+    manager.update_state(app, |s| {
+        s.status = "installing".into();
+        s.error.clear();
+    });
+
     let install_result = tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
         let bytes = std::fs::read(temp_file.path()).map_err(|e| e.to_string())?;
         // Remove o arquivo temporário antes de chamar install (no Windows o processo encerra).
@@ -1232,6 +1292,9 @@ pub fn check_from_menu(app: AppHandle) {
             }
             "downloaded" => {
                 prompt_restart(app, current.version);
+                return;
+            }
+            "installing" => {
                 return;
             }
             "install-error" => {
@@ -1455,5 +1518,27 @@ mod tests {
         };
         assert!(!path.exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn validates_macos_updatable_bundle_paths() {
+        assert!(is_macos_updatable_bundle_path(Path::new(
+            "/Applications/Prisma.app/Contents/MacOS/prisma"
+        )));
+        assert!(is_macos_updatable_bundle_path(Path::new(
+            "/Users/bruno/Applications/Prisma.app/Contents/MacOS/prisma"
+        )));
+        assert!(!is_macos_updatable_bundle_path(Path::new(
+            "/Volumes/Prisma/Prisma.app/Contents/MacOS/prisma"
+        )));
+        assert!(!is_macos_updatable_bundle_path(Path::new(
+            "/private/var/folders/aa/bb/T/AppTranslocation/1234/d/Prisma.app/Contents/MacOS/prisma"
+        )));
+        assert!(!is_macos_updatable_bundle_path(Path::new(
+            "/Users/bruno/dev/prisma/src-tauri/target/release/prisma"
+        )));
+        assert!(!is_macos_updatable_bundle_path(Path::new(
+            "/Applications/Prisma/Contents/MacOS/prisma"
+        )));
     }
 }

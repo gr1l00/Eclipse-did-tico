@@ -3,8 +3,6 @@
 const TOAST_ID = 'update-toast';
 
 function resolveDesktopUpdates() {
-  if (window.prismaDesktop?.updates) return window.prismaDesktop.updates;
-
   const invoke = window.__TAURI__?.core?.invoke;
   const listen = window.__TAURI__?.event?.listen;
   if (typeof invoke !== 'function' || typeof listen !== 'function') return null;
@@ -175,7 +173,11 @@ function fillPopover(pop, state, onMore) {
     if (text !== undefined) node.textContent = text;
     return node;
   };
-  const titles = { downloading: 'Baixando atualização…', downloaded: 'Atualização pronta para instalar' };
+  const titles = {
+    downloading: 'Baixando atualização…',
+    downloaded: 'Atualização pronta para instalar',
+    installing: 'Instalando atualização…',
+  };
   const title = titles[state.status] || 'Atualização disponível';
   const nodes = [
     el('p', 'update-pop__title', title),
@@ -208,7 +210,10 @@ export function initDesktopUpdates() {
   let popTimer = 0;
 
   function hasNotes() {
-    return Boolean(state?.notes?.length) && ['available', 'downloading', 'downloaded'].includes(state.status);
+    return (
+      Boolean(state?.notes?.length) &&
+      ['available', 'downloading', 'downloaded', 'installing'].includes(state.status)
+    );
   }
 
   let popKey = '';
@@ -334,7 +339,8 @@ export function initDesktopUpdates() {
 
   function render(next) {
     state = next;
-    const busy = state.status === 'checking' || state.status === 'downloading';
+    const busy =
+      state.status === 'checking' || state.status === 'downloading' || state.status === 'installing';
     button.classList.toggle('is-busy', busy);
     button.classList.toggle('has-update', state.status === 'available' || state.status === 'downloaded');
     // Com novidades, o popover substitui a dica nativa "Verificar atualizações".
@@ -347,7 +353,7 @@ export function initDesktopUpdates() {
       popKey = popoverKey();
       placePopover();
     }
-    button.disabled = state.status === 'checking';
+    button.disabled = state.status === 'checking' || state.status === 'installing';
 
     const key = `${state.status}:${state.version}:${state.error}`;
     const fresh = manual || dismissedFor !== key;
@@ -379,6 +385,10 @@ export function initDesktopUpdates() {
       case 'downloaded':
         if (fresh) showToast(`O Prisma ${state.version} está pronto para instalar.`, 'Reiniciar e atualizar');
         break;
+      case 'installing':
+        dismissedFor = '';
+        showToast('Instalando atualização…');
+        break;
       case 'install-error':
         if (fresh) showToast(state.error, 'Baixar');
         break;
@@ -395,7 +405,12 @@ export function initDesktopUpdates() {
 
   button.addEventListener('click', () => {
     manual = true;
-    if (state && ['available', 'downloading', 'downloaded', 'install-error', 'unsupported'].includes(state.status)) {
+    if (
+      state &&
+      ['available', 'downloading', 'downloaded', 'installing', 'install-error', 'unsupported'].includes(
+        state.status
+      )
+    ) {
       render(state);
       return;
     }
