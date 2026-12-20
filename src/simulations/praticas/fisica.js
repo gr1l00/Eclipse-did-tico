@@ -1,5 +1,12 @@
 import { onThemeChange } from '../../shared/ui/theme.js';
-import { getCanvasScale } from '../../shared/ui/canvasDpr.js';
+import { createSafeResizeObserver, syncCanvasResolution } from '../../shared/ui/canvasDpr.js';
+import {
+  getQualityProfile,
+  isLightMode,
+  isReducedMotion,
+  onPerfChange,
+} from '../../shared/ui/performanceTier.js';
+import { isWebGL2Available } from '../../shared/ui/webgl.js';
 import { bind, clamp, fieldWrap, fmt, range, resetButton, select, setSlider } from './ui.js';
 import './fisica.css';
 
@@ -33,14 +40,12 @@ function opticsLab({ form, visual, result }) {
 
   const canvas = visual.querySelector('#opt-canvas');
   const ctx = canvas.getContext('2d');
-  const dpr = getCanvasScale(canvas, W, { minScale: 1.75, maxScale: 2 });
-  canvas.width = W * dpr;
-  canvas.height = H * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const syncCanvas = () => syncCanvasResolution(canvas, ctx, W, H, { minScale: 1 });
+  syncCanvas();
 
   const { condition, lens, power } = form.elements;
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let rafId = null;
+  let disposed = false;
   const startTime = performance.now();
 
   function computeOptics() {
@@ -64,8 +69,18 @@ function opticsLab({ form, visual, result }) {
     return { cond, lensType, deg, eyeCenterX, eyeRx, eyeRy, retinaX, corneaX, crystalX, lensX, focusX, error };
   }
 
+  function stopLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
   function renderFrame(now) {
-    const t = reduceMotion.matches ? 0.5 : (now - startTime) / 1000;
+    rafId = null;
+    if (disposed) return;
+    const reduced = isReducedMotion();
+    const t = reduced ? 0.5 : (now - startTime) / 1000;
     const o = computeOptics();
     const cy = H / 2;
 
@@ -186,7 +201,12 @@ function opticsLab({ form, visual, result }) {
     ctx.fillStyle = sharp ? '#34d399' : '#fbbf24';
     ctx.fillText('Retina', o.retinaX - 10, H - 22);
 
-    if (!reduceMotion.matches) rafId = requestAnimationFrame(renderFrame);
+    if (!reduced && !document.hidden) rafId = requestAnimationFrame(renderFrame);
+  }
+
+  function startLoop() {
+    stopLoop();
+    renderFrame(performance.now());
   }
 
   function updateUI() {
@@ -211,7 +231,7 @@ function opticsLab({ form, visual, result }) {
       result.textContent = 'Os raios só convergiriam atrás da retina (imagem borrada). Use uma lente convergente (biconvexa) para trazer o foco até a retina.';
     }
 
-    if (reduceMotion.matches) renderFrame(performance.now());
+    if (isReducedMotion()) renderFrame(performance.now());
   }
 
   bind(form, updateUI);
@@ -223,15 +243,36 @@ function opticsLab({ form, visual, result }) {
     updateUI();
   };
 
-  const stopTheme = onThemeChange(() => {
-    if (reduceMotion.matches) renderFrame(performance.now());
+  const onVisibilityChange = () => {
+    if (document.hidden) stopLoop();
+    else startLoop();
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  const ro = createSafeResizeObserver(canvas, () => {
+    if (canvas.clientWidth > 0) {
+      syncCanvas();
+      if (isReducedMotion()) renderFrame(performance.now());
+    }
   });
+  const stopTheme = onThemeChange(() => {
+    if (isReducedMotion()) renderFrame(performance.now());
+  });
+  const stopPerf = onPerfChange(() => {
+    syncCanvas();
+    startLoop();
+  });
+
   updateUI();
-  renderFrame(performance.now());
+  startLoop();
 
   return () => {
-    cancelAnimationFrame(rafId);
+    disposed = true;
+    stopLoop();
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    ro.disconnect();
     stopTheme();
+    stopPerf();
   };
 }
 
@@ -270,21 +311,21 @@ function circuitsLab({ form, visual, result }) {
 
   const canvas = visual.querySelector('#cir-canvas');
   const ctx = canvas.getContext('2d');
-  const dpr = getCanvasScale(canvas, W, { minScale: 1.75, maxScale: 2 });
-  canvas.width = W * dpr;
-  canvas.height = H * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const syncCanvas = () => syncCanvasResolution(canvas, ctx, W, H, { minScale: 1 });
+  syncCanvas();
 
   const { mode, count, voltage, resistance } = form.elements;
   const lampTogglesEl = form.querySelector('#lamp-toggles');
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
   let switchOn = true;
-  let switchAnim = 0; // 0 = fechado, 1 = aberto (interpola suavemente)
+  let switchAnim = 0; // 0 = fechado, 1 = aberto
   let sparkTimer = 0;
   let lampOff = [false, false, false];
+  let renderedLampCount = 0;
+  let lampButtons = [];
   let hitTargets = [];
   let rafId = null;
+  let disposed = false;
   let chargeOffset = 0;
   let lastTime;
 
@@ -337,12 +378,20 @@ function circuitsLab({ form, visual, result }) {
     };
   }
 
-  function renderLampButtons() {
+  function syncLampButtons() {
     const n = Number(count.value);
-    lampTogglesEl.innerHTML = Array.from({ length: n }, (_, idx) => {
-      const off = lampOff[idx];
-      return `<button type="button" data-lamp="${idx}">${off ? `Ligar L${idx + 1}` : `Desligar L${idx + 1}`}</button>`;
-    }).join('');
+    if (n !== renderedLampCount) {
+      renderedLampCount = n;
+      lampTogglesEl.innerHTML = Array.from({ length: n }, (_, idx) =>
+        `<button type="button" data-lamp="${idx}"></button>`).join('');
+      lampButtons = Array.from(lampTogglesEl.querySelectorAll('button[data-lamp]'));
+    }
+    for (let idx = 0; idx < n; idx += 1) {
+      const text = lampOff[idx] ? `Ligar L${idx + 1}` : `Desligar L${idx + 1}`;
+      if (lampButtons[idx] && lampButtons[idx].textContent !== text) {
+        lampButtons[idx].textContent = text;
+      }
+    }
   }
 
   function drawBulb(x, y, idx, lamp) {
@@ -396,17 +445,18 @@ function circuitsLab({ form, visual, result }) {
       totalLen += len;
     }
     const countDots = Math.max(4, Math.floor(totalLen / 52));
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
     for (let i = 0; i < countDots; i += 1) {
       const d = ((chargeOffset * speedFactor + (i * totalLen) / countDots) % totalLen + totalLen) % totalLen;
       const seg = segs.find((s) => d >= s.start && d <= s.start + s.len) || segs[0];
       const u = (d - seg.start) / (seg.len || 1);
       const ex = seg.a[0] + (seg.b[0] - seg.a[0]) * u;
       const ey = seg.a[1] + (seg.b[1] - seg.a[1]) * u;
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
+      ctx.moveTo(ex + 3.6, ey);
       ctx.arc(ex, ey, 3.6, 0, Math.PI * 2);
-      ctx.fill();
     }
+    ctx.fill();
   }
 
   function drawCircuit(c) {
@@ -468,7 +518,6 @@ function circuitsLab({ form, visual, result }) {
       });
     }
 
-    // Fonte (bateria)
     const batX = 210;
     ctx.fillStyle = '#0f172a';
     ctx.strokeStyle = '#60a5fa';
@@ -483,14 +532,12 @@ function circuitsLab({ form, visual, result }) {
     ctx.textBaseline = 'middle';
     ctx.fillText(`${c.V} V`, batX, botY + 0.5);
 
-    // Interruptor com animação suave da alavanca + faísca de contato
     const swX = 358;
     const swLeft = swX - 24;
     const swRight = swX + 24;
     ctx.fillStyle = '#0c1526';
     ctx.fillRect(swLeft - 2, botY - 26, 52, 34);
 
-    // Alavanca articulada girando de 0 rad (fechado) até -0.72 rad (aberto)
     const leverAngle = -switchAnim * 0.72;
     const tipX = swLeft + Math.cos(leverAngle) * 48;
     const tipY = botY + Math.sin(leverAngle) * 48;
@@ -503,20 +550,17 @@ function circuitsLab({ form, visual, result }) {
     ctx.lineTo(tipX, tipY);
     ctx.stroke();
 
-    // Manopla na ponta da alavanca
     ctx.fillStyle = switchAnim < 0.35 ? '#a7f3d0' : '#fecdd3';
     ctx.beginPath();
     ctx.arc(tipX, tipY, 4.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Terminais metálicos
     ctx.fillStyle = '#e2e8f0';
     ctx.beginPath();
     ctx.arc(swLeft, botY, 4.5, 0, Math.PI * 2);
     ctx.arc(swRight, botY, 4.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Faísca rápida ao fechar/abrir o contato
     if (sparkTimer > 0) {
       const a = sparkTimer / 0.22;
       ctx.strokeStyle = `rgba(253, 224, 71, ${a})`;
@@ -533,10 +577,36 @@ function circuitsLab({ form, visual, result }) {
     hitTargets.push({ kind: 'switch', x: swX, y: botY - 4, r: 34 });
   }
 
+  function stopLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    lastTime = undefined;
+  }
+
+  function needsAnimation(c) {
+    if (disposed || document.hidden || isReducedMotion()) return false;
+    const targetAnim = switchOn ? 0 : 1;
+    const leverMoving = Math.abs(targetAnim - switchAnim) >= 0.005;
+    return c.totalI > 0.001 || leverMoving || sparkTimer > 0;
+  }
+
+  function ensureLoop(c) {
+    if (needsAnimation(c)) {
+      if (rafId === null) {
+        lastTime = undefined;
+        rafId = requestAnimationFrame(animate);
+      }
+    } else {
+      stopLoop();
+    }
+  }
+
   function updateUI() {
     setSlider(voltage);
     setSlider(resistance);
-    renderLampButtons();
+    syncLampButtons();
     const c = computeCircuit();
     const kwh = (c.totalP / 1000) * 4 * 30;
 
@@ -575,12 +645,13 @@ function circuitsLab({ form, visual, result }) {
         : `Em paralelo, cada lâmpada recebe ${c.V} V integrais, brilhando mais forte e elevando a corrente total (${fmt(c.totalI)} A).`;
     }
     drawCircuit(c);
+    ensureLoop(c);
   }
 
   function toggleSwitch() {
     switchOn = !switchOn;
-    sparkTimer = 0.22;
-    if (reduceMotion.matches) switchAnim = switchOn ? 0 : 1;
+    sparkTimer = isReducedMotion() ? 0 : 0.22;
+    if (isReducedMotion()) switchAnim = switchOn ? 0 : 1;
     updateUI();
   }
 
@@ -601,6 +672,8 @@ function circuitsLab({ form, visual, result }) {
   });
 
   function animate(now) {
+    rafId = null;
+    if (disposed || document.hidden || isReducedMotion()) return;
     const dt = lastTime === undefined ? 0 : Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
     const targetAnim = switchOn ? 0 : 1;
@@ -609,11 +682,18 @@ function circuitsLab({ form, visual, result }) {
     if (Math.abs(targetAnim - switchAnim) < 0.005) switchAnim = targetAnim;
     if (sparkTimer > 0) sparkTimer = Math.max(0, sparkTimer - dt);
 
-    if (prevClosed !== (switchAnim < 0.35)) updateUI();
+    if (prevClosed !== (switchAnim < 0.35)) {
+      updateUI();
+      return;
+    }
     const c = computeCircuit();
-    if (!reduceMotion.matches) chargeOffset += dt * 75;
+    if (c.totalI > 0.001) chargeOffset += dt * 75;
     drawCircuit(c);
-    if (!reduceMotion.matches) rafId = requestAnimationFrame(animate);
+    if (needsAnimation(c)) {
+      rafId = requestAnimationFrame(animate);
+    } else {
+      lastTime = undefined;
+    }
   }
 
   bind(form, updateUI);
@@ -638,23 +718,218 @@ function circuitsLab({ form, visual, result }) {
     resistance.value = '12';
     switchOn = true;
     switchAnim = 0;
+    sparkTimer = 0;
     lampOff = [false, false, false];
     updateUI();
   };
 
+  const onVisibilityChange = () => {
+    if (document.hidden) stopLoop();
+    else ensureLoop(computeCircuit());
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  const ro = createSafeResizeObserver(canvas, () => {
+    if (canvas.clientWidth > 0) {
+      syncCanvas();
+      drawCircuit(computeCircuit());
+    }
+  });
   const stopTheme = onThemeChange(updateUI);
+  const stopPerf = onPerfChange(() => {
+    syncCanvas();
+    if (isReducedMotion()) {
+      switchAnim = switchOn ? 0 : 1;
+      sparkTimer = 0;
+    }
+    updateUI();
+  });
+
   updateUI();
-  if (!reduceMotion.matches) rafId = requestAnimationFrame(animate);
 
   return () => {
-    cancelAnimationFrame(rafId);
+    disposed = true;
+    stopLoop();
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    ro.disconnect();
     stopTheme();
+    stopPerf();
   };
 }
 
 /* ============================================================================
- * 3. Ondas, Luz, Cores e Espectro Eletromagnético (9º ano) — 2D + Prisma 3D!
+ * 3. Ondas, Luz, Cores e Espectro Eletromagnético (9º ano) — 2D + Prisma 3D/2D
  * ========================================================================== */
+
+const PRISM_2D_MATERIALS = {
+  crown: { n: 1.52, baseDev: 0.42, spread: 0.14, fill: 'rgba(219, 234, 254, 0.18)', edge: '#93c5fd' },
+  flint: { n: 1.66, baseDev: 0.52, spread: 0.23, fill: 'rgba(224, 231, 255, 0.2)', edge: '#a5b4fc' },
+  diamond: { n: 2.42, baseDev: 0.68, spread: 0.36, fill: 'rgba(240, 249, 255, 0.24)', edge: '#e0f2fe' },
+};
+
+const PRISM_2D_SPECTRUM = [
+  { name: 'Vermelho', color: '#ef4444', offset: -1.0 },
+  { name: 'Laranja', color: '#f97316', offset: -0.66 },
+  { name: 'Amarelo', color: '#facc15', offset: -0.33 },
+  { name: 'Verde', color: '#22c55e', offset: 0.0 },
+  { name: 'Ciano', color: '#06b6d4', offset: 0.34 },
+  { name: 'Azul', color: '#3b82f6', offset: 0.68 },
+  { name: 'Violeta', color: '#9333ea', offset: 1.0 },
+];
+
+function drawPrism2D(ctx, W, H, angleDeg, materialKey, t) {
+  const mat = PRISM_2D_MATERIALS[materialKey] || PRISM_2D_MATERIALS.crown;
+
+  ctx.fillStyle = '#070b14';
+  ctx.fillRect(0, 0, W, H);
+
+  // Grade óptica sutil de bancada
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let gx = 40; gx < W; gx += 40) {
+    ctx.moveTo(gx, 12);
+    ctx.lineTo(gx, H - 22);
+  }
+  for (let gy = 30; gy < H - 22; gy += 40) {
+    ctx.moveTo(12, gy);
+    ctx.lineTo(W - 12, gy);
+  }
+  ctx.stroke();
+
+  const cx = 248;
+  const cy = 160;
+  const side = 148;
+  const hTri = (Math.sqrt(3) / 2) * side;
+  const topV = [cx, cy - (2 * hTri) / 3];
+  const leftV = [cx - side / 2, cy + hTri / 3];
+  const rightV = [cx + side / 2, cy + hTri / 3];
+
+  // Anteparo escuro à direita
+  const screenX = W - 64;
+  ctx.fillStyle = '#0f172a';
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(screenX, 34, 16, H - 68, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  // Ponto de entrada na face esquerda do prisma
+  const entryX = cx - 35;
+  const entryY = cy - 12;
+  const normAng = (angleDeg - 47) / 19; // [-1 .. +1]
+  // No sistema canvas (y cresce para baixo), elevação positiva sobe (dy negativo)
+  const inElev = 0.28 - normAng * 0.32;
+  const incLen = 205;
+  const startX = entryX - Math.cos(inElev) * incLen;
+  const startY = entryY + Math.sin(inElev) * incLen;
+
+  // Feixe incidente branco (halo + núcleo sem shadowBlur)
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(224, 242, 254, 0.25)';
+  ctx.lineWidth = 11;
+  ctx.beginPath();
+  ctx.moveTo(startX, startY);
+  ctx.lineTo(entryX, entryY);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(startX, startY);
+  ctx.lineTo(entryX, entryY);
+  ctx.stroke();
+
+  // Fótons viajando no feixe branco
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  for (let i = 0; i < 4; i += 1) {
+    const u = (t * 0.65 + i / 4) % 1;
+    const px = startX + (entryX - startX) * u;
+    const py = startY + (entryY - startY) * u;
+    ctx.moveTo(px + 2.6, py);
+    ctx.arc(px, py, 2.6, 0, Math.PI * 2);
+  }
+  ctx.fill();
+
+  // Dispersão das 7 faixas do espectro
+  const angleFactor = 1 + Math.abs(normAng) * 0.22;
+  const centerDev = mat.baseDev * angleFactor - normAng * 0.14;
+  const halfFan = mat.spread * (0.88 + Math.abs(normAng) * 0.28);
+
+  const hitPoints = [];
+  for (const band of PRISM_2D_SPECTRUM) {
+    const internalAngle = inElev * 0.3 - 0.08 - band.offset * mat.spread * 0.45;
+    const exitX = cx + 35 + band.offset * 3;
+    const exitY = clamp(entryY - Math.tan(internalAngle) * (exitX - entryX), cy - 52, cy + 40);
+
+    const outAngle = inElev - centerDev - band.offset * halfFan;
+    const dx = screenX - exitX;
+    const hitY = clamp(exitY - Math.tan(outAngle) * dx, 46, H - 46);
+    hitPoints.push({ band, exitX, exitY, hitY });
+
+    // Raio interno translúcido
+    ctx.strokeStyle = band.color;
+    ctx.globalAlpha = 0.48;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(entryX, entryY);
+    ctx.lineTo(exitX, exitY);
+    ctx.stroke();
+
+    // Feixe emergente (halo + núcleo)
+    ctx.globalAlpha = 0.2;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(exitX, exitY);
+    ctx.lineTo(screenX, hitY);
+    ctx.stroke();
+
+    ctx.globalAlpha = 0.92;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(exitX, exitY);
+    ctx.lineTo(screenX, hitY);
+    ctx.stroke();
+
+    // Mancha luminosa no anteparo
+    ctx.globalAlpha = 0.95;
+    ctx.fillStyle = band.color;
+    ctx.fillRect(screenX + 2, hitY - 4.5, 12, 9);
+  }
+  ctx.globalAlpha = 1;
+
+  // Prisma triangular por cima dos raios internos (efeito vidro limpo)
+  ctx.fillStyle = mat.fill;
+  ctx.strokeStyle = mat.edge;
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(topV[0], topV[1]);
+  ctx.lineTo(rightV[0], rightV[1]);
+  ctx.lineTo(leftV[0], leftV[1]);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Rótulos didáticos limpos
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '600 11px system-ui';
+  ctx.textAlign = 'left';
+  ctx.fillText('Luz branca', 18, Math.min(H - 18, startY + 22));
+  ctx.textAlign = 'center';
+  ctx.fillText(`Prisma (n ≈ ${fmt(mat.n)})`, cx, leftV[1] + 22);
+  ctx.fillText('Anteparo', screenX + 8, 24);
+
+  if (hitPoints.length > 0) {
+    ctx.font = '600 10px system-ui';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#fca5a5';
+    ctx.fillText('Vermelho', screenX - 8, Math.max(44, hitPoints[0].hitY - 6));
+    ctx.fillStyle = '#c4b5fd';
+    ctx.fillText('Violeta', screenX - 8, Math.min(H - 34, hitPoints[hitPoints.length - 1].hitY + 12));
+  }
+}
 
 function spectrumBand(freqLevel) {
   if (freqLevel < 15) return { name: 'Ondas de Rádio', color: '#94a3b8', desc: 'Menor frequência e maior comprimento de onda — usadas em rádio AM/FM e TV aberta.' };
@@ -686,12 +961,19 @@ function rgbColorName(r, g, b) {
 }
 
 function wavesLab({ form, visual, result }) {
+  const can3D = isWebGL2Available();
+  const initialPrismView = (getQualityProfile().prefer2D || !can3D) ? '2d' : '3d';
+
   form.innerHTML = `${select('mode', 'Modo de visualização', [
-    ['prism3d', 'Prisma 3D (Decomposição da Luz)'],
+    ['prism3d', 'Prisma (Decomposição da Luz)'],
     ['wave', '2D · Ondas e Espectro Eletromagnético'],
     ['rgb', '2D · Mistura Aditiva de Cores (RGB)'],
   ])}
   <div id="prism-controls">
+    ${select('prismView', 'Visualização do prisma', [
+      ['3d', '3D Interativo'],
+      ['2d', '2D Leve (Canvas)'],
+    ])}
     ${range('angle', 'Ângulo de incidência (°)', 28, 66, 46, 1)}
     ${select('material', 'Material do prisma', [
       ['crown', 'Vidro comum (n ≈ 1,52)'],
@@ -714,11 +996,12 @@ function wavesLab({ form, visual, result }) {
   const H = 310;
   visual.innerHTML = `
     <div class="lab-caption">
-      <strong id="wav-title">Prisma 3D — Dispersão da Luz Branca</strong>
-      <span id="wav-badge" class="lab-badge lab-badge--accent">Interativo 3D</span>
+      <strong id="wav-title">Prisma — Dispersão da Luz Branca</strong>
+      <span id="wav-badge" class="lab-badge lab-badge--accent">Interativo</span>
     </div>
+    <p id="prism-fallback-note" class="lab-fallback-note" role="status" hidden></p>
     <div id="prism-3d-host" class="phys-canvas" style="height:310px;overflow:hidden;position:relative;cursor:grab"></div>
-    <canvas id="wav-canvas" width="${W}" height="${H}" class="phys-canvas" hidden role="img" aria-label="Simulação 2D de ondas eletromagnéticas e mistura RGB"></canvas>
+    <canvas id="wav-canvas" width="${W}" height="${H}" class="phys-canvas" hidden role="img" aria-label="Simulação 2D de prisma, ondas eletromagnéticas e mistura RGB"></canvas>
     <p id="prism-hint" class="lab-note">Arraste sobre a cena para girar o prisma em 3D e role para aproximar ou afastar.</p>
     <div id="rgb-summary" class="phys-rgb-swatch" hidden>
       <div><strong id="rgb-name">Branco</strong><p class="lab-note" id="rgb-code" style="margin:0.15rem 0 0">rgb(255, 255, 255)</p></div>
@@ -727,19 +1010,18 @@ function wavesLab({ form, visual, result }) {
 
   const host3D = visual.querySelector('#prism-3d-host');
   const prismHint = visual.querySelector('#prism-hint');
+  const fallbackNote = visual.querySelector('#prism-fallback-note');
   const canvas = visual.querySelector('#wav-canvas');
   const ctx = canvas.getContext('2d');
-  const dpr = getCanvasScale(canvas, W, { minScale: 1.75, maxScale: 2 });
-  canvas.width = W * dpr;
-  canvas.height = H * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const syncCanvas = () => syncCanvasResolution(canvas, ctx, W, H, { minScale: 1 });
+  syncCanvas();
 
-  const { mode, angle, material, freq, amp, red, green, blue } = form.elements;
+  const { mode, prismView, angle, material, freq, amp, red, green, blue } = form.elements;
+  prismView.value = initialPrismView;
   const prismControls = form.querySelector('#prism-controls');
   const waveControls = form.querySelector('#wave-controls');
   const rgbControls = form.querySelector('#rgb-controls');
   const rgbSummary = visual.querySelector('#rgb-summary');
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
   let prismInstance = null;
   let prismLoading = false;
@@ -747,26 +1029,90 @@ function wavesLab({ form, visual, result }) {
   let rafId = null;
   const startTime = performance.now();
 
+  function setFallbackMessage(text) {
+    if (!fallbackNote) return;
+    if (text) {
+      fallbackNote.textContent = text;
+      fallbackNote.hidden = false;
+    } else {
+      fallbackNote.textContent = '';
+      fallbackNote.hidden = true;
+    }
+  }
+
+  function fallbackPrismTo2D(message) {
+    if (disposed) return;
+    if (prismInstance) {
+      prismInstance.dispose();
+      prismInstance = null;
+    }
+    prismView.value = '2d';
+    setFallbackMessage(message);
+    updateUI();
+  }
+
   async function ensurePrism3D() {
-    if (prismInstance || prismLoading || disposed) return;
+    if (!isWebGL2Available()) {
+      fallbackPrismTo2D('WebGL 2 indisponível neste dispositivo — exibindo prisma em modo 2D leve.');
+      return;
+    }
+    if (prismInstance) {
+      prismInstance.setActive(true);
+      prismInstance.update(Number(angle.value), material.value);
+      return;
+    }
+    if (prismLoading || disposed) return;
     prismLoading = true;
     try {
       const mod = await import('./prism3d.js');
       if (disposed) return;
-      prismInstance = mod.mountPrism3D(host3D);
+      prismInstance = mod.mountPrism3D(host3D, {
+        onContextLost: () => {
+          fallbackPrismTo2D('O contexto gráfico 3D foi perdido — prisma alternado para o modo 2D leve.');
+        },
+      });
+      if (mode.value !== 'prism3d' || prismView.value !== '3d') {
+        prismInstance.setActive(false);
+        return;
+      }
+      setFallbackMessage('');
       prismInstance.update(Number(angle.value), material.value);
+    } catch {
+      fallbackPrismTo2D('Não foi possível iniciar o prisma 3D — exibindo prisma em modo 2D leve.');
     } finally {
       prismLoading = false;
     }
   }
 
-  function render2DFrame(now) {
-    if (mode.value === 'prism3d') return;
-    const t = reduceMotion.matches ? 0 : (now - startTime) / 1000;
-    ctx.fillStyle = '#070b14';
-    ctx.fillRect(0, 0, W, H);
+  function stop2DLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
 
-    if (mode.value === 'wave') {
+  function needs2DAnimation() {
+    if (disposed || document.hidden || isReducedMotion()) return false;
+    if (mode.value === 'rgb') return false;
+    if (mode.value === 'prism3d') return prismView.value === '2d';
+    return mode.value === 'wave';
+  }
+
+  function render2DFrame(now) {
+    rafId = null;
+    if (disposed) return;
+    const m = mode.value;
+    if (m === 'prism3d' && prismView.value === '3d') return;
+
+    const reduced = isReducedMotion();
+    const t = reduced ? 0 : (now - startTime) / 1000;
+
+    if (m === 'prism3d') {
+      drawPrism2D(ctx, W, H, Number(angle.value), material.value, t);
+    } else if (m === 'wave') {
+      ctx.fillStyle = '#070b14';
+      ctx.fillRect(0, 0, W, H);
+
       const fVal = Number(freq.value);
       const aVal = Number(amp.value);
       const band = spectrumBand(fVal);
@@ -784,18 +1130,25 @@ function wavesLab({ form, visual, result }) {
       const k = 0.015 + (fVal / 100) * 0.095;
       const lambdaPx = (2 * Math.PI) / k;
 
+      // Brilho leve em 2 passadas de traço (sem ctx.shadowBlur)
+      const traceWave = () => {
+        ctx.beginPath();
+        for (let x = 28; x <= W - 28; x += 2) {
+          const y = cy - Math.sin(x * k - t * (2.2 + fVal * 0.05)) * aVal;
+          if (x === 28) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      };
+
       ctx.save();
-      ctx.shadowColor = band.color;
-      ctx.shadowBlur = 10;
       ctx.strokeStyle = band.color;
+      ctx.globalAlpha = 0.24;
+      ctx.lineWidth = 8;
+      traceWave();
+      ctx.globalAlpha = 1;
       ctx.lineWidth = 3;
-      ctx.beginPath();
-      for (let x = 28; x <= W - 28; x += 2) {
-        const y = cy - Math.sin(x * k - t * (2.2 + fVal * 0.05)) * aVal;
-        if (x === 28) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
+      traceWave();
       ctx.restore();
 
       const lx1 = 100;
@@ -853,6 +1206,10 @@ function wavesLab({ form, visual, result }) {
       ctx.fillStyle = '#cbd5e1';
       ctx.fillText('UV · Raios X · Gama', barX + barW, barY + barH + 18);
     } else {
+      // Modo RGB é totalmente estático (nunca roda loop 60 fps)
+      ctx.fillStyle = '#070b14';
+      ctx.fillRect(0, 0, W, H);
+
       const r = Math.round((Number(red.value) / 100) * 255);
       const g = Math.round((Number(green.value) / 100) * 255);
       const b = Math.round((Number(blue.value) / 100) * 255);
@@ -881,39 +1238,63 @@ function wavesLab({ form, visual, result }) {
       ctx.fillText(`B ${blue.value}%`, cx, cy + 132);
     }
 
-    if (!reduceMotion.matches) rafId = requestAnimationFrame(render2DFrame);
+    if (needs2DAnimation()) rafId = requestAnimationFrame(render2DFrame);
+  }
+
+  function start2DLoop() {
+    stop2DLoop();
+    render2DFrame(performance.now());
   }
 
   function updateUI() {
     const m = mode.value;
-    const is3D = m === 'prism3d';
+    const isPrism = m === 'prism3d';
+    const isPrism3D = isPrism && prismView.value === '3d';
     const isWave = m === 'wave';
 
-    prismControls.hidden = !is3D;
+    prismControls.hidden = !isPrism;
     waveControls.hidden = !isWave;
     rgbControls.hidden = m !== 'rgb';
-    host3D.hidden = !is3D;
-    prismHint.hidden = !is3D;
-    canvas.hidden = is3D;
+    host3D.hidden = !isPrism3D;
+    prismHint.hidden = !isPrism3D;
+    canvas.hidden = isPrism3D;
     rgbSummary.hidden = m !== 'rgb';
 
     for (const s of [angle, freq, amp, red, green, blue]) setSlider(s);
 
-    if (is3D) {
-      cancelAnimationFrame(rafId);
-      visual.querySelector('#wav-title').textContent = 'Prisma 3D — Dispersão da Luz Branca';
+    if (isPrism) {
+      visual.querySelector('#wav-title').textContent = isPrism3D
+        ? 'Prisma 3D — Dispersão da Luz Branca'
+        : 'Prisma 2D — Dispersão da Luz Branca';
       visual.querySelector('#wav-badge').textContent = `Incidência ${angle.value}°`;
-      ensurePrism3D();
-      if (prismInstance) prismInstance.update(Number(angle.value), material.value);
       result.textContent = 'A luz branca reúne todas as cores do espectro visível. Como cada cor viaja com velocidade levemente diferente dentro do prisma, o violeta desvia mais que o vermelho, formando o arco-íris no anteparo.';
+
+      if (isPrism3D) {
+        stop2DLoop();
+        setFallbackMessage('');
+        ensurePrism3D();
+      } else {
+        prismInstance?.setActive(false);
+        if (!isWebGL2Available()) {
+          setFallbackMessage('WebGL 2 indisponível — prisma exibido em modo 2D leve.');
+        } else {
+          setFallbackMessage('Modo 2D leve ativo para o prisma (altere em "Visualização do prisma" para usar 3D).');
+        }
+        syncCanvas();
+        start2DLoop();
+      }
     } else if (isWave) {
+      prismInstance?.setActive(false);
+      setFallbackMessage('');
       const band = spectrumBand(Number(freq.value));
       visual.querySelector('#wav-title').textContent = 'Onda Eletromagnética';
       visual.querySelector('#wav-badge').textContent = band.name;
       result.textContent = `${band.name}: ${band.desc} Quanto maior a frequência, menor o comprimento de onda (λ).`;
-      cancelAnimationFrame(rafId);
-      render2DFrame(performance.now());
+      syncCanvas();
+      start2DLoop();
     } else {
+      prismInstance?.setActive(false);
+      setFallbackMessage('');
       const r = Math.round((Number(red.value) / 100) * 255);
       const g = Math.round((Number(green.value) / 100) * 255);
       const b = Math.round((Number(blue.value) / 100) * 255);
@@ -924,7 +1305,8 @@ function wavesLab({ form, visual, result }) {
       visual.querySelector('#rgb-code').textContent = `rgb(${r}, ${g}, ${b})`;
       visual.querySelector('#rgb-dot').style.background = `rgb(${r}, ${g}, ${b})`;
       result.textContent = `No modelo aditivo RGB, somar luzes primárias gera cores mais claras: ${name.toLowerCase()}.`;
-      cancelAnimationFrame(rafId);
+      stop2DLoop();
+      syncCanvas();
       render2DFrame(performance.now());
     }
   }
@@ -933,6 +1315,7 @@ function wavesLab({ form, visual, result }) {
   form.onreset = (event) => {
     event.preventDefault();
     mode.value = 'prism3d';
+    prismView.value = (getQualityProfile().prefer2D || !isWebGL2Available()) ? '2d' : '3d';
     angle.value = '46';
     material.value = 'crown';
     freq.value = '56';
@@ -943,16 +1326,38 @@ function wavesLab({ form, visual, result }) {
     updateUI();
   };
 
-  const stopTheme = onThemeChange(() => {
-    if (mode.value !== 'prism3d' && reduceMotion.matches) render2DFrame(performance.now());
+  const onVisibilityChange = () => {
+    if (document.hidden) stop2DLoop();
+    else if (needs2DAnimation()) start2DLoop();
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  const ro = createSafeResizeObserver(canvas, () => {
+    if (!canvas.hidden && canvas.clientWidth > 0) {
+      syncCanvas();
+      render2DFrame(performance.now());
+    }
   });
+  const stopTheme = onThemeChange(() => {
+    if (!canvas.hidden) render2DFrame(performance.now());
+  });
+  const stopPerf = onPerfChange(() => {
+    if (!canvas.hidden) {
+      syncCanvas();
+      start2DLoop();
+    }
+  });
+
   updateUI();
 
   return () => {
     disposed = true;
-    cancelAnimationFrame(rafId);
+    stop2DLoop();
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    ro.disconnect();
     prismInstance?.dispose();
     stopTheme();
+    stopPerf();
   };
 }
 
@@ -1013,14 +1418,11 @@ function launchLab({ form, visual, result }) {
 
   const canvas = visual.querySelector('#lan-canvas');
   const ctx = canvas.getContext('2d');
-  const dpr = getCanvasScale(canvas, W, { minScale: 1.75, maxScale: 2 });
-  canvas.width = W * dpr;
-  canvas.height = H * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const syncCanvas = () => syncCanvasResolution(canvas, ctx, W, H, { minScale: 1 });
+  syncCanvas();
 
   const { launchType, v0, theta, h0, planet, speedRate } = form.elements;
   speedRate.value = '0.5';
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const timeReadoutEl = visual.querySelector('#l-time');
   const hmaxReadoutEl = visual.querySelector('#l-hmax');
   const rangeReadoutEl = visual.querySelector('#l-range');
@@ -1033,8 +1435,13 @@ function launchLab({ form, visual, result }) {
   let apexShownInResult = false;
   let ghosts = [];
   let rafId = null;
+  let disposed = false;
   let lastNow;
   let lastVelUpdate = 0;
+  let lastTimeStr = '';
+  let lastHMaxStr = '';
+  let lastRangeStr = '';
+  let lastVelStr = '';
 
   function formatFixed(v, digits) {
     const clean = Math.abs(v) < 0.5 * 10 ** -digits ? 0 : v;
@@ -1118,7 +1525,6 @@ function launchLab({ form, visual, result }) {
     const plotW = W - padL - padR;
     const plotH = groundY - padT;
 
-    // Escala adaptativa suave para manter trajetória sempre bem enquadrada
     const maxX = Math.max(40, p.rangeM * 1.12, ...ghosts.map((g) => g.rangeM * 1.12));
     const maxY = Math.max(25, p.hMax * 1.18, ...ghosts.map((g) => g.hMax * 1.18));
     const scale = Math.min(plotW / maxX, plotH / maxY);
@@ -1126,24 +1532,22 @@ function launchLab({ form, visual, result }) {
     const sx = (m) => padL + m * scale;
     const sy = (m) => groundY - m * scale;
 
-    // Grade com passo calculado em pixels para os rótulos nunca se sobreporem
     const rawStep = 64 / Math.max(scale, 0.001);
     const niceSteps = [2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
     const stepM = niceSteps.find((s) => s >= rawStep) || Math.ceil(rawStep / 100) * 100;
     const maxGridX = plotW / scale;
     const maxGridY = plotH / scale;
 
-    // Linhas horizontais sutis de referência para leitura da altura
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
     ctx.lineWidth = 1;
+    ctx.beginPath();
     for (let ym = stepM; ym <= maxGridY + 0.001; ym += stepM) {
       const py = sy(ym);
       if (py < padT - 2) break;
-      ctx.beginPath();
       ctx.moveTo(padL, py);
       ctx.lineTo(W - padR, py);
-      ctx.stroke();
     }
+    ctx.stroke();
 
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
     ctx.lineWidth = 1;
@@ -1151,15 +1555,15 @@ function launchLab({ form, visual, result }) {
     ctx.fillStyle = '#cbd5e1';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
+    ctx.beginPath();
     for (let xm = 0; xm <= maxGridX + 0.001; xm += stepM) {
       const px = sx(xm);
       if (px > W - padR + 4) break;
-      ctx.beginPath();
       ctx.moveTo(px, padT);
       ctx.lineTo(px, groundY);
-      ctx.stroke();
       ctx.fillText(`${xm} m`, px, groundY + 7);
     }
+    ctx.stroke();
 
     ctx.strokeStyle = 'rgba(203, 213, 225, 0.72)';
     ctx.lineWidth = 2;
@@ -1168,7 +1572,6 @@ function launchLab({ form, visual, result }) {
     ctx.lineTo(W - 18, groundY);
     ctx.stroke();
 
-    // Plataforma (se h0 > 0) — posicionada sob/antes do ponto de lançamento sem cruzar a trajetória
     if (p.height0 > 0) {
       const platX = p.type === 'vertical' ? padL - 14 : padL - 26;
       const platW = p.type === 'vertical' ? 28 : 26;
@@ -1180,7 +1583,6 @@ function launchLab({ form, visual, result }) {
       ctx.strokeRect(platX, platTop, platW, groundY - platTop);
     }
 
-    // Curvas guardadas (fantasmas para comparação)
     for (const gh of ghosts) {
       ctx.strokeStyle = 'rgba(196, 181, 253, 0.6)';
       ctx.setLineDash([5, 5]);
@@ -1197,14 +1599,12 @@ function launchLab({ form, visual, result }) {
       ctx.setLineDash([]);
     }
 
-    // Posição atual do projétil + progresso da medição
     const curT = clamp(simTime, 0, p.flightTime);
     const curX = p.vx * curT;
     const curY = Math.max(p.landY, p.height0 + p.vy0 * curT - 0.5 * p.g * curT * curT);
     const curVy = p.vy0 - p.g * curT;
     const reachedApex = measured || curT >= p.apexT;
 
-    // Trajetória completa teórica (tracejada) — revelada apenas após o primeiro lançamento concluir
     if (measured) {
       ctx.strokeStyle = 'rgba(56, 189, 248, 0.56)';
       ctx.setLineDash([6, 5]);
@@ -1221,7 +1621,6 @@ function launchLab({ form, visual, result }) {
       ctx.setLineDash([]);
     }
 
-    // Marca de altura máxima (H_máx) — revelada apenas quando o projétil atinge o ápice
     if (reachedApex) {
       const apexX = sx(p.vx * p.apexT);
       const apexY = sy(p.hMax);
@@ -1235,7 +1634,6 @@ function launchLab({ form, visual, result }) {
       ctx.fillText(`Hₘáₓ = ${formatFixed(p.hMax, 1)} m`, clamp(apexX, 62, W - 64), Math.max(16, apexY - 10));
     }
 
-    // Trilha percorrida até o instante atual
     ctx.save();
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 2.8;
@@ -1255,7 +1653,6 @@ function launchLab({ form, visual, result }) {
     const px = sx(curX);
     const py = sy(curY);
 
-    // Vetores velocidade (vx constante verde, vy variável coral, resultante amarelo)
     const vScale = 1.65;
     drawVector(px, py, p.vx * vScale, 0, '#34d399', 'vₓ');
     drawVector(px, py, 0, -curVy * vScale, '#fb7185', 'vᵧ');
@@ -1265,7 +1662,6 @@ function launchLab({ form, visual, result }) {
       drawVector(px, py, p.vx * vScale, -curVy * vScale, '#fbbf24', '');
     }
 
-    // Projétil
     ctx.fillStyle = '#e0f2fe';
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 2.2;
@@ -1274,23 +1670,57 @@ function launchLab({ form, visual, result }) {
     ctx.fill();
     ctx.stroke();
 
-    // Métricas: atualizam ao vivo durante o primeiro lançamento e consolidam ao pousar
+    // Atualiza DOM apenas quando o texto realmente muda
     const shownTime = measured ? p.flightTime : curT;
     const shownHMax = measured || curT >= p.apexT ? p.hMax : Math.max(p.height0, curY);
     const shownRange = measured ? p.rangeM : curX;
-    timeReadoutEl.textContent = `${formatFixed(shownTime, 2)} s`;
-    hmaxReadoutEl.textContent = `${formatFixed(shownHMax, 1)} m`;
-    rangeReadoutEl.textContent = `${formatFixed(shownRange, 1)} m`;
+    const timeStr = `${formatFixed(shownTime, 2)} s`;
+    const hMaxStr = `${formatFixed(shownHMax, 1)} m`;
+    const rangeStr = `${formatFixed(shownRange, 1)} m`;
+    if (timeStr !== lastTimeStr) {
+      lastTimeStr = timeStr;
+      timeReadoutEl.textContent = timeStr;
+    }
+    if (hMaxStr !== lastHMaxStr) {
+      lastHMaxStr = hMaxStr;
+      hmaxReadoutEl.textContent = hMaxStr;
+    }
+    if (rangeStr !== lastRangeStr) {
+      lastRangeStr = rangeStr;
+      rangeReadoutEl.textContent = rangeStr;
+    }
 
     if (p.type === 'vertical' && reachedApex && !apexShownInResult) {
       apexShownInResult = true;
       syncResultText(p, true);
     }
 
-    // Atualiza leitura de velocidade em ritmo legível (~140 ms) ou imediatamente quando pausado
     if (forceVel || !flying || now - lastVelUpdate >= 140) {
       lastVelUpdate = now;
-      velReadoutEl.textContent = `${formatVel(p.vx)} / ${formatVel(curVy)} m/s`;
+      const velStr = `${formatVel(p.vx)} / ${formatVel(curVy)} m/s`;
+      if (velStr !== lastVelStr) {
+        lastVelStr = velStr;
+        velReadoutEl.textContent = velStr;
+      }
+    }
+  }
+
+  function stopLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    lastNow = undefined;
+  }
+
+  function syncLoop() {
+    if (flying && !isReducedMotion() && !document.hidden && !disposed) {
+      if (rafId === null) {
+        lastNow = undefined;
+        rafId = requestAnimationFrame(animate);
+      }
+    } else {
+      stopLoop();
     }
   }
 
@@ -1313,36 +1743,36 @@ function launchLab({ form, visual, result }) {
     visual.querySelector('#lan-title').textContent = `${names[p.type]} (${p.deg}°)`;
     visual.querySelector('#lan-badge').textContent = `g = ${fmt(p.g)} m/s²`;
 
-    measured = reduceMotion.matches;
+    const reduced = isReducedMotion();
+    measured = reduced;
     apexShownInResult = measured;
     syncSaveButton();
     syncResultText(p, measured);
 
-    simTime = reduceMotion.matches ? p.flightTime * 0.45 : 0;
-    flying = true;
+    simTime = reduced ? p.flightTime * 0.45 : 0;
+    flying = !reduced;
     syncPauseButton();
     drawScene(p, performance.now(), true);
+    syncLoop();
   }
 
   function animate(now) {
+    rafId = null;
+    if (disposed || !flying || document.hidden || isReducedMotion()) return;
     const dt = lastNow === undefined ? 0 : Math.min(0.05, (now - lastNow) / 1000);
     lastNow = now;
     const p = getParams();
     const rate = Number(speedRate.value) || 0.5;
-    if (flying && !reduceMotion.matches) {
-      simTime += dt * rate;
-      if (!measured && simTime >= p.flightTime) {
-        measured = true;
-        syncSaveButton();
-      }
-      if (simTime > p.flightTime + 0.8) simTime = 0;
-    } else if (reduceMotion.matches) {
+    simTime += dt * rate;
+    if (!measured && simTime >= p.flightTime) {
       measured = true;
       syncSaveButton();
-      simTime = p.flightTime * 0.45;
     }
+    if (simTime > p.flightTime + 0.8) simTime = 0;
     drawScene(p, now, false);
-    if (!reduceMotion.matches) rafId = requestAnimationFrame(animate);
+    if (flying && !document.hidden && !isReducedMotion()) {
+      rafId = requestAnimationFrame(animate);
+    }
   }
 
   bind(form, updateUI);
@@ -1351,18 +1781,21 @@ function launchLab({ form, visual, result }) {
     if (!btn) return;
     if (btn.dataset.lan === 'fire') {
       const p = getParams();
-      measured = reduceMotion.matches;
+      const reduced = isReducedMotion();
+      measured = reduced;
       apexShownInResult = measured;
       syncSaveButton();
       syncResultText(p, measured);
-      simTime = reduceMotion.matches ? p.flightTime * 0.45 : 0;
-      flying = true;
+      simTime = reduced ? p.flightTime * 0.45 : 0;
+      flying = !reduced;
       syncPauseButton();
       drawScene(p, performance.now(), true);
+      syncLoop();
     } else if (btn.dataset.lan === 'pause') {
       flying = !flying;
       syncPauseButton();
       drawScene(getParams(), performance.now(), true);
+      syncLoop();
     } else if (btn.dataset.lan === 'save') {
       if (!measured) return;
       ghosts.push(getParams());
@@ -1385,13 +1818,34 @@ function launchLab({ form, visual, result }) {
     updateUI();
   };
 
+  const onVisibilityChange = () => {
+    if (document.hidden) stopLoop();
+    else syncLoop();
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  const ro = createSafeResizeObserver(canvas, () => {
+    if (canvas.clientWidth > 0) {
+      syncCanvas();
+      drawScene(getParams(), performance.now(), true);
+    }
+  });
   const stopTheme = onThemeChange(() => drawScene(getParams(), performance.now(), true));
+  const stopPerf = onPerfChange(() => {
+    syncCanvas();
+    drawScene(getParams(), performance.now(), true);
+    syncLoop();
+  });
+
   updateUI();
-  if (!reduceMotion.matches) rafId = requestAnimationFrame(animate);
 
   return () => {
-    cancelAnimationFrame(rafId);
+    disposed = true;
+    stopLoop();
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    ro.disconnect();
     stopTheme();
+    stopPerf();
   };
 }
 

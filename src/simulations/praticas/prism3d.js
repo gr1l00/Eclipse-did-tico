@@ -1,5 +1,18 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { createSafeResizeObserver } from '../../shared/ui/canvasDpr.js';
+import {
+  getQualityProfile,
+  isLightMode,
+  isReducedMotion,
+  onPerfChange,
+} from '../../shared/ui/performanceTier.js';
+import {
+  attachContextLossHandlers,
+  createSafeWebGLRenderer,
+  disposeObject3D,
+  disposeRenderer,
+} from '../../shared/ui/webgl.js';
 
 const SPECTRUM = [
   { name: 'Vermelho', color: 0xef4444, lambdaOffset: -1.0 },
@@ -17,8 +30,10 @@ export const PRISM_MATERIALS = {
   diamond: { label: 'Diamante (n ≈ 2,42)', n: 2.42, baseDev: 0.68, spread: 0.36 },
 };
 
-function makeBeamMesh(color, opacity = 0.92) {
-  const geo = new THREE.CylinderGeometry(1, 1, 1, 12, 1, false);
+const _dir = new THREE.Vector3();
+const _up = new THREE.Vector3(0, 1, 0);
+
+function makeBeamMesh(sharedGeo, color, opacity = 0.92) {
   const mat = new THREE.MeshBasicMaterial({
     color,
     transparent: true,
@@ -26,30 +41,37 @@ function makeBeamMesh(color, opacity = 0.92) {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  return new THREE.Mesh(geo, mat);
+  return new THREE.Mesh(sharedGeo, mat);
 }
 
 function positionBeam(mesh, a, b, radius) {
-  const dir = new THREE.Vector3().subVectors(b, a);
-  const len = dir.length();
+  _dir.subVectors(b, a);
+  const len = _dir.length();
   if (len < 0.001) {
     mesh.visible = false;
     return;
   }
   mesh.visible = true;
-  mesh.position.copy(a).addScaledVector(dir, 0.5);
+  mesh.position.copy(a).addScaledVector(_dir, 0.5);
   mesh.scale.set(radius, len, radius);
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  mesh.quaternion.setFromUnitVectors(_up, _dir.divideScalar(len));
 }
 
 /**
  * Cena Three.js interativa de decomposição da luz branca em um prisma triangular 3D.
- * Funciona de forma nítida e contínua em todos os materiais (vidro comum, cristal flint e diamante)
- * e ângulos de incidência (28° a 66°), sem colapsar os raios por saturação de ângulo crítico.
  */
-export function mountPrism3D(container) {
+export function mountPrism3D(container, options = {}) {
   const width = container.clientWidth || 560;
   const height = 310;
+  const lightInit = isLightMode();
+
+  const safe = createSafeWebGLRenderer(THREE);
+  if (!safe) {
+    throw new Error('WebGL 2 indisponível para a cena do prisma 3D.');
+  }
+  const { renderer } = safe;
+  renderer.setSize(width, height);
+  container.replaceChildren(renderer.domElement);
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x070b14);
@@ -57,13 +79,8 @@ export function mountPrism3D(container) {
   const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
   camera.position.set(0.3, 2.3, 8.2);
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(width, height);
-  container.replaceChildren(renderer.domElement);
-
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true;
+  controls.enableDamping = !isReducedMotion();
   controls.dampingFactor = 0.07;
   controls.enablePan = false;
   controls.minDistance = 4.5;
@@ -82,7 +99,7 @@ export function mountPrism3D(container) {
   grid.position.y = -1.38;
   scene.add(grid);
 
-  // Prisma triangular equilátero translúcido
+  // Prisma triangular equilátero translúcido (sem transmission / segundo render pass)
   const side = 2.35;
   const hTri = (Math.sqrt(3) / 2) * side;
   const shape = new THREE.Shape();
@@ -93,22 +110,28 @@ export function mountPrism3D(container) {
 
   const prismGeo = new THREE.ExtrudeGeometry(shape, {
     depth: 1.75,
-    bevelEnabled: true,
+    bevelEnabled: !lightInit,
     bevelThickness: 0.03,
     bevelSize: 0.03,
     bevelSegments: 2,
   });
   prismGeo.translate(0, 0, -0.875);
 
-  const prismMat = new THREE.MeshPhysicalMaterial({
-    color: 0xdbeafe,
-    transparent: true,
-    opacity: 0.24,
-    roughness: 0.06,
-    metalness: 0.06,
-    transmission: 0.35,
-    side: THREE.DoubleSide,
-  });
+  const prismMat = lightInit
+    ? new THREE.MeshLambertMaterial({
+        color: 0xdbeafe,
+        transparent: true,
+        opacity: 0.24,
+        side: THREE.DoubleSide,
+      })
+    : new THREE.MeshStandardMaterial({
+        color: 0xdbeafe,
+        transparent: true,
+        opacity: 0.24,
+        roughness: 0.08,
+        metalness: 0.06,
+        side: THREE.DoubleSide,
+      });
   const prismMesh = new THREE.Mesh(prismGeo, prismMat);
   scene.add(prismMesh);
 
@@ -117,25 +140,27 @@ export function mountPrism3D(container) {
 
   // Anteparo escuro à direita
   const screenX = 4.25;
-  const screenMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(0.12, 3.0, 2.5),
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85, metalness: 0.1 }),
-  );
+  const screenMat = lightInit
+    ? new THREE.MeshLambertMaterial({ color: 0x0f172a })
+    : new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85, metalness: 0.1 });
+  const screenMesh = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3.0, 2.5), screenMat);
   screenMesh.position.set(screenX, 0.05, 0);
   scene.add(screenMesh);
 
-  // Feixe incidente branco
-  const incidentCore = makeBeamMesh(0xffffff, 0.96);
-  const incidentGlow = makeBeamMesh(0xe0f2fe, 0.28);
+  // Geometrias compartilhadas para feixes e faixas no anteparo
+  const sharedBeamGeo = new THREE.CylinderGeometry(1, 1, 1, lightInit ? 8 : 12, 1, false);
+  const sharedSpotGeo = new THREE.PlaneGeometry(0.22, 1.55);
+
+  const incidentCore = makeBeamMesh(sharedBeamGeo, 0xffffff, 0.96);
+  const incidentGlow = makeBeamMesh(sharedBeamGeo, 0xe0f2fe, 0.28);
   scene.add(incidentCore, incidentGlow);
 
-  // Feixes internos, emergentes e faixas no anteparo
   const spectralMeshes = SPECTRUM.map((band) => {
-    const inside = makeBeamMesh(band.color, 0.48);
-    const outside = makeBeamMesh(band.color, 0.92);
-    const glow = makeBeamMesh(band.color, 0.24);
+    const inside = makeBeamMesh(sharedBeamGeo, band.color, 0.48);
+    const outside = makeBeamMesh(sharedBeamGeo, band.color, 0.92);
+    const glow = makeBeamMesh(sharedBeamGeo, band.color, 0.24);
     const spot = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.22, 1.55),
+      sharedSpotGeo,
       new THREE.MeshBasicMaterial({
         color: band.color,
         transparent: true,
@@ -150,7 +175,7 @@ export function mountPrism3D(container) {
     return { band, inside, outside, glow, spot };
   });
 
-  const photonGeo = new THREE.SphereGeometry(0.05, 10, 10);
+  const photonGeo = new THREE.SphereGeometry(0.05, lightInit ? 6 : 10, lightInit ? 6 : 10);
   const photonMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const photons = Array.from({ length: 5 }, () => {
     const m = new THREE.Mesh(photonGeo, photonMat);
@@ -160,11 +185,33 @@ export function mountPrism3D(container) {
 
   let incidentStart = new THREE.Vector3(-4.1, -0.5, 0);
   const entryPoint = new THREE.Vector3(-0.56, 0.2, 0);
+  const exitPoint = new THREE.Vector3();
+  const hitPoint = new THREE.Vector3();
+
+  let active = true;
+  let contextLost = false;
+  let disposed = false;
+  let rafId = null;
+  const start = performance.now();
+
+  function updatePhotons(t) {
+    for (let idx = 0; idx < photons.length; idx += 1) {
+      const u = (t * 0.65 + idx / photons.length) % 1;
+      photons[idx].position.lerpVectors(incidentStart, entryPoint, u);
+    }
+  }
+
+  function renderOnce(now = performance.now()) {
+    if (disposed || !active || contextLost) return;
+    const t = isReducedMotion() ? 0 : (now - start) / 1000;
+    updatePhotons(t);
+    controls.update();
+    renderer.render(scene, camera);
+  }
 
   function updateRays(angleDeg, materialKey) {
     const matInfo = PRISM_MATERIALS[materialKey] || PRISM_MATERIALS.crown;
 
-    // Cor visual sutil do prisma conforme o material
     prismMat.color.setHex(
       materialKey === 'diamond' ? 0xf0f9ff : materialKey === 'flint' ? 0xe0e7ff : 0xdbeafe,
     );
@@ -172,36 +219,28 @@ export function mountPrism3D(container) {
       materialKey === 'diamond' ? 0xe0f2fe : materialKey === 'flint' ? 0xa5b4fc : 0x93c5fd,
     );
 
-    // Ângulo de entrada visível no plano XY (28° = mais rasante de baixo para cima; 66° = mais horizontal)
-    const normAng = (angleDeg - 47) / 19; // [-1 .. +1]
+    const normAng = (angleDeg - 47) / 19;
     const inElev = 0.28 - normAng * 0.32;
-    const dirIn = new THREE.Vector3(Math.cos(inElev), Math.sin(inElev), 0).normalize();
-    incidentStart = entryPoint.clone().addScaledVector(dirIn, -3.95);
+    const dirIn = _dir.set(Math.cos(inElev), Math.sin(inElev), 0).normalize();
+    incidentStart.copy(entryPoint).addScaledVector(dirIn, -3.95);
 
     positionBeam(incidentCore, incidentStart, entryPoint, 0.044);
     positionBeam(incidentGlow, incidentStart, entryPoint, 0.11);
 
-    // Desvio mínimo próximo a 48°; dispersão cresce com o material (crown < flint < diamond)
-    // e varia suavemente com o ângulo de incidência
     const angleFactor = 1 + Math.abs(normAng) * 0.22;
     const centerDev = matInfo.baseDev * angleFactor - normAng * 0.14;
     const halfFan = matInfo.spread * (0.88 + Math.abs(normAng) * 0.28);
 
-    let minSpotY = Infinity;
-    let maxSpotY = -Infinity;
-
     spectralMeshes.forEach(({ band, inside, outside, glow, spot }) => {
-      // Raio interno levemente inclinado para cada cor (violeta desvia mais para baixo)
       const internalAngle = inElev * 0.3 - 0.08 - band.lambdaOffset * matInfo.spread * 0.45;
       const exitX = 0.56 + band.lambdaOffset * 0.04;
       const exitY = Math.max(-0.56, Math.min(0.88, entryPoint.y + Math.tan(internalAngle) * (exitX - entryPoint.x)));
-      const exitPoint = new THREE.Vector3(exitX, exitY, 0);
+      exitPoint.set(exitX, exitY, 0);
 
-      // Raio emergente saindo em leque colorido nítido até o anteparo
       const outAngle = inElev - centerDev - band.lambdaOffset * halfFan;
       const dx = screenX - 0.08 - exitPoint.x;
       const hitY = Math.max(-1.26, Math.min(1.32, exitPoint.y + Math.tan(outAngle) * dx));
-      const hitPoint = new THREE.Vector3(screenX - 0.08, hitY, 0);
+      hitPoint.set(screenX - 0.08, hitY, 0);
 
       positionBeam(inside, entryPoint, exitPoint, 0.02);
       positionBeam(outside, exitPoint, hitPoint, 0.024);
@@ -211,48 +250,109 @@ export function mountPrism3D(container) {
       spot.rotation.z = Math.PI / 2;
       const bandWidth = Math.max(0.16, Math.min(0.32, (halfFan * dx * 2) / 6.2));
       spot.scale.set(bandWidth / 0.22, 1, 1);
-
-      minSpotY = Math.min(minSpotY, hitY);
-      maxSpotY = Math.max(maxSpotY, hitY);
     });
+
+    if (isReducedMotion()) renderOnce();
 
     const spreadDeg = Math.round(((halfFan * 2 * 180) / Math.PI) * 10) / 10;
     return { spreadDeg, n: matInfo.n };
   }
 
-  let rafId = null;
-  const start = performance.now();
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  function stopLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
 
   function animate(now) {
-    const t = reduceMotion.matches ? 0 : (now - start) / 1000;
-    photons.forEach((p, idx) => {
-      const u = (t * 0.65 + idx / photons.length) % 1;
-      p.position.lerpVectors(incidentStart, entryPoint, u);
-    });
-    controls.update();
-    renderer.render(scene, camera);
+    rafId = null;
+    if (disposed || !active || contextLost || document.hidden || isReducedMotion()) return;
+    renderOnce(now);
     rafId = requestAnimationFrame(animate);
   }
 
-  const ro = new ResizeObserver(() => {
-    const w = container.clientWidth || 560;
+  function syncLoop() {
+    stopLoop();
+    if (disposed || !active || contextLost || document.hidden) return;
+    if (isReducedMotion()) {
+      renderOnce();
+      return;
+    }
+    rafId = requestAnimationFrame(animate);
+  }
+
+  const onControlsChange = () => {
+    if (isReducedMotion()) renderOnce();
+  };
+  controls.addEventListener('change', onControlsChange);
+
+  const onVisibilityChange = () => {
+    if (document.hidden) stopLoop();
+    else syncLoop();
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  const syncSize = () => {
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+    if (!w || !h) return;
     camera.aspect = w / height;
     camera.updateProjectionMatrix();
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, getQualityProfile().maxDpr));
     renderer.setSize(w, height);
+    if (isReducedMotion()) renderOnce();
+  };
+
+  const ro = createSafeResizeObserver(container, syncSize);
+
+  const detachContext = attachContextLossHandlers(renderer.domElement, {
+    container,
+    onLost: (ev) => {
+      contextLost = true;
+      stopLoop();
+      if (typeof options.onContextLost === 'function') options.onContextLost(ev);
+    },
+    onRestored: () => {
+      contextLost = false;
+      syncLoop();
+    },
   });
-  ro.observe(container);
+
+  const stopPerf = onPerfChange((detail) => {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, detail.profile.maxDpr));
+    controls.enableDamping = !detail.reducedMotion;
+    syncLoop();
+  });
 
   updateRays(46, 'crown');
-  rafId = requestAnimationFrame(animate);
+  syncLoop();
 
   return {
+    setActive(nextActive) {
+      const flag = Boolean(nextActive);
+      if (flag === active) return;
+      active = flag;
+      if (!active) {
+        stopLoop();
+      } else {
+        syncSize();
+        syncLoop();
+      }
+    },
     update: updateRays,
     dispose() {
-      cancelAnimationFrame(rafId);
+      disposed = true;
+      active = false;
+      stopLoop();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      controls.removeEventListener('change', onControlsChange);
       ro.disconnect();
+      detachContext();
+      stopPerf();
       controls.dispose();
-      renderer.dispose();
+      disposeObject3D(scene);
+      disposeRenderer(renderer);
       container.replaceChildren();
     },
   };

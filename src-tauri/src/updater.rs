@@ -13,9 +13,10 @@
 // de novo); falha ao instalar vai para "install-error", cuja saída é a página de releases.
 
 use std::error::Error as StdError;
+use std::path::{Path, PathBuf};
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    Mutex,
+    atomic::{AtomicBool, AtomicU64, Ordering},
+    Mutex, OnceLock,
 };
 use std::time::Duration;
 
@@ -37,9 +38,13 @@ const GITHUB_LATEST_RELEASE_API: &str =
     "https://api.github.com/repos/gr1l00/Eclipse-did-tico/releases/latest";
 const BACKGROUND_CHECK_DELAY_SECS: u64 = 10;
 const BACKGROUND_CHECK_INTERVAL_SECS: u64 = 6 * 60 * 60;
+const CONNECT_TIMEOUT_SECS: u64 = 10;
 const CHECK_TIMEOUT_SECS: u64 = 15;
 const DOWNLOAD_READ_TIMEOUT_SECS: u64 = 30;
 const PORTABLE_MARKER_FILE: &str = "prisma-portable.txt";
+
+static REMOTE_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+static NEXT_TEMP_FILE_ID: AtomicU64 = AtomicU64::new(1);
 
 const DOWNLOAD_ERROR: &str = "Falha ao baixar a atualização.";
 const INSTALL_ERROR: &str =
@@ -88,9 +93,50 @@ impl UpdaterState {
     }
 }
 
+struct TempUpdateFile(PathBuf);
+
+impl TempUpdateFile {
+    fn write_new(dir: &Path, bytes: Vec<u8>) -> std::io::Result<Self> {
+        std::fs::create_dir_all(dir)?;
+        let id = NEXT_TEMP_FILE_ID.fetch_add(1, Ordering::Relaxed);
+        let pid = std::process::id();
+        let path = dir.join(format!("prisma-update-{pid}-{id}.bin"));
+        if let Err(err) = std::fs::write(&path, &bytes) {
+            let _ = std::fs::remove_file(&path);
+            return Err(err);
+        }
+        drop(bytes);
+        Ok(Self(path))
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempUpdateFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn update_cache_dir(app: &AppHandle) -> PathBuf {
+    app.path()
+        .app_cache_dir()
+        .unwrap_or_else(|_| std::env::temp_dir().join("prisma"))
+        .join("updater")
+}
+
+fn cleanup_cached_updates(app: &AppHandle) {
+    let dir = update_cache_dir(app);
+    if dir.exists() {
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 struct PendingUpdate {
     update: Update,
-    downloaded_bytes: Option<Vec<u8>>,
+    downloaded_file: Option<TempUpdateFile>,
 }
 
 pub struct UpdaterManager {
@@ -163,6 +209,7 @@ struct GithubRelease {
     prerelease: bool,
 }
 
+#[derive(Debug)]
 enum RemoteCheckError {
     Network(String),
     Other(String),
@@ -227,7 +274,16 @@ fn detect_can_auto_install(app: &AppHandle) -> bool {
     false
 }
 
+fn is_offline_mode() -> bool {
+    std::env::var("PRISMA_OFFLINE")
+        .ok()
+        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+        .unwrap_or(false)
+}
+
 pub fn init(app: &AppHandle) {
+    cleanup_cached_updates(app);
+
     let version = app.package_info().version.to_string();
     let can_auto = detect_can_auto_install(app);
     let manager = app.state::<UpdaterManager>();
@@ -241,7 +297,7 @@ pub fn init(app: &AppHandle) {
         };
     });
 
-    if cfg!(debug_assertions) {
+    if cfg!(debug_assertions) || is_offline_mode() {
         return;
     }
 
@@ -585,22 +641,73 @@ fn ensure_rustls_provider() {
 fn build_remote_client(current_version: &str) -> Result<reqwest::Client, RemoteCheckError> {
     ensure_rustls_provider();
     reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(CHECK_TIMEOUT_SECS))
-        .timeout(Duration::from_secs(CHECK_TIMEOUT_SECS + 5))
+        .connect_timeout(Duration::from_secs(CONNECT_TIMEOUT_SECS))
+        .read_timeout(Duration::from_secs(DOWNLOAD_READ_TIMEOUT_SECS))
+        .timeout(Duration::from_secs(CHECK_TIMEOUT_SECS))
         .user_agent(format!("Prisma/{current_version}"))
         .build()
         .map_err(|e| RemoteCheckError::Other(e.to_string()))
 }
 
+fn get_remote_client(current_version: &str) -> Result<&'static reqwest::Client, RemoteCheckError> {
+    if let Some(client) = REMOTE_CLIENT.get() {
+        return Ok(client);
+    }
+    let client = build_remote_client(current_version)?;
+    Ok(REMOTE_CLIENT.get_or_init(|| client))
+}
+
+fn content_type_is_html(content_type: Option<&str>) -> bool {
+    content_type
+        .map(|ct| {
+            let lower = ct.to_ascii_lowercase();
+            lower.contains("text/html") || lower.contains("application/xhtml")
+        })
+        .unwrap_or(false)
+}
+
+fn looks_like_captive_portal(content_type: Option<&str>, body: &str) -> bool {
+    if content_type_is_html(content_type) {
+        return true;
+    }
+    let prefix: String = body
+        .trim_start()
+        .chars()
+        .take(32)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    prefix.starts_with("<!doctype html")
+        || prefix.starts_with("<html")
+        || prefix.starts_with("<head")
+        || prefix.starts_with("<body")
+        || prefix.starts_with("<script")
+}
+
 async fn check_remote_release_fallback(
     current_version: &str,
 ) -> Result<Option<(String, String)>, RemoteCheckError> {
-    let client = build_remote_client(current_version)?;
+    let client = get_remote_client(current_version)?;
 
     // Tenta primeiro o manifesto estático latest.json (sem limite de 60 req/h por IP NAT escolar).
     match client.get(LATEST_MANIFEST_URL).send().await {
         Ok(resp) if resp.status().is_success() => {
-            if let Ok(manifest) = resp.json::<StaticLatestManifest>().await {
+            let content_type = resp
+                .headers()
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned);
+            if content_type_is_html(content_type.as_deref()) {
+                return Err(RemoteCheckError::Network(
+                    "Portal cativo detectado (HTML em latest.json)".into(),
+                ));
+            }
+            let body = resp.text().await.map_err(reqwest_error_to_check_error)?;
+            if looks_like_captive_portal(content_type.as_deref(), &body) {
+                return Err(RemoteCheckError::Network(
+                    "Portal cativo detectado (HTML em latest.json)".into(),
+                ));
+            }
+            if let Ok(manifest) = serde_json::from_str::<StaticLatestManifest>(&body) {
                 let candidate = manifest
                     .version
                     .trim()
@@ -636,9 +743,28 @@ async fn check_remote_release_fallback(
         )));
     }
 
-    let release: GithubRelease = response
-        .json()
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
+    if content_type_is_html(content_type.as_deref()) {
+        return Err(RemoteCheckError::Network(
+            "Portal cativo detectado (HTML na API do GitHub)".into(),
+        ));
+    }
+
+    let body = response
+        .text()
         .await
+        .map_err(reqwest_error_to_check_error)?;
+    if looks_like_captive_portal(content_type.as_deref(), &body) {
+        return Err(RemoteCheckError::Network(
+            "Portal cativo detectado (HTML na API do GitHub)".into(),
+        ));
+    }
+
+    let release: GithubRelease = serde_json::from_str(&body)
         .map_err(|e| RemoteCheckError::Other(e.to_string()))?;
     if release.draft || release.prerelease {
         return Ok(None);
@@ -697,19 +823,22 @@ async fn perform_check(app: &AppHandle) -> UpdaterState {
             .timeout(Duration::from_secs(CHECK_TIMEOUT_SECS))
             .configure_client(|client| {
                 client
-                    .connect_timeout(Duration::from_secs(CHECK_TIMEOUT_SECS))
+                    .connect_timeout(Duration::from_secs(CONNECT_TIMEOUT_SECS))
                     .read_timeout(Duration::from_secs(DOWNLOAD_READ_TIMEOUT_SECS))
             })
             .build();
 
         match updater_res {
             Ok(updater) => match updater.check().await {
-                Ok(Some(update)) => {
+                Ok(Some(mut update)) => {
+                    // Mantém o timeout total de 15 s só no check do manifesto JSON;
+                    // no download do instalador valem connect_timeout(10 s) e read_timeout(30 s).
+                    update.timeout = None;
                     let version = update.version.clone();
                     let notes = parse_release_notes(update.body.as_deref().unwrap_or(""));
                     *manager.pending.lock().await = Some(PendingUpdate {
                         update,
-                        downloaded_bytes: None,
+                        downloaded_file: None,
                     });
                     manager.finish_check(app, |s| {
                         s.status = "available".into();
@@ -868,19 +997,55 @@ async fn perform_download(app: &AppHandle) -> UpdaterState {
         let mgr = dl_app.state::<UpdaterManager>();
         match result {
             Ok(bytes) => {
-                let version = pending.update.version.clone();
-                pending.downloaded_bytes = Some(bytes);
-                *mgr.pending.lock().await = Some(pending);
+                let cache_dir = update_cache_dir(&dl_app);
+                let write_res = tauri::async_runtime::spawn_blocking(move || {
+                    TempUpdateFile::write_new(&cache_dir, bytes)
+                })
+                .await;
 
-                mgr.update_state(&dl_app, |s| {
-                    s.status = "downloaded".into();
-                    s.version = version.clone();
-                    s.percent = 100;
-                    s.error.clear();
-                });
+                match write_res {
+                    Ok(Ok(temp_file)) => {
+                        let version = pending.update.version.clone();
+                        pending.downloaded_file = Some(temp_file);
+                        *mgr.pending.lock().await = Some(pending);
 
-                if mgr.menu_initiated.swap(false, Ordering::SeqCst) {
-                    prompt_restart(dl_app.clone(), version);
+                        mgr.update_state(&dl_app, |s| {
+                            s.status = "downloaded".into();
+                            s.version = version.clone();
+                            s.percent = 100;
+                            s.error.clear();
+                        });
+
+                        if mgr.menu_initiated.swap(false, Ordering::SeqCst) {
+                            prompt_restart(dl_app.clone(), version);
+                        }
+                    }
+                    Ok(Err(err)) => {
+                        eprintln!("[updater] cache write: {err}");
+                        *mgr.pending.lock().await = Some(pending);
+                        mgr.update_state(&dl_app, |s| {
+                            s.status = "available".into();
+                            s.percent = 0;
+                            s.error = DOWNLOAD_ERROR.into();
+                        });
+
+                        if mgr.menu_initiated.swap(false, Ordering::SeqCst) {
+                            show_warning_dialog(dl_app.clone(), "Atualizações", DOWNLOAD_ERROR);
+                        }
+                    }
+                    Err(err) => {
+                        eprintln!("[updater] cache task: {err}");
+                        *mgr.pending.lock().await = Some(pending);
+                        mgr.update_state(&dl_app, |s| {
+                            s.status = "available".into();
+                            s.percent = 0;
+                            s.error = DOWNLOAD_ERROR.into();
+                        });
+
+                        if mgr.menu_initiated.swap(false, Ordering::SeqCst) {
+                            show_warning_dialog(dl_app.clone(), "Atualizações", DOWNLOAD_ERROR);
+                        }
+                    }
                 }
             }
             Err(err) => {
@@ -923,7 +1088,7 @@ async fn perform_install(app: &AppHandle) {
 
     let Some(PendingUpdate {
         update,
-        downloaded_bytes: Some(bytes),
+        downloaded_file: Some(temp_file),
     }) = pending
     else {
         manager.installing.store(false, Ordering::SeqCst);
@@ -931,8 +1096,13 @@ async fn perform_install(app: &AppHandle) {
         return;
     };
 
-    let install_result =
-        tauri::async_runtime::spawn_blocking(move || update.install(&bytes)).await;
+    let install_result = tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let bytes = std::fs::read(temp_file.path()).map_err(|e| e.to_string())?;
+        // Remove o arquivo temporário antes de chamar install (no Windows o processo encerra).
+        drop(temp_file);
+        update.install(&bytes).map_err(|e| e.to_string())
+    })
+    .await;
 
     match install_result {
         Ok(Ok(())) => {
@@ -941,7 +1111,7 @@ async fn perform_install(app: &AppHandle) {
         }
         Ok(Err(err)) => {
             manager.installing.store(false, Ordering::SeqCst);
-            fail_install(app, &err.to_string());
+            fail_install(app, &err);
         }
         Err(err) => {
             manager.installing.store(false, Ordering::SeqCst);
@@ -1045,6 +1215,19 @@ pub fn check_from_menu(app: AppHandle) {
         match current.status.as_str() {
             "downloading" => {
                 manager.menu_initiated.store(true, Ordering::SeqCst);
+                let version_label = if current.version.is_empty() {
+                    "A atualização".to_string()
+                } else {
+                    format!("O Prisma {}", current.version)
+                };
+                show_info_dialog(
+                    app,
+                    "Atualizações",
+                    format!(
+                        "{version_label} já está sendo baixado em segundo plano ({}%).\n\nVocê será avisado quando o download terminar.",
+                        current.percent
+                    ),
+                );
                 return;
             }
             "downloaded" => {
@@ -1228,6 +1411,49 @@ mod tests {
     fn builds_remote_client_with_rustls_provider() {
         assert!(build_remote_client("0.2.1").is_ok());
         assert!(rustls::crypto::CryptoProvider::get_default().is_some());
-        assert!(build_remote_client("0.2.1").is_ok());
+        let first = get_remote_client("0.2.1").expect("first client");
+        let second = get_remote_client("0.2.1").expect("reused client");
+        assert!(std::ptr::eq(first, second));
+    }
+
+    #[test]
+    fn detects_captive_portal_html_responses() {
+        assert!(looks_like_captive_portal(
+            Some("text/html; charset=utf-8"),
+            "{}"
+        ));
+        assert!(looks_like_captive_portal(
+            Some("application/xhtml+xml"),
+            ""
+        ));
+        assert!(looks_like_captive_portal(
+            None,
+            "  <!DOCTYPE html><html><body>Login Wi-Fi</body></html>"
+        ));
+        assert!(looks_like_captive_portal(
+            Some("text/plain"),
+            "<html><head><title>Portal</title></head></html>"
+        ));
+        assert!(!looks_like_captive_portal(
+            Some("application/json"),
+            "{\"version\":\"0.2.3\",\"notes\":\"### Added\\n- Item\"}"
+        ));
+        assert!(!looks_like_captive_portal(
+            Some("application/octet-stream"),
+            r#"{"version":"0.2.3"}"#
+        ));
+    }
+
+    #[test]
+    fn temp_update_file_writes_and_cleans_up_on_drop() {
+        let dir = std::env::temp_dir().join(format!("prisma-updater-test-{}", std::process::id()));
+        let path = {
+            let file = TempUpdateFile::write_new(&dir, vec![1, 2, 3, 4]).expect("write temp file");
+            let p = file.path().to_path_buf();
+            assert_eq!(std::fs::read(&p).expect("read temp file"), vec![1, 2, 3, 4]);
+            p
+        };
+        assert!(!path.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -1,5 +1,12 @@
 import { isDarkTheme, onThemeChange } from '../../shared/ui/theme.js';
-import { getCanvasScale } from '../../shared/ui/canvasDpr.js';
+import { createSafeResizeObserver, syncCanvasResolution } from '../../shared/ui/canvasDpr.js';
+import {
+  getQualityProfile,
+  isLightMode,
+  isReducedMotion,
+  onPerfChange,
+} from '../../shared/ui/performanceTier.js';
+import { isWebGL2Available } from '../../shared/ui/webgl.js';
 import { bind, clamp, fmt, percent, range, resetButton, select, setSlider } from './ui.js';
 import './biologia.css';
 
@@ -72,8 +79,11 @@ function drawDetailedMito(ctx, x, y, scale, rot, highlighted) {
   const ry = 8.5 * scale;
 
   if (highlighted) {
-    ctx.shadowColor = '#fb7185';
-    ctx.shadowBlur = 14;
+    ctx.strokeStyle = 'rgba(251, 113, 133, 0.38)';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx + 2, ry + 2, 0, 0, Math.PI * 2);
+    ctx.stroke();
   }
   const g = ctx.createLinearGradient(-rx, -ry, rx, ry);
   g.addColorStop(0, '#fb7185');
@@ -87,7 +97,6 @@ function drawDetailedMito(ctx, x, y, scale, rot, highlighted) {
   ctx.stroke();
 
   // Cristas mitocondriais internas (zigue-zague orgânico)
-  ctx.shadowBlur = 0;
   ctx.strokeStyle = 'rgba(255, 228, 230, 0.72)';
   ctx.lineWidth = 1.2 * scale;
   ctx.beginPath();
@@ -108,8 +117,11 @@ function drawDetailedChloroplast(ctx, x, y, scale, rot, highlighted) {
   const ry = 8.5 * scale;
 
   if (highlighted) {
-    ctx.shadowColor = '#34d399';
-    ctx.shadowBlur = 14;
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.38)';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx + 2, ry + 2, 0, 0, Math.PI * 2);
+    ctx.stroke();
   }
   const g = ctx.createLinearGradient(-rx, -ry, rx, ry);
   g.addColorStop(0, '#34d399');
@@ -123,7 +135,6 @@ function drawDetailedChloroplast(ctx, x, y, scale, rot, highlighted) {
   ctx.stroke();
 
   // Pilhas de tilacoides (grana) no interior do cloroplasto
-  ctx.shadowBlur = 0;
   ctx.fillStyle = 'rgba(187, 247, 208, 0.75)';
   for (const gx of [-7.5, 0, 7.5]) {
     for (const gy of [-2.4, 0, 2.4]) {
@@ -138,8 +149,11 @@ function drawDetailedChloroplast(ctx, x, y, scale, rot, highlighted) {
 function drawDetailedNucleus(ctx, x, y, r, highlighted) {
   ctx.save();
   if (highlighted) {
-    ctx.shadowColor = '#c084fc';
-    ctx.shadowBlur = 18;
+    ctx.strokeStyle = 'rgba(192, 132, 252, 0.34)';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(x, y, r + 3, 0, Math.PI * 2);
+    ctx.stroke();
   }
   const ng = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.12, x, y, r);
   ng.addColorStop(0, '#e9d5ff');
@@ -158,7 +172,6 @@ function drawDetailedNucleus(ctx, x, y, r, highlighted) {
   ctx.setLineDash([]);
 
   // Filamentos sutis de cromatina + nucléolo central
-  ctx.shadowBlur = 0;
   ctx.strokeStyle = 'rgba(243, 232, 255, 0.28)';
   ctx.lineWidth = 1.1;
   ctx.beginPath();
@@ -177,30 +190,30 @@ function drawDetailedNucleus(ctx, x, y, r, highlighted) {
 
 function drawGolgiAndER(ctx, nx, ny, nr, scale, highlighted) {
   ctx.save();
+  ctx.lineCap = 'round';
+  const traceOrganelle = () => {
+    for (let i = 1; i <= 3; i += 1) {
+      ctx.beginPath();
+      ctx.arc(nx, ny, nr + i * 6.5 * scale, -0.6, 1.35);
+      ctx.stroke();
+    }
+    const gx = nx + nr + 22 * scale;
+    const gy = ny + 20 * scale;
+    for (let i = 0; i < 3; i += 1) {
+      ctx.beginPath();
+      ctx.moveTo(gx - 12 * scale, gy + i * 5.5 * scale);
+      ctx.quadraticCurveTo(gx, gy - 4 * scale + i * 5.5 * scale, gx + 12 * scale, gy + i * 5.5 * scale);
+      ctx.stroke();
+    }
+  };
   if (highlighted) {
-    ctx.shadowColor = '#f472b6';
-    ctx.shadowBlur = 12;
+    ctx.strokeStyle = 'rgba(244, 114, 182, 0.34)';
+    ctx.lineWidth = 7;
+    traceOrganelle();
   }
   ctx.strokeStyle = highlighted ? '#fbcfe8' : 'rgba(244, 114, 182, 0.72)';
   ctx.lineWidth = highlighted ? 3.2 : 2.2;
-  ctx.lineCap = 'round';
-
-  // Retículo endoplasmático abraçando o núcleo
-  for (let i = 1; i <= 3; i += 1) {
-    ctx.beginPath();
-    ctx.arc(nx, ny, nr + i * 6.5 * scale, -0.6, 1.35);
-    ctx.stroke();
-  }
-
-  // Complexo de Golgi (cisternas empilhadas próximas)
-  const gx = nx + nr + 22 * scale;
-  const gy = ny + 20 * scale;
-  for (let i = 0; i < 3; i += 1) {
-    ctx.beginPath();
-    ctx.moveTo(gx - 12 * scale, gy + i * 5.5 * scale);
-    ctx.quadraticCurveTo(gx, gy - 4 * scale + i * 5.5 * scale, gx + 12 * scale, gy + i * 5.5 * scale);
-    ctx.stroke();
-  }
+  traceOrganelle();
   ctx.restore();
 }
 
@@ -250,6 +263,7 @@ function cellsLab({ form, visual, result }) {
       <strong id="cell-title">Célula Vegetal 3D (corte)</strong>
       <span id="cell-tag" class="lab-badge">Presente em ambas</span>
     </div>
+    <p id="cell-fallback-note" class="lab-fallback-note" role="status" hidden></p>
     <div id="cell-3d-host" class="bio-canvas" style="height:340px;overflow:hidden;cursor:grab"></div>
     <canvas id="cell-canvas" width="${W}" height="${H}" class="bio-canvas bio-canvas--interactive" hidden role="img" aria-label="Ilustração interativa de célula animal e célula vegetal"></canvas>
     <p id="cell-3d-hint" class="lab-note">Arraste para girar a célula em 3D, role para aproximar ou afastar e clique nas organelas ao lado para destacar.</p>
@@ -257,15 +271,17 @@ function cellsLab({ form, visual, result }) {
 
   const host3D = visual.querySelector('#cell-3d-host');
   const hint3D = visual.querySelector('#cell-3d-hint');
+  const fallbackNote = visual.querySelector('#cell-fallback-note');
   const canvas = visual.querySelector('#cell-canvas');
   const ctx = canvas.getContext('2d');
-  const dpr = getCanvasScale(canvas, W, { minScale: 1.75, maxScale: 2 });
-  canvas.width = W * dpr;
-  canvas.height = H * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const syncCanvas = () => syncCanvasResolution(canvas, ctx, W, H, { minScale: 1 });
+  syncCanvas();
 
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const viewSelect = form.elements.view;
+  const can3D = isWebGL2Available();
+  if (getQualityProfile().prefer2D || !can3D) {
+    viewSelect.value = 'plant';
+  }
   let selectedOrg = 'nucleo';
   let hitZones = [];
   let rafId = null;
@@ -274,8 +290,41 @@ function cellsLab({ form, visual, result }) {
   let disposed = false;
   const startTime = performance.now();
 
-  async function ensureCell3D(type) {
+  function setFallbackMessage(text) {
+    if (!fallbackNote) return;
+    if (text) {
+      fallbackNote.textContent = text;
+      fallbackNote.hidden = false;
+    } else {
+      fallbackNote.textContent = '';
+      fallbackNote.hidden = true;
+    }
+  }
+
+  if (!can3D) {
+    setFallbackMessage('WebGL 2 indisponível neste dispositivo — exibição em modo 2D leve.');
+  } else if (isLightMode()) {
+    setFallbackMessage('Modo leve ativo — iniciando em 2D (você pode alternar para 3D quando quiser).');
+  }
+
+  function fallbackTo2D(message) {
+    if (disposed) return;
     if (cell3d) {
+      cell3d.dispose();
+      cell3d = null;
+    }
+    viewSelect.value = viewSelect.value === '3d-animal' ? 'animal' : 'plant';
+    setFallbackMessage(message);
+    updateUI();
+  }
+
+  async function ensureCell3D(type) {
+    if (!isWebGL2Available()) {
+      fallbackTo2D('WebGL 2 indisponível neste navegador — exibindo célula em 2D.');
+      return;
+    }
+    if (cell3d) {
+      cell3d.setActive(true);
       cell3d.setCellType(type);
       cell3d.setHighlight(selectedOrg);
       return;
@@ -285,9 +334,20 @@ function cellsLab({ form, visual, result }) {
     try {
       const mod = await import('./cell3d.js');
       if (disposed) return;
-      cell3d = mod.mountCell3D(host3D);
+      cell3d = mod.mountCell3D(host3D, {
+        onContextLost: () => {
+          fallbackTo2D('O contexto gráfico 3D foi perdido — alternado automaticamente para 2D.');
+        },
+      });
+      if (!viewSelect.value.startsWith('3d-')) {
+        cell3d.setActive(false);
+        return;
+      }
+      setFallbackMessage('');
       cell3d.setCellType(viewSelect.value === '3d-animal' ? 'animal' : 'plant');
       cell3d.setHighlight(selectedOrg);
+    } catch {
+      fallbackTo2D('Não foi possível iniciar o modo 3D neste dispositivo — exibindo célula em 2D.');
     } finally {
       cell3dLoading = false;
     }
@@ -405,8 +465,11 @@ function cellsLab({ form, visual, result }) {
     vacGrad.addColorStop(1, 'rgba(14, 165, 233, 0.14)');
     ctx.save();
     if (hl('vacuolo')) {
-      ctx.shadowColor = '#38bdf8';
-      ctx.shadowBlur = 16;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.36)';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.ellipse(vx, vy, 48 * scale, 36 * scale, -0.18, 0, Math.PI * 2);
+      ctx.stroke();
     }
     ctx.fillStyle = vacGrad;
     ctx.strokeStyle = hl('vacuolo') ? '#e0f2fe' : 'rgba(125, 211, 252, 0.65)';
@@ -462,9 +525,18 @@ function cellsLab({ form, visual, result }) {
     ctx.fillText('Célula Vegetal', cx, cy + ry + 20);
   }
 
+  function stop2DLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
   function renderFrame(now) {
-    if (viewSelect.value.startsWith('3d-')) return;
-    const t = reduceMotion.matches ? 0 : (now - startTime) / 1000;
+    rafId = null;
+    if (disposed || viewSelect.value.startsWith('3d-')) return;
+    const reduced = isReducedMotion();
+    const t = reduced ? 0 : (now - startTime) / 1000;
     const bg = ctx.createRadialGradient(W / 2, H / 2, 24, W / 2, H / 2, W * 0.75);
     bg.addColorStop(0, '#0e1a2e');
     bg.addColorStop(1, '#070c17');
@@ -483,7 +555,13 @@ function cellsLab({ form, visual, result }) {
     }
     hitZones = zones;
 
-    if (!reduceMotion.matches) rafId = requestAnimationFrame(renderFrame);
+    if (!reduced && !document.hidden) rafId = requestAnimationFrame(renderFrame);
+  }
+
+  function start2DLoop() {
+    stop2DLoop();
+    if (disposed || viewSelect.value.startsWith('3d-')) return;
+    renderFrame(performance.now());
   }
 
   function updateUI() {
@@ -521,11 +599,13 @@ function cellsLab({ form, visual, result }) {
 
     result.textContent = `${org.name}: ${org.desc}`;
 
-    cancelAnimationFrame(rafId);
+    stop2DLoop();
     if (is3D) {
       ensureCell3D(view === '3d-animal' ? 'animal' : 'plant');
     } else {
-      renderFrame(performance.now());
+      cell3d?.setActive(false);
+      syncCanvas();
+      start2DLoop();
     }
   }
 
@@ -558,21 +638,43 @@ function cellsLab({ form, visual, result }) {
   };
   form.onreset = (event) => {
     event.preventDefault();
-    viewSelect.value = '3d-plant';
+    viewSelect.value = (getQualityProfile().prefer2D || !isWebGL2Available()) ? 'plant' : '3d-plant';
     selectedOrg = 'nucleo';
     updateUI();
   };
 
+  const onVisibilityChange = () => {
+    if (document.hidden) stop2DLoop();
+    else if (!viewSelect.value.startsWith('3d-')) start2DLoop();
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  const ro = createSafeResizeObserver(canvas, () => {
+    if (!viewSelect.value.startsWith('3d-') && canvas.clientWidth > 0) {
+      syncCanvas();
+      if (isReducedMotion()) renderFrame(performance.now());
+    }
+  });
+
   const stopTheme = onThemeChange(() => {
-    if (!viewSelect.value.startsWith('3d-') && reduceMotion.matches) renderFrame(performance.now());
+    if (!viewSelect.value.startsWith('3d-') && isReducedMotion()) renderFrame(performance.now());
+  });
+  const stopPerf = onPerfChange(() => {
+    if (!viewSelect.value.startsWith('3d-')) {
+      syncCanvas();
+      start2DLoop();
+    }
   });
   updateUI();
 
   return () => {
     disposed = true;
-    cancelAnimationFrame(rafId);
+    stop2DLoop();
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    ro.disconnect();
     cell3d?.dispose();
     stopTheme();
+    stopPerf();
   };
 }
 
@@ -808,21 +910,19 @@ function ecosystemLab({ form, visual, result }) {
 
   const fieldCanvas = visual.querySelector('#eco-field');
   const fCtx = fieldCanvas.getContext('2d');
-  const dpr = getCanvasScale(fieldCanvas, W, { minScale: 1.75, maxScale: 2 });
-  fieldCanvas.width = Math.round(W * dpr);
-  fieldCanvas.height = Math.round(FIELD_H * dpr);
-  fCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const syncFieldCanvas = () => syncCanvasResolution(fieldCanvas, fCtx, W, FIELD_H, { minScale: 1 });
+  syncFieldCanvas();
 
   const chartCanvas = visual.querySelector('#eco-chart');
   const climateSelect = form.elements.climate;
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
   let plants = 65;
   let prey = 24;
   let pred = 8;
   let history = [];
-  let paused = reduceMotion.matches;
+  let paused = isReducedMotion();
   let rafId = null;
+  let disposed = false;
   let lastTime;
   let sampleAccum = 0;
 
@@ -1009,13 +1109,18 @@ function ecosystemLab({ form, visual, result }) {
   function drawChart() {
     const width = chartCanvas.clientWidth || 520;
     const height = 124;
-    chartCanvas.width = Math.round(width * dpr);
-    chartCanvas.height = Math.round(height * dpr);
+    const chartDpr = Math.min(window.devicePixelRatio || 1, getQualityProfile().maxDpr);
+    const targetW = Math.max(1, Math.round(width * chartDpr));
+    const targetH = Math.max(1, Math.round(height * chartDpr));
+    if (chartCanvas.width !== targetW || chartCanvas.height !== targetH) {
+      chartCanvas.width = targetW;
+      chartCanvas.height = targetH;
+    }
     const ctx = chartCanvas.getContext('2d');
     if (!ctx) return;
 
     const dark = isDarkTheme();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(chartDpr, 0, 0, chartDpr, 0, 0);
     ctx.fillStyle = dark ? '#101827' : '#f8fafc';
     ctx.fillRect(0, 0, width, height);
 
@@ -1079,33 +1184,40 @@ function ecosystemLab({ form, visual, result }) {
     }
   }
 
+  function stopEcoLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    lastTime = undefined;
+  }
+
   function animate(now) {
+    rafId = null;
+    if (disposed || paused || document.hidden) return;
     const dt = lastTime === undefined ? 0 : Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
-    if (!paused) {
-      stepEco(dt);
-      stepAgents(dt);
-      sampleAccum += dt;
-      if (sampleAccum >= 0.14) {
-        sampleAccum = 0;
-        recordPoint();
-        updateReadouts();
-        drawChart();
-      }
+    stepEco(dt);
+    stepAgents(dt);
+    sampleAccum += dt;
+    if (sampleAccum >= 0.14) {
+      sampleAccum = 0;
+      recordPoint();
+      updateReadouts();
+      drawChart();
     }
     drawField(now / 1000);
-    if (!paused) rafId = requestAnimationFrame(animate);
+    if (!paused && !document.hidden) rafId = requestAnimationFrame(animate);
   }
 
   function syncPlayback() {
-    cancelAnimationFrame(rafId);
-    lastTime = undefined;
+    stopEcoLoop();
     const btn = form.querySelector('[data-eco="pause"]');
     if (btn) {
       btn.setAttribute('aria-pressed', String(paused));
       btn.textContent = paused ? 'Retomar' : 'Pausar';
     }
-    if (!paused) rafId = requestAnimationFrame(animate);
+    if (!paused && !document.hidden) rafId = requestAnimationFrame(animate);
     else {
       drawField(performance.now() / 1000);
       drawChart();
@@ -1151,13 +1263,39 @@ function ecosystemLab({ form, visual, result }) {
     resetAll();
   };
 
+  const onVisibilityChange = () => {
+    if (document.hidden) stopEcoLoop();
+    else if (!paused) syncPlayback();
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  const fieldRo = createSafeResizeObserver(fieldCanvas, () => {
+    if (fieldCanvas.clientWidth > 0) {
+      syncFieldCanvas();
+      drawField(performance.now() / 1000);
+    }
+  });
+  const chartRo = createSafeResizeObserver(chartCanvas, () => {
+    if (chartCanvas.clientWidth > 0) drawChart();
+  });
+
   const stopTheme = onThemeChange(drawChart);
+  const stopPerf = onPerfChange(() => {
+    syncFieldCanvas();
+    drawField(performance.now() / 1000);
+    drawChart();
+  });
   resetAll();
   syncPlayback();
 
   return () => {
-    cancelAnimationFrame(rafId);
+    disposed = true;
+    stopEcoLoop();
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    fieldRo.disconnect();
+    chartRo.disconnect();
     stopTheme();
+    stopPerf();
   };
 }
 
@@ -1202,15 +1340,13 @@ function circulatoryLab({ form, visual, result }) {
 
   const canvas = visual.querySelector('#circ-canvas');
   const ctx = canvas.getContext('2d');
-  const dpr = getCanvasScale(canvas, W, { minScale: 1.75, maxScale: 2 });
-  canvas.width = W * dpr;
-  canvas.height = H * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const syncCanvas = () => syncCanvasResolution(canvas, ctx, W, H, { minScale: 1 });
+  syncCanvas();
 
   const { bpm } = form.elements;
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  let paused = reduceMotion.matches;
+  let paused = isReducedMotion();
   let rafId = null;
+  let disposed = false;
   let phase = 0;
   let lastTime;
 
@@ -1404,24 +1540,33 @@ function circulatoryLab({ form, visual, result }) {
     drawDiagram(currentBpm);
   }
 
+  function stopCircLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    lastTime = undefined;
+  }
+
   function animate(now) {
+    rafId = null;
+    if (disposed || paused || document.hidden) return;
     const dt = lastTime === undefined ? 0 : Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
     const currentBpm = Number(bpm.value);
-    if (!paused) phase += (currentBpm / 60) * dt;
+    phase += (currentBpm / 60) * dt;
     drawDiagram(currentBpm);
-    if (!paused) rafId = requestAnimationFrame(animate);
+    if (!paused && !document.hidden) rafId = requestAnimationFrame(animate);
   }
 
   function syncPlayback() {
-    cancelAnimationFrame(rafId);
-    lastTime = undefined;
+    stopCircLoop();
     const btn = form.querySelector('[data-circ="pause"]');
     if (btn) {
       btn.setAttribute('aria-pressed', String(paused));
       btn.textContent = paused ? 'Retomar' : 'Pausar';
     }
-    if (!paused) rafId = requestAnimationFrame(animate);
+    if (!paused && !document.hidden) rafId = requestAnimationFrame(animate);
     else drawDiagram(Number(bpm.value));
   }
 
@@ -1438,13 +1583,33 @@ function circulatoryLab({ form, visual, result }) {
     updateUI();
   };
 
+  const onVisibilityChange = () => {
+    if (document.hidden) stopCircLoop();
+    else if (!paused) syncPlayback();
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  const ro = createSafeResizeObserver(canvas, () => {
+    if (canvas.clientWidth > 0) {
+      syncCanvas();
+      drawDiagram(Number(bpm.value));
+    }
+  });
   const stopTheme = onThemeChange(() => drawDiagram(Number(bpm.value)));
+  const stopPerf = onPerfChange(() => {
+    syncCanvas();
+    drawDiagram(Number(bpm.value));
+  });
   updateUI();
   syncPlayback();
 
   return () => {
-    cancelAnimationFrame(rafId);
+    disposed = true;
+    stopCircLoop();
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    ro.disconnect();
     stopTheme();
+    stopPerf();
   };
 }
 
@@ -1482,10 +1647,8 @@ function naturalSelectionLab({ form, visual, result }) {
 
   const canvas = visual.querySelector('#sel-canvas');
   const ctx = canvas.getContext('2d');
-  const dpr = getCanvasScale(canvas, W, { minScale: 1.75, maxScale: 2 });
-  canvas.width = W * dpr;
-  canvas.height = ENV_H * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const syncCanvas = () => syncCanvasResolution(canvas, ctx, W, ENV_H, { minScale: 1 });
+  syncCanvas();
 
   const chartCanvas = visual.querySelector('#sel-chart');
   const { env, initA } = form.elements;
@@ -1497,9 +1660,10 @@ function naturalSelectionLab({ form, visual, result }) {
   let history = [];
   let autoRunning = false;
   let autoAccum = 0;
+  let autoIntervalId = null;
   let lastFrameNow;
   let rafId = null;
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let disposed = false;
   const POP_SIZE = 44;
 
   function makeMoth(a1, a2, x, y, born = false) {
@@ -1678,22 +1842,22 @@ function naturalSelectionLab({ form, visual, result }) {
     ctx.restore();
   }
 
-  function drawEnvironment(now) {
-    const dt = lastFrameNow === undefined ? 0 : Math.min(0.05, (now - lastFrameNow) / 1000);
-    lastFrameNow = now;
-    const t = reduceMotion.matches ? 0 : now / 1000;
-
-    if (!reduceMotion.matches) {
-      stepMoths60fps(dt);
-      if (autoRunning) {
-        autoAccum += dt;
-        if (autoAccum >= 0.72) {
-          autoAccum = 0;
-          nextGeneration();
-        }
-      }
+  function stopSelLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
     }
+    lastFrameNow = undefined;
+  }
 
+  function clearAutoInterval() {
+    if (autoIntervalId !== null) {
+      clearInterval(autoIntervalId);
+      autoIntervalId = null;
+    }
+  }
+
+  function renderEnvironmentScene(t) {
     const mode = env.value;
     if (mode === 'light') {
       ctx.fillStyle = '#d6d3cb';
@@ -1724,20 +1888,74 @@ function naturalSelectionLab({ form, visual, result }) {
     for (const ind of population) {
       drawMoth(ind, t, ind.alpha, 0.78 + ind.alpha * 0.22, false);
     }
+  }
 
-    if (!reduceMotion.matches) rafId = requestAnimationFrame(drawEnvironment);
+  function drawEnvironment(now) {
+    rafId = null;
+    if (disposed) return;
+    const reduced = isReducedMotion();
+    const dt = lastFrameNow === undefined ? 0 : Math.min(0.05, (now - lastFrameNow) / 1000);
+    lastFrameNow = now;
+    const t = reduced || !autoRunning ? 0 : now / 1000;
+
+    if (!reduced && autoRunning) {
+      stepMoths60fps(dt);
+      autoAccum += dt;
+      if (autoAccum >= 0.72) {
+        autoAccum = 0;
+        nextGeneration();
+      }
+    }
+
+    renderEnvironmentScene(t);
+
+    if (autoRunning && !reduced && !document.hidden) {
+      rafId = requestAnimationFrame(drawEnvironment);
+    } else {
+      lastFrameNow = undefined;
+    }
+  }
+
+  function syncAutoLoop() {
+    stopSelLoop();
+    clearAutoInterval();
+    if (!autoRunning || disposed || document.hidden) {
+      // Sem loop 60 fps quando automático está desligado
+      for (const ind of population) ind.alpha = 1;
+      dyingMoths = [];
+      renderEnvironmentScene(0);
+      return;
+    }
+    if (isReducedMotion()) {
+      // Fallback via setInterval para que "Rodar automático" funcione com prefers-reduced-motion: reduce
+      autoIntervalId = setInterval(() => {
+        if (disposed || !autoRunning || document.hidden) return;
+        nextGeneration();
+        for (const ind of population) ind.alpha = 1;
+        dyingMoths = [];
+        renderEnvironmentScene(0);
+      }, 720);
+      renderEnvironmentScene(0);
+    } else {
+      rafId = requestAnimationFrame(drawEnvironment);
+    }
   }
 
   function drawChart() {
     const width = chartCanvas.clientWidth || 520;
     const height = 118;
-    chartCanvas.width = Math.round(width * dpr);
-    chartCanvas.height = Math.round(height * dpr);
+    const chartDpr = Math.min(window.devicePixelRatio || 1, getQualityProfile().maxDpr);
+    const targetW = Math.max(1, Math.round(width * chartDpr));
+    const targetH = Math.max(1, Math.round(height * chartDpr));
+    if (chartCanvas.width !== targetW || chartCanvas.height !== targetH) {
+      chartCanvas.width = targetW;
+      chartCanvas.height = targetH;
+    }
     const c = chartCanvas.getContext('2d');
     if (!c) return;
 
     const dark = isDarkTheme();
-    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.setTransform(chartDpr, 0, 0, chartDpr, 0, 0);
     c.fillStyle = dark ? '#101827' : '#f8fafc';
     c.fillRect(0, 0, width, height);
 
@@ -1796,11 +2014,16 @@ function naturalSelectionLab({ form, visual, result }) {
   function stopAuto() {
     autoRunning = false;
     autoAccum = 0;
+    stopSelLoop();
+    clearAutoInterval();
     const btn = form.querySelector('[data-sel="auto"]');
     if (btn) {
       btn.setAttribute('aria-pressed', 'false');
       btn.textContent = 'Rodar automático';
     }
+    for (const ind of population) ind.alpha = 1;
+    dyingMoths = [];
+    renderEnvironmentScene(0);
   }
 
   function resetAll() {
@@ -1812,17 +2035,26 @@ function naturalSelectionLab({ form, visual, result }) {
     history = [];
     recordGen();
     updateUI();
+    renderEnvironmentScene(0);
   }
 
   form.oninput = (event) => {
     if (event.target === initA) resetAll();
-    else updateUI();
+    else {
+      updateUI();
+      if (!autoRunning) renderEnvironmentScene(0);
+    }
   };
   form.onclick = (event) => {
     const btn = event.target.closest('[data-sel]');
     if (!btn) return;
     if (btn.dataset.sel === 'step') {
       nextGeneration();
+      if (!autoRunning) {
+        for (const ind of population) ind.alpha = 1;
+        dyingMoths = [];
+        renderEnvironmentScene(0);
+      }
     } else if (btn.dataset.sel === 'auto') {
       if (autoRunning) stopAuto();
       else {
@@ -1830,6 +2062,7 @@ function naturalSelectionLab({ form, visual, result }) {
         autoAccum = 0;
         btn.setAttribute('aria-pressed', 'true');
         btn.textContent = 'Pausar automático';
+        syncAutoLoop();
       }
     }
   };
@@ -1840,14 +2073,42 @@ function naturalSelectionLab({ form, visual, result }) {
     resetAll();
   };
 
+  const onVisibilityChange = () => {
+    if (document.hidden) {
+      stopSelLoop();
+      clearAutoInterval();
+    } else if (autoRunning) {
+      syncAutoLoop();
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  const envRo = createSafeResizeObserver(canvas, () => {
+    if (canvas.clientWidth > 0) {
+      syncCanvas();
+      renderEnvironmentScene(0);
+    }
+  });
+  const chartRo = createSafeResizeObserver(chartCanvas, () => {
+    if (chartCanvas.clientWidth > 0) drawChart();
+  });
+
   const stopTheme = onThemeChange(drawChart);
+  const stopPerf = onPerfChange(() => {
+    syncCanvas();
+    drawChart();
+    syncAutoLoop();
+  });
   resetAll();
-  drawEnvironment(performance.now());
 
   return () => {
+    disposed = true;
     stopAuto();
-    cancelAnimationFrame(rafId);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    envRo.disconnect();
+    chartRo.disconnect();
     stopTheme();
+    stopPerf();
   };
 }
 

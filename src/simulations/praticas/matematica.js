@@ -1,4 +1,6 @@
 import { isDarkTheme, onThemeChange } from '../../shared/ui/theme.js';
+import { createSafeResizeObserver } from '../../shared/ui/canvasDpr.js';
+import { getQualityProfile, isReducedMotion, onPerfChange } from '../../shared/ui/performanceTier.js';
 import { bind, clamp, fieldWrap, fmt, percent, range, resetButton, select, setSlider } from './ui.js';
 
 function gcd(a, b) {
@@ -378,9 +380,9 @@ function drawConvergenceChart(canvas, checkpoints, faceIndex, theory, latest = n
   if (!canvas) return;
   const width = canvas.clientWidth || 520;
   const height = canvas.clientHeight || 112;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const targetW = Math.round(width * dpr);
-  const targetH = Math.round(height * dpr);
+  const dpr = Math.min(window.devicePixelRatio || 1, getQualityProfile().maxDpr);
+  const targetW = Math.max(1, Math.round(width * dpr));
+  const targetH = Math.max(1, Math.round(height * dpr));
   if (canvas.width !== targetW || canvas.height !== targetH) {
     canvas.width = targetW;
     canvas.height = targetH;
@@ -529,7 +531,6 @@ function probability({ form, visual, result, example }) {
   const { dice, eventFace, autoSpeed } = form.elements;
   autoSpeed.value = '20';
   const autoBtn = form.querySelector('[data-auto="toggle"]');
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
   // Estrutura persistente para permitir animações suaves a 60 fps sem recriar o DOM
   visual.innerHTML = `<div class="dice-summary">
@@ -723,7 +724,7 @@ function probability({ form, visual, result, example }) {
       selectedIdx,
       expected,
       total > 0 ? { n: total, counts } : null,
-      reduceMotion.matches ? null : { phase: pulsePhase, alpha: pulseAlpha },
+      isReducedMotion() ? null : { phase: pulsePhase, alpha: pulseAlpha },
     );
   }
 
@@ -752,7 +753,7 @@ function probability({ form, visual, result, example }) {
   }
 
   function triggerHop(duration = 0.24) {
-    if (reduceMotion.matches) return;
+    if (isReducedMotion()) return;
     hop.active = true;
     hop.t = 0;
     hop.duration = duration;
@@ -766,19 +767,23 @@ function probability({ form, visual, result, example }) {
   }
 
   function ensureLoop() {
-    if (rafId !== null) return;
+    if (rafId !== null || document.hidden) return;
     lastNow = null;
     rafId = requestAnimationFrame(tick);
   }
 
   function tick(now) {
     rafId = null;
+    if (document.hidden) {
+      lastNow = null;
+      return;
+    }
     const rawDt = lastNow === null ? 1 / 60 : (now - lastNow) / 1000;
     const animDt = clamp(rawDt, 0, 0.05);
     const rollDt = clamp(rawDt, 0, 0.25);
     lastNow = now;
 
-    const reduced = reduceMotion.matches;
+    const reduced = isReducedMotion();
     const rate = Number(autoSpeed.value) || 20;
     let burstJustFinished = false;
 
@@ -965,7 +970,7 @@ function probability({ form, visual, result, example }) {
   }
 
   function roll(amount) {
-    if (amount <= 1 || reduceMotion.matches) {
+    if (amount <= 1 || isReducedMotion()) {
       executeRolls(amount);
       triggerHop(0.24);
       ensureLoop();
@@ -1035,22 +1040,28 @@ function probability({ form, visual, result, example }) {
     roll(200);
   };
 
-  // Evita acúmulo de tempo ao retornar de uma aba em segundo plano
+  // Pausa rAF em segundo plano e retoma ao voltar sem acumular tempo
   const onVisibilityChange = () => {
     lastNow = null;
+    if (document.hidden) {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    } else if (autoRunning || burstRemaining > 0 || hop.active || pulseAlpha > 0.01) {
+      ensureLoop();
+    }
   };
   document.addEventListener('visibilitychange', onVisibilityChange);
 
   // Redesenha o gráfico quando o tamanho do canvas muda (ex.: janela redimensionada).
-  const chartObserver = typeof ResizeObserver === 'function'
-    ? new ResizeObserver(() => {
-      if (!canvas.isConnected) return;
-      renderChart();
-    })
-    : null;
-  chartObserver?.observe(canvas);
+  const chartObserver = createSafeResizeObserver(canvas, () => {
+    if (!canvas.isConnected || canvas.clientWidth === 0) return;
+    renderChart();
+  });
 
   const stopTheme = onThemeChange(renderChart);
+  const stopPerf = onPerfChange(renderChart);
   updateAutoControls();
   clearRolls();
   return () => {
@@ -1058,7 +1069,8 @@ function probability({ form, visual, result, example }) {
     if (rafId !== null) cancelAnimationFrame(rafId);
     document.removeEventListener('visibilitychange', onVisibilityChange);
     stopTheme();
-    chartObserver?.disconnect();
+    stopPerf();
+    chartObserver.disconnect();
   };
 }
 

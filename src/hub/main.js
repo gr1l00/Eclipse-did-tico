@@ -1,13 +1,18 @@
 import { DISCIPLINE_GROUPS, SIMULATIONS } from '../shared/data/catalog.js';
 import { initPwa } from '../shared/pwa/registerPwa.js';
-import { initDesktopUpdates } from '../shared/desktop/updates.js';
-import { createPreviewEngine } from './previews.js';
+import { initPerfToggles } from '../shared/ui/theme.js';
 
 initPwa({
   installButton: document.getElementById('btn-install-pwa'),
   installHelp: document.getElementById('install-help'),
 });
-initDesktopUpdates();
+initPerfToggles();
+
+if (typeof window !== 'undefined' && (window.__TAURI__ || window.prismaDesktop)) {
+  import('../shared/desktop/updates.js')
+    .then(({ initDesktopUpdates }) => initDesktopUpdates())
+    .catch(() => {});
+}
 
 const workspaceEl = document.getElementById('workspace');
 const subjectsEl = document.getElementById('subjects');
@@ -19,7 +24,46 @@ const previewTitleEl = document.getElementById('preview-title');
 const previewDescEl = document.getElementById('preview-desc');
 const previewFooterEl = document.getElementById('preview-footer');
 
-const previewEngine = createPreviewEngine(previewCanvasEl);
+let previewEngine = null;
+let previewEnginePromise = null;
+
+function ensurePreviewEngine() {
+  if (previewEngine) return Promise.resolve(previewEngine);
+  if (!previewEnginePromise) {
+    previewEnginePromise = import('./previews.js')
+      .then(({ createPreviewEngine }) => {
+        previewEngine = createPreviewEngine(previewCanvasEl, { minScale: 1 });
+        return previewEngine;
+      })
+      .catch((err) => {
+        previewEnginePromise = null;
+        throw err;
+      });
+  }
+  return previewEnginePromise;
+}
+
+function showPreviewForActive() {
+  if (!openSubjectId || !activeSim || document.hidden) return;
+  if (previewEngine) {
+    previewEngine.show(activeSim.id);
+    return;
+  }
+  ensurePreviewEngine()
+    .then((engine) => {
+      if (openSubjectId && activeSim && !document.hidden) {
+        engine.show(activeSim.id);
+      }
+    })
+    .catch(() => {});
+}
+
+function setPanelInert(body, isInert) {
+  if ('inert' in body) {
+    body.inert = isInert;
+  }
+  body.toggleAttribute('inert', isInert);
+}
 
 function getMinGrade(sim) {
   const fromLabel = String(sim.grade || '').match(/\d+/);
@@ -90,7 +134,7 @@ function setActiveSimulation(sim) {
     previewFooterEl.appendChild(status);
   }
 
-  previewEngine.show(sim.id);
+  showPreviewForActive();
 }
 
 // Guarda a matéria aberta (e a simulação escolhida) na URL, para que o botão Voltar
@@ -136,14 +180,14 @@ function toggleSubject(disciplineId, { persist = true } = {}) {
     const isOpen = id === openSubjectId;
     root.classList.toggle('is-open', isOpen);
     button.setAttribute('aria-expanded', String(isOpen));
-    body.inert = !isOpen;
+    setPanelInert(body, !isOpen);
   });
 
   if (!openSubjectId) {
     activeSim = null;
     workspaceEl.classList.remove('is-expanded');
     previewCardEl.hidden = true;
-    previewEngine.stop();
+    if (previewEngine) previewEngine.stop();
     rowNodesById.forEach((el) => el.classList.remove('is-active'));
     if (persist) saveHubState();
     return;
@@ -152,6 +196,7 @@ function toggleSubject(disciplineId, { persist = true } = {}) {
   const entry = subjectNodes.get(openSubjectId);
   workspaceEl.classList.add('is-expanded');
   previewCardEl.hidden = false;
+  ensurePreviewEngine().catch(() => {});
 
   if (entry && entry.firstSim) {
     setActiveSimulation(entry.firstSim);
@@ -216,7 +261,7 @@ function buildSubjects() {
     const body = document.createElement('div');
     body.id = panelId;
     body.className = 'subject-body';
-    body.inert = true;
+    setPanelInert(body, true);
 
     const content = document.createElement('div');
     content.className = 'subject-body__content';
@@ -271,9 +316,9 @@ previewStageEl.addEventListener('click', () => {
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    previewEngine.stop();
+    if (previewEngine) previewEngine.stop();
   } else if (openSubjectId && activeSim) {
-    previewEngine.show(activeSim.id);
+    showPreviewForActive();
   }
 });
 

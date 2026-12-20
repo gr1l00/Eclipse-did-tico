@@ -1,5 +1,6 @@
-import * as THREE from 'three';
 import { initPwa } from '../../shared/pwa/registerPwa.js';
+import { getQualityProfile, onPerfChange } from '../../shared/ui/performanceTier.js';
+import { initPerfToggles } from '../../shared/ui/theme.js';
 import { LESSON_STEPS } from './data/lessonSteps.js';
 import {
   DAYS_PER_YEAR,
@@ -13,6 +14,7 @@ import { SeasonsScene } from './scene/SeasonsScene.js';
 import { UIController } from './ui/UIController.js';
 
 initPwa();
+const cleanupPerfToggles = initPerfToggles();
 
 // ~28 segundos por ano completo a 1.0x (~56 segundos no padrão 0.5x)
 const DAYS_PER_SECOND_AT_1X = DAYS_PER_YEAR / 28;
@@ -35,86 +37,184 @@ const state = {
   },
 };
 
+let rafId = null;
+let lastFrameTime = 0;
+let isContextLost = false;
+let isDisposed = false;
+let renderDirty = true;
+let currentProfile = getQualityProfile();
+
+function stopLoop() {
+  if (rafId !== null) {
+    cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+  lastFrameTime = 0;
+}
+
+function requestRender() {
+  if (isDisposed || isContextLost || document.hidden) return;
+  renderDirty = true;
+  if (rafId === null) {
+    rafId = requestAnimationFrame(animate);
+  }
+}
+
+let ui = null;
+
 const sceneController = new SeasonsScene({
   container: document.getElementById('canvas-container'),
   labelsContainer: document.getElementById('labels-container'),
   orbitRadius: 68,
   earthRadius: 5.4,
   onBodySelect: (camPreset) => {
-    ui.setActiveCameraBtn(camPreset);
+    ui?.setActiveCameraBtn(camPreset);
+    requestRender();
+  },
+  onNeedRender: () => requestRender(),
+  onContextLost: () => {
+    isContextLost = true;
+    stopLoop();
+  },
+  onContextRestored: () => {
+    isContextLost = false;
+    requestRender();
   },
 });
 
-const ui = new UIController({
-  steps: LESSON_STEPS,
-  state,
-  callbacks: {
-    onSelectStep: (stepId) => applyLessonStep(stepId),
-    onTiltChange: (deg) => {
-      state.axialTiltDeg = deg;
-      ui.syncTilt(deg);
-    },
-    onLatitudeChange: (latDeg) => {
-      state.latitudeDeg = latDeg;
-      state.latLabelText = ui.syncLatitude(latDeg);
-    },
-    onCameraPreset: (preset) => {
-      sceneController.applyCameraPreset(preset);
-    },
-    onLayerToggle: (key, checked) => {
-      state.layers[key] = checked;
-      sceneController.updateVisibility(state.layers);
-    },
-    onTogglePlay: () => {
-      state.isPlaying = !state.isPlaying;
-      ui.syncPlayback(state.isPlaying, state.speed);
-    },
-    onSetPlaying: (playing) => {
-      state.isPlaying = playing;
-      ui.syncPlayback(state.isPlaying, state.speed);
-    },
-    onSpeedChange: (speed) => {
-      state.speed = speed;
-      ui.syncPlayback(state.isPlaying, state.speed);
-    },
-    onSetDayOfYear: (day) => {
-      state.dayOfYear = normalizeDayOfYear(day);
-    },
-  },
-});
+if (!sceneController.isAvailable) {
+  ['lesson-rail', 'right-cards', 'btn-open-rail', 'orbit-hint'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.hidden = true;
+  });
+  const dock = document.querySelector('.timeline-dock');
+  if (dock) dock.hidden = true;
 
-function applyLessonStep(stepId, immediate = false) {
-  const step = LESSON_STEPS.find((s) => s.id === stepId) || LESSON_STEPS[0];
-  state.currentStepId = step.id;
-  state.isPlaying = step.config.isPlaying;
-  state.speed = step.config.speed;
-  // Preserva state.axialTiltDeg e state.latitudeDeg escolhidos pelo usuário
+  window.addEventListener(
+    'pagehide',
+    () => {
+      cleanupPerfToggles();
+    },
+    { once: true }
+  );
+} else {
+  ui = new UIController({
+    steps: LESSON_STEPS,
+    state,
+    callbacks: {
+      onSelectStep: (stepId) => applyLessonStep(stepId),
+      onTiltChange: (deg) => {
+        state.axialTiltDeg = deg;
+        ui.syncTilt(deg);
+        requestRender();
+      },
+      onLatitudeChange: (latDeg) => {
+        state.latitudeDeg = latDeg;
+        state.latLabelText = ui.syncLatitude(latDeg);
+        requestRender();
+      },
+      onCameraPreset: (preset) => {
+        sceneController.applyCameraPreset(preset);
+        requestRender();
+      },
+      onLayerToggle: (key, checked) => {
+        state.layers[key] = checked;
+        sceneController.updateVisibility(state.layers);
+        requestRender();
+      },
+      onTogglePlay: () => {
+        state.isPlaying = !state.isPlaying;
+        ui.syncPlayback(state.isPlaying, state.speed);
+        requestRender();
+      },
+      onSetPlaying: (playing) => {
+        state.isPlaying = playing;
+        ui.syncPlayback(state.isPlaying, state.speed);
+        requestRender();
+      },
+      onSpeedChange: (speed) => {
+        state.speed = speed;
+        ui.syncPlayback(state.isPlaying, state.speed);
+        requestRender();
+      },
+      onSetDayOfYear: (day) => {
+        state.dayOfYear = normalizeDayOfYear(day);
+        requestRender();
+      },
+    },
+  });
 
-  if (step.config.dayOfYear !== null) {
-    state.dayOfYear = step.config.dayOfYear;
+  function applyLessonStep(stepId, immediate = false) {
+    const step = LESSON_STEPS.find((s) => s.id === stepId) || LESSON_STEPS[0];
+    state.currentStepId = step.id;
+    state.isPlaying = step.config.isPlaying;
+    state.speed = step.config.speed;
+    // Preserva state.axialTiltDeg e state.latitudeDeg escolhidos pelo usuário
+
+    if (step.config.dayOfYear !== null) {
+      state.dayOfYear = step.config.dayOfYear;
+    }
+
+    sceneController.updateBodies(state, 0);
+    sceneController.updateVisibility(state.layers);
+    sceneController.applyCameraPreset(step.config.cameraMode, immediate);
+    ui.setActiveCameraBtn(step.config.cameraMode);
+
+    ui.renderActiveStep(step);
+    ui.syncTilt(state.axialTiltDeg);
+    state.latLabelText = ui.syncLatitude(state.latitudeDeg);
+    ui.syncPlayback(state.isPlaying, state.speed);
+    requestRender();
   }
 
-  sceneController.updateBodies(state, 0);
-  sceneController.updateVisibility(state.layers);
-  sceneController.applyCameraPreset(step.config.cameraMode, immediate);
-  ui.setActiveCameraBtn(step.config.cameraMode);
+  // Inicializa no Passo 1 com câmera posicionada imediatamente
+  applyLessonStep('linhas', true);
 
-  ui.renderActiveStep(step);
-  ui.syncTilt(state.axialTiltDeg);
-  state.latLabelText = ui.syncLatitude(state.latitudeDeg);
-  ui.syncPlayback(state.isPlaying, state.speed);
+  const unsubscribePerf = onPerfChange(({ profile }) => {
+    currentProfile = profile;
+    requestRender();
+  });
+
+  const onVisibilityChange = () => {
+    if (document.hidden) {
+      stopLoop();
+    } else {
+      lastFrameTime = 0;
+      requestRender();
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  const disposeAll = () => {
+    if (isDisposed) return;
+    isDisposed = true;
+    stopLoop();
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    unsubscribePerf();
+    ui.dispose();
+    sceneController.dispose();
+    cleanupPerfToggles();
+  };
+  window.addEventListener('pagehide', disposeAll, { once: true });
 }
 
-// Inicializa no Passo 1 com câmera posicionada imediatamente
-applyLessonStep('linhas', true);
+function animate(now) {
+  rafId = null;
+  if (isDisposed || isContextLost || document.hidden) return;
 
-const clock = new THREE.Clock();
+  // Limita taxa de quadros no Modo Leve (30 FPS) preservando velocidade física real
+  const targetFps = currentProfile?.targetFps || 60;
+  const minIntervalMs = targetFps < 55 ? 1000 / targetFps : 0;
+  if (!renderDirty && minIntervalMs > 0 && lastFrameTime > 0 && now - lastFrameTime < minIntervalMs - 1) {
+    rafId = requestAnimationFrame(animate);
+    return;
+  }
 
-function animate() {
-  requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const dt = lastFrameTime > 0 ? Math.min((now - lastFrameTime) / 1000, 0.1) : 0;
+  lastFrameTime = now;
+  renderDirty = false;
 
-  if (state.isPlaying) {
+  if (state.isPlaying && dt > 0) {
     state.dayOfYear = normalizeDayOfYear(state.dayOfYear + DAYS_PER_SECOND_AT_1X * state.speed * dt);
   }
 
@@ -130,6 +230,10 @@ function animate() {
   ui.updateTimeline(state.dayOfYear, astro);
 
   sceneController.render(state.layers, state, state.latLabelText);
-}
 
-animate();
+  if (renderDirty || sceneController.needsNextFrame(state)) {
+    rafId = requestAnimationFrame(animate);
+  } else {
+    lastFrameTime = 0;
+  }
+}

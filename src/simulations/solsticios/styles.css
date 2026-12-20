@@ -248,3 +248,9 @@
 .lesson-tilt-note[hidden] {
   display: none;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .daylight-bar__fill {
+    transition: none;
+  }
+}

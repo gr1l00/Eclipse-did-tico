@@ -1,5 +1,16 @@
 import { isDarkTheme, onThemeChange } from '../../shared/ui/theme.js';
-import { ensureRoundRectPolyfill, getCanvasScale } from '../../shared/ui/canvasDpr.js';
+import {
+  createSafeResizeObserver,
+  ensureRoundRectPolyfill,
+  syncCanvasResolution,
+} from '../../shared/ui/canvasDpr.js';
+import {
+  getQualityProfile,
+  isLightMode,
+  isReducedMotion,
+  onPerfChange,
+} from '../../shared/ui/performanceTier.js';
+import { isWebGL2Available } from '../../shared/ui/webgl.js';
 import { bind, clamp, fmt, range, resetButton, select, setSlider } from './ui.js';
 
 const SUBSTANCES = {
@@ -225,13 +236,11 @@ function drawThermometer(ctx, temperature, sub, dark) {
   const tubeH = botY - topY;
   const norm = clamp((temperature - sub.min) / (sub.max - sub.min), 0, 1);
 
-  // Fundo do tubo
   ctx.fillStyle = dark ? '#1e293b' : '#e2e8f0';
   ctx.beginPath();
   ctx.roundRect(tx - 6, topY, 12, tubeH + 8, 6);
   ctx.fill();
 
-  // Coluna de mercúrio/álcool
   const fillH = Math.max(4, norm * tubeH);
   const col = norm < 0.35 ? '#38bdf8' : norm < 0.72 ? '#f59e0b' : '#ef4444';
   ctx.fillStyle = col;
@@ -239,12 +248,10 @@ function drawThermometer(ctx, temperature, sub, dark) {
   ctx.roundRect(tx - 4, botY - fillH, 8, fillH + 8, 4);
   ctx.fill();
 
-  // Bulbo inferior
   ctx.beginPath();
   ctx.arc(tx, botY + 14, 12, 0, Math.PI * 2);
   ctx.fill();
 
-  // Marcas de PF e PE
   const marks = [
     [sub.mp, 'PF'],
     [sub.bp, 'PE'],
@@ -265,7 +272,6 @@ function drawThermometer(ctx, temperature, sub, dark) {
     ctx.fillText(lbl, tx + 16, my);
   }
 
-  // Leitura numérica
   ctx.fillStyle = dark ? '#f1f5f9' : '#0f172a';
   ctx.font = '700 11px -apple-system, BlinkMacSystemFont, Inter Variable, system-ui, sans-serif';
   ctx.textAlign = 'center';
@@ -277,9 +283,13 @@ function drawHeatingCurve(canvas, temperature, phase, sub) {
   const width = canvas.clientWidth || 520;
   const height = 104;
   ensureRoundRectPolyfill();
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.round(width * dpr);
-  canvas.height = Math.round(height * dpr);
+  const dpr = Math.min(window.devicePixelRatio || 1, getQualityProfile().maxDpr);
+  const targetW = Math.max(1, Math.round(width * dpr));
+  const targetH = Math.max(1, Math.round(height * dpr));
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
@@ -299,7 +309,6 @@ function drawHeatingCurve(canvas, temperature, phase, sub) {
   const yOf = (temp) => padT + ph * (1 - clamp((temp - sub.min) / (sub.max - sub.min), 0, 1));
   const xOf = (u) => padL + u * pw;
 
-  // Eixos
   ctx.strokeStyle = dark ? 'rgba(255,255,255,0.16)' : '#cbd5e1';
   ctx.lineWidth = 1.2;
   ctx.beginPath();
@@ -308,7 +317,6 @@ function drawHeatingCurve(canvas, temperature, phase, sub) {
   ctx.lineTo(padL + pw, padT + ph);
   ctx.stroke();
 
-  // Pontos da curva de aquecimento (5 segmentos: sólido, fusão, líquido, ebulição, gás)
   const pts = [
     [0, sub.min],
     [0.18, sub.mp],
@@ -318,7 +326,6 @@ function drawHeatingCurve(canvas, temperature, phase, sub) {
     [1, sub.max],
   ];
 
-  // Linhas tracejadas de PF e PE
   ctx.strokeStyle = dark ? 'rgba(255,255,255,0.1)' : '#e2e8f0';
   ctx.setLineDash([4, 4]);
   ctx.font = '500 9.5px -apple-system, BlinkMacSystemFont, Inter Variable, system-ui, sans-serif';
@@ -335,7 +342,6 @@ function drawHeatingCurve(canvas, temperature, phase, sub) {
   }
   ctx.setLineDash([]);
 
-  // Curva
   ctx.strokeStyle = dark ? '#60a5fa' : '#0067ce';
   ctx.lineWidth = 2.2;
   ctx.lineJoin = 'round';
@@ -348,7 +354,6 @@ function drawHeatingCurve(canvas, temperature, phase, sub) {
   });
   ctx.stroke();
 
-  // Posição atual na curva
   let curU;
   if (phase === 'solid') {
     const ratio = (temperature - sub.min) / Math.max(1, sub.mp - sub.min);
@@ -376,7 +381,6 @@ function drawHeatingCurve(canvas, temperature, phase, sub) {
   ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
   ctx.fill();
 
-  // Legendas dos patamares
   ctx.fillStyle = dark ? '#94a3b8' : '#64748b';
   ctx.font = '500 9.5px -apple-system, BlinkMacSystemFont, Inter Variable, system-ui, sans-serif';
   ctx.textAlign = 'center';
@@ -387,12 +391,12 @@ function drawHeatingCurve(canvas, temperature, phase, sub) {
 }
 
 export function particles({ form, visual, result, example }) {
-  let renderMode = '3d';
+  const can3D = isWebGL2Available();
+  let renderMode = (getQualityProfile().prefer2D || !can3D) ? '2d' : '3d';
   let subKey = 'water';
   let sub = SUBSTANCES[subKey];
   const state = createParticlesState();
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  let paused = reduceMotion.matches;
+  let paused = isReducedMotion();
 
   function buildForm() {
     form.innerHTML = `${select('renderMode', 'Visualização', [
@@ -419,9 +423,10 @@ export function particles({ form, visual, result, example }) {
       <strong id="phase-name"></strong>
       <span id="sub-badge" class="lab-badge"></span>
     </div>
+    <p id="part-fallback-note" class="lab-fallback-note" role="status" hidden></p>
     <div id="part-3d-host" style="width:100%;height:310px;border-radius:10px;overflow:hidden;cursor:grab"></div>
     <p id="part-3d-hint" class="lab-note">Arraste para girar a câmara de vidro em 3D e observe o retículo cristalino e a agitação térmica.</p>
-    <canvas id="particle-view" width="${W * 1.5}" height="${H * 1.5}" hidden role="img" aria-label="Simulação das partículas e termômetro" aria-describedby="result"></canvas>
+    <canvas id="particle-view" width="${W}" height="${H}" hidden role="img" aria-label="Simulação das partículas e termômetro" aria-describedby="result"></canvas>
     <div class="heating-curve-wrap">
       <div class="lab-caption"><span>Curva de aquecimento (1 atm)</span><span id="kinetic-readout"></span></div>
       <canvas id="heating-curve" height="104" aria-label="Curva de aquecimento mostrando os patamares de fusão e ebulição"></canvas>
@@ -430,16 +435,34 @@ export function particles({ form, visual, result, example }) {
 
   const host3D = visual.querySelector('#part-3d-host');
   const hint3D = visual.querySelector('#part-3d-hint');
+  const fallbackNote = visual.querySelector('#part-fallback-note');
   const canvas = visual.querySelector('#particle-view');
   const ctx = canvas.getContext('2d');
-  const dpr = getCanvasScale(canvas, W, { minScale: 1.75, maxScale: 2 });
-  canvas.width = Math.round(W * dpr);
-  canvas.height = Math.round(H * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
   const curveCanvas = visual.querySelector('#heating-curve');
 
-  let frame;
+  function syncCanvas() {
+    syncCanvasResolution(canvas, ctx, W, H, { minScale: 1 });
+  }
+  syncCanvas();
+
+  function setFallbackMessage(text) {
+    if (!fallbackNote) return;
+    if (text) {
+      fallbackNote.textContent = text;
+      fallbackNote.hidden = false;
+    } else {
+      fallbackNote.textContent = '';
+      fallbackNote.hidden = true;
+    }
+  }
+
+  if (!can3D) {
+    setFallbackMessage('WebGL 2 indisponível neste dispositivo — visualização em modo 2D leve.');
+  } else if (isLightMode()) {
+    setFallbackMessage('Modo leve ativo — iniciando em 2D (você pode alternar para 3D quando quiser).');
+  }
+
+  let frame = null;
   let lastTime;
   let elapsed = 0;
   let temperature = sub.initial;
@@ -454,8 +477,25 @@ export function particles({ form, visual, result, example }) {
     part3d.update({ phase, normT, solidFloats: sub.solidFloats, solidStyle: sub.solidStyle || 'ice', paused });
   }
 
-  async function ensurePart3D() {
+  function fallbackTo2D(message) {
+    if (disposed) return;
     if (part3d) {
+      part3d.dispose();
+      part3d = null;
+    }
+    renderMode = '2d';
+    if (form.elements.renderMode) form.elements.renderMode.value = '2d';
+    setFallbackMessage(message);
+    update();
+  }
+
+  async function ensurePart3D() {
+    if (!isWebGL2Available()) {
+      fallbackTo2D('WebGL 2 indisponível neste navegador — exibindo câmara de partículas em 2D.');
+      return;
+    }
+    if (part3d) {
+      part3d.setActive(true);
       sync3DState();
       return;
     }
@@ -464,8 +504,19 @@ export function particles({ form, visual, result, example }) {
     try {
       const mod = await import('./particles3d.js');
       if (disposed) return;
-      part3d = mod.mountParticles3D(host3D);
+      part3d = mod.mountParticles3D(host3D, {
+        onContextLost: () => {
+          fallbackTo2D('O contexto gráfico 3D foi perdido — alternado automaticamente para 2D.');
+        },
+      });
+      if (renderMode !== '3d') {
+        part3d.setActive(false);
+        return;
+      }
+      setFallbackMessage('');
       sync3DState();
+    } catch {
+      fallbackTo2D('Não foi possível iniciar o modo 3D neste dispositivo — exibindo em 2D.');
     } finally {
       part3dLoading = false;
     }
@@ -479,10 +530,8 @@ export function particles({ form, visual, result, example }) {
     ctx.fillStyle = dark ? '#0b1220' : '#f1f5f9';
     ctx.fillRect(0, 0, W, H);
 
-    // Termômetro à esquerda
     drawThermometer(ctx, temperature, sub, dark);
 
-    // Câmara das partículas
     ctx.fillStyle = dark ? '#0f1b30' : '#0f1c31';
     ctx.beginPath();
     ctx.roundRect(CHAMBER_X, CHAMBER_Y, CHAMBER_W, CHAMBER_H, 10);
@@ -508,7 +557,6 @@ export function particles({ form, visual, result, example }) {
       ctx.restore();
     }
 
-    // Posições e ligações do retículo sólido
     const solidCoords = [];
     for (let i = 0; i < state.length; i += 1) {
       const p = state[i];
@@ -532,7 +580,7 @@ export function particles({ form, visual, result, example }) {
         const vibAmp = 1.1 + normT * 3.4;
         p.x = baseX + col * spacingX + hexShift + Math.sin(elapsed * (6 + normT * 8) + p.seed) * vibAmp;
         p.y = baseY + (phase === 'melting' ? row * (spacingY - 4) : 0) + Math.cos(elapsed * (6 + normT * 8) + p.seed * 1.3) * vibAmp;
-        solidCoords.push({ x: p.x, y: p.y, col, row, cols });
+        solidCoords.push({ x: p.x, y: p.y });
       } else {
         const topBound = isGas ? CHAMBER_Y + 10 : waterline + 10;
         const botBound = isGas && phase === 'boiling' ? waterline - 10 : CHAMBER_Y + CHAMBER_H - 10;
@@ -551,7 +599,6 @@ export function particles({ form, visual, result, example }) {
       }
     }
 
-    // Bloco macroscópico de gelo / cristal sólido envolvendo as partículas sólidas
     if (solidCoords.length > 1) {
       let minX = Infinity;
       let maxX = -Infinity;
@@ -591,7 +638,6 @@ export function particles({ form, visual, result, example }) {
       ctx.fillStyle = blockGrad;
       ctx.fill();
 
-      // Reflexos diagonais cristalinos de cubo de gelo
       ctx.save();
       ctx.clip();
       ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
@@ -615,7 +661,6 @@ export function particles({ form, visual, result, example }) {
       ctx.lineWidth = 1.8;
       ctx.stroke();
 
-      // Rótulo discreto no canto do bloco ("Cubo de gelo" para água, "Bloco sólido" para os demais)
       ctx.fillStyle = 'rgba(224, 242, 254, 0.9)';
       ctx.font = '600 10px -apple-system, BlinkMacSystemFont, Inter Variable, system-ui, sans-serif';
       ctx.textAlign = 'left';
@@ -626,24 +671,23 @@ export function particles({ form, visual, result, example }) {
       ctx.fillText(solidLabel, bx + 8, by + 6);
       ctx.restore();
 
-      // Linhas sutis de ligação cristalina entre vizinhos sólidos
+      // Ligações cristalinas agrupadas em 1 único beginPath()/stroke()
       ctx.strokeStyle = 'rgba(186, 230, 253, 0.36)';
       ctx.lineWidth = 1.2;
+      ctx.beginPath();
       for (let i = 0; i < solidCoords.length; i += 1) {
         for (let j = i + 1; j < solidCoords.length; j += 1) {
           const dx = solidCoords[i].x - solidCoords[j].x;
           const dy = solidCoords[i].y - solidCoords[j].y;
           if (dx * dx + dy * dy < 44 * 44) {
-            ctx.beginPath();
             ctx.moveTo(solidCoords[i].x, solidCoords[i].y);
             ctx.lineTo(solidCoords[j].x, solidCoords[j].y);
-            ctx.stroke();
           }
         }
       }
+      ctx.stroke();
     }
 
-    // Desenha todas as partículas
     for (let i = 0; i < state.length; i += 1) {
       const p = state[i];
       const isSolid = phase === 'solid' || (phase === 'melting' && i < 18);
@@ -661,7 +705,6 @@ export function particles({ form, visual, result, example }) {
       ctx.fill();
     }
 
-    // Contorno da câmara
     ctx.strokeStyle = dark ? 'rgba(148,163,184,0.3)' : 'rgba(15,23,42,0.22)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -669,8 +712,17 @@ export function particles({ form, visual, result, example }) {
     ctx.stroke();
   }
 
+  function stop2DLoop() {
+    if (frame !== null) {
+      cancelAnimationFrame(frame);
+      frame = null;
+    }
+    lastTime = undefined;
+  }
+
   function animate(now) {
-    if (renderMode === '3d') return;
+    frame = null;
+    if (disposed || renderMode === '3d' || paused || document.hidden) return;
     const dt = lastTime === undefined ? 0 : Math.min(0.05, (now - lastTime) / 1000);
     elapsed += dt;
     lastTime = now;
@@ -679,8 +731,7 @@ export function particles({ form, visual, result, example }) {
   }
 
   function playback() {
-    cancelAnimationFrame(frame);
-    lastTime = undefined;
+    stop2DLoop();
     const pauseBtn = form.querySelector('[data-action="pause"]');
     if (pauseBtn) {
       pauseBtn.setAttribute('aria-pressed', String(paused));
@@ -688,7 +739,7 @@ export function particles({ form, visual, result, example }) {
     }
     sync3DState();
     if (renderMode === '2d') {
-      if (!paused) {
+      if (!paused && !document.hidden) {
         frame = requestAnimationFrame(animate);
       } else {
         stepAndDraw(0);
@@ -728,9 +779,11 @@ export function particles({ form, visual, result, example }) {
 
     drawHeatingCurve(curveCanvas, temperature, phase, sub);
     if (is3D) {
-      cancelAnimationFrame(frame);
+      stop2DLoop();
       ensurePart3D();
     } else {
+      part3d?.setActive(false);
+      syncCanvas();
       playback();
     }
   }
@@ -752,7 +805,7 @@ export function particles({ form, visual, result, example }) {
     };
     form.onreset = (event) => {
       event.preventDefault();
-      renderMode = '3d';
+      renderMode = (getQualityProfile().prefer2D || !isWebGL2Available()) ? '2d' : '3d';
       subKey = 'water';
       sub = SUBSTANCES.water;
       buildForm();
@@ -771,9 +824,36 @@ export function particles({ form, visual, result, example }) {
     update();
   };
 
+  const onVisibilityChange = () => {
+    if (document.hidden) {
+      stop2DLoop();
+    } else if (renderMode === '2d' && !paused) {
+      playback();
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  const canvasRo = createSafeResizeObserver(canvas, () => {
+    if (renderMode === '2d' && canvas.clientWidth > 0) {
+      syncCanvas();
+      stepAndDraw(0);
+    }
+  });
+  const curveRo = createSafeResizeObserver(curveCanvas, () => {
+    if (curveCanvas.clientWidth > 0) drawHeatingCurve(curveCanvas, temperature, phase, sub);
+  });
+
   const stopTheme = onThemeChange(() => {
     drawHeatingCurve(curveCanvas, temperature, phase, sub);
     if (renderMode === '2d') stepAndDraw(0);
+  });
+
+  const stopPerf = onPerfChange(() => {
+    drawHeatingCurve(curveCanvas, temperature, phase, sub);
+    if (renderMode === '2d') {
+      syncCanvas();
+      stepAndDraw(0);
+    }
   });
 
   update();
@@ -781,8 +861,12 @@ export function particles({ form, visual, result, example }) {
 
   return () => {
     disposed = true;
-    cancelAnimationFrame(frame);
+    stop2DLoop();
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    canvasRo.disconnect();
+    curveRo.disconnect();
     part3d?.dispose();
     stopTheme();
+    stopPerf();
   };
 }

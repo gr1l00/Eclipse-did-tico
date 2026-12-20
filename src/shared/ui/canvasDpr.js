@@ -1,3 +1,5 @@
+import { getQualityProfile, isLightMode } from './performanceTier.js';
+
 let roundRectChecked = false;
 
 export function ensureRoundRectPolyfill() {
@@ -36,12 +38,100 @@ export function ensureRoundRectPolyfill() {
 
 /**
  * Calcula a escala interna de um canvas 2D com largura lógica fixa com base no
- * tamanho exibido em CSS e no devicePixelRatio, limitada ao teto `maxScale`.
+ * tamanho exibido em CSS, no devicePixelRatio e no modo de desempenho atual.
+ * Em modo leve, o teto efetivo é sempre 1; em modo completo, `minScale` é limitado
+ * a `Math.max(1, dpr)` para evitar superamostragem em monitores 1x.
  */
-export function getCanvasScale(canvas, logicalW, { minScale = 1, maxScale = 2 } = {}) {
+export function getCanvasScale(canvas, logicalW, { minScale = 1, maxScale } = {}) {
   ensureRoundRectPolyfill();
-  const dpr = window.devicePixelRatio || 1;
+  const profile = getQualityProfile();
+  const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+  const requestedMax = typeof maxScale === 'number' && Number.isFinite(maxScale) && maxScale > 0
+    ? maxScale
+    : profile.canvasMaxScale;
+  const effectiveMax = isLightMode()
+    ? Math.min(requestedMax, 1)
+    : Math.min(requestedMax, profile.canvasMaxScale);
+
+  const clampedMin = Math.min(Math.max(0, Number(minScale) || 1), Math.max(1, dpr), effectiveMax);
   const cssW = canvas?.clientWidth || canvas?.getBoundingClientRect?.().width || 0;
   const displayRatio = cssW > 0 && logicalW > 0 ? (cssW / logicalW) * dpr : dpr;
-  return Math.min(Math.max(displayRatio, dpr, minScale), maxScale);
+  return Math.min(Math.max(displayRatio, Math.min(dpr, effectiveMax), clampedMin), effectiveMax);
+}
+
+/**
+ * Sincroniza a resolução interna de um canvas 2D com suas dimensões lógicas e aplica
+ * `setTransform` no contexto 2D quando fornecido.
+ *
+ * @param {HTMLCanvasElement | null} canvas
+ * @param {CanvasRenderingContext2D | null} ctx
+ * @param {number} logicalW
+ * @param {number} logicalH
+ * @param {{ minScale?: number, maxScale?: number }} [options]
+ * @returns {{ scale: number, width: number, height: number, changed: boolean }}
+ */
+export function syncCanvasResolution(canvas, ctx, logicalW, logicalH, options = {}) {
+  if (!canvas || !(logicalW > 0) || !(logicalH > 0)) {
+    return { scale: 1, width: 0, height: 0, changed: false };
+  }
+
+  const scale = getCanvasScale(canvas, logicalW, options);
+  const width = Math.max(1, Math.round(logicalW * scale));
+  const height = Math.max(1, Math.round(logicalH * scale));
+  const changed = canvas.width !== width || canvas.height !== height;
+
+  if (changed) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+
+  if (ctx) {
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = isLightMode() ? 'medium' : 'high';
+  }
+
+  return { scale, width, height, changed };
+}
+
+/**
+ * Observa redimensionamentos de `target` com `ResizeObserver`, com fallback seguro
+ * para o evento `resize` da janela em navegadores mais antigos.
+ *
+ * @param {Element | null} target
+ * @param {(entries: ResizeObserverEntry[]) => void} callback
+ * @returns {{ disconnect: () => void }}
+ */
+export function createSafeResizeObserver(target, callback) {
+  if (!target || typeof callback !== 'function') {
+    return { disconnect() {} };
+  }
+
+  if (typeof ResizeObserver === 'function') {
+    try {
+      const observer = new ResizeObserver((entries) => {
+        callback(entries);
+      });
+      observer.observe(target);
+      return {
+        disconnect() {
+          observer.disconnect();
+        },
+      };
+    } catch {
+      // Cai para o fallback via window.resize caso ResizeObserver falhe.
+    }
+  }
+
+  const onResize = () => callback([]);
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', onResize);
+  }
+  return {
+    disconnect() {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('resize', onResize);
+      }
+    },
+  };
 }

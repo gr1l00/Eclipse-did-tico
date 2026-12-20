@@ -1,6 +1,9 @@
 import { registerSW } from 'virtual:pwa-register';
 
 const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000; // 1 hora
+const VISIBILITY_UPDATE_COOLDOWN_MS = 20 * 60 * 1000; // 20 minutos
+const SW_IDLE_TIMEOUT_MS = 2500;
+const SW_FALLBACK_DELAY_MS = 1500;
 
 function ensureToastStyles() {
   if (document.getElementById('pwa-toast-styles')) return;
@@ -18,12 +21,10 @@ function ensureToastStyles() {
       max-width: min(24rem, calc(100vw - 2rem));
       padding: 0.75rem 0.95rem;
       border-radius: 16px;
-      background: rgba(29, 29, 31, 0.94);
+      background: rgba(29, 29, 31, 0.96);
       color: #f5f5f7;
       border: 1px solid rgba(255, 255, 255, 0.14);
       box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
-      backdrop-filter: saturate(180%) blur(18px);
-      -webkit-backdrop-filter: saturate(180%) blur(18px);
       font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif;
       font-size: 0.86rem;
       line-height: 1.35;
@@ -181,34 +182,55 @@ export function initPwa({ installButton = null, installHelp = null } = {}) {
     window.addEventListener('appinstalled', hideInstallButton);
   }
 
-  const updateSW = registerSW({
-    immediate: true,
-    onNeedRefresh() {
-      showToast({
-        message: 'Nova versão das simulações disponível.',
-        actionLabel: 'Atualizar',
-        onAction: () => updateSW(true),
-      });
-    },
-    onOfflineReady() {
-      showToast({
-        message: 'Pronto para uso offline neste dispositivo.',
-        autoDismissMs: 4200,
-      });
-    },
-    onRegisteredSW(_swUrl, registration) {
-      if (!registration) return;
+  const registerDeferredSW = () => {
+    const updateSW = registerSW({
+      immediate: true,
+      onNeedRefresh() {
+        showToast({
+          message: 'Nova versão das simulações disponível.',
+          actionLabel: 'Atualizar',
+          onAction: () => updateSW(true),
+        });
+      },
+      onOfflineReady() {
+        showToast({
+          message: 'Pronto para uso offline neste dispositivo.',
+          autoDismissMs: 4200,
+        });
+      },
+      onRegisteredSW(_swUrl, registration) {
+        if (!registration) return;
 
-      const checkForUpdate = () => {
-        if (navigator.onLine) {
+        let lastUpdateCheckAt = Date.now();
+        const checkForUpdate = (respectCooldown = false) => {
+          if (!navigator.onLine) return;
+          const now = Date.now();
+          if (respectCooldown && now - lastUpdateCheckAt < VISIBILITY_UPDATE_COOLDOWN_MS) {
+            return;
+          }
+          lastUpdateCheckAt = now;
           registration.update().catch(() => {});
-        }
-      };
+        };
 
-      window.setInterval(checkForUpdate, UPDATE_CHECK_INTERVAL_MS);
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') checkForUpdate();
-      });
-    },
-  });
+        window.setInterval(() => checkForUpdate(false), UPDATE_CHECK_INTERVAL_MS);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') checkForUpdate(true);
+        });
+      },
+    });
+  };
+
+  const scheduleRegistration = () => {
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(registerDeferredSW, { timeout: SW_IDLE_TIMEOUT_MS });
+    } else {
+      window.setTimeout(registerDeferredSW, SW_FALLBACK_DELAY_MS);
+    }
+  };
+
+  if (document.readyState === 'complete') {
+    scheduleRegistration();
+  } else {
+    window.addEventListener('load', scheduleRegistration, { once: true });
+  }
 }

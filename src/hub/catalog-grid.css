@@ -124,3 +124,9 @@ a.simulation-card:hover h3 {
 .simulation-card .simulation-card__meta {
   font-size: 0.76rem;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .catalog-filter-btn {
+    transition: none;
+  }
+}

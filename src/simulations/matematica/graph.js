@@ -1,8 +1,11 @@
 import { isDarkTheme } from '../../shared/ui/theme.js';
 import { ensureRoundRectPolyfill } from '../../shared/ui/canvasDpr.js';
+import { getQualityProfile } from '../../shared/ui/performanceTier.js';
 import { blue, blueDark, emerald, emeraldDark, purple, purpleDark } from './models.js';
 
 const INSET = 26;
+
+const staticLayerCache = new WeakMap();
 
 function getLayout(canvas) {
   const width = canvas.clientWidth;
@@ -86,22 +89,8 @@ function pointColor(role, palette) {
   }
 }
 
-export function drawGraph(canvas, model) {
-  if (!model) return;
-  const layout = getLayout(canvas);
-  if (!layout) return;
-
+function drawStaticLayer(ctx, layout, palette, curves, reflect, dpr) {
   const { width, height, xLimit, yLimit, screenX, screenY } = layout;
-  const { curves = [], points = [], guides = [], reflect = false } = model;
-
-  ensureRoundRectPolyfill();
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.round(width * dpr);
-  canvas.height = Math.round(height * dpr);
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-
-  const palette = getPalette(isDarkTheme());
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   // Fundo limpo
@@ -115,20 +104,46 @@ export function drawGraph(canvas, model) {
     ctx.stroke();
   }
 
-  // Grade
-  ctx.font = '500 11px -apple-system, BlinkMacSystemFont, Inter Variable, system-ui, sans-serif';
+  // Grade agrupada por estilo (menor e maior)
   ctx.lineWidth = 1;
-
+  ctx.strokeStyle = palette.gridMinor;
+  ctx.beginPath();
   for (let x = -Math.floor(xLimit); x <= xLimit; x += 1) {
-    ctx.strokeStyle = x % 2 === 0 ? palette.gridMajor : palette.gridMinor;
-    line(x, -yLimit, x, yLimit);
+    if (x % 2 !== 0) {
+      const sx = screenX(x);
+      ctx.moveTo(sx, screenY(-yLimit));
+      ctx.lineTo(sx, screenY(yLimit));
+    }
   }
   for (let y = -Math.floor(yLimit); y <= yLimit; y += 1) {
-    ctx.strokeStyle = y % 2 === 0 ? palette.gridMajor : palette.gridMinor;
-    line(-xLimit, y, xLimit, y);
+    if (y % 2 !== 0) {
+      const sy = screenY(y);
+      ctx.moveTo(screenX(-xLimit), sy);
+      ctx.lineTo(screenX(xLimit), sy);
+    }
   }
+  ctx.stroke();
+
+  ctx.strokeStyle = palette.gridMajor;
+  ctx.beginPath();
+  for (let x = -Math.floor(xLimit); x <= xLimit; x += 1) {
+    if (x % 2 === 0) {
+      const sx = screenX(x);
+      ctx.moveTo(sx, screenY(-yLimit));
+      ctx.lineTo(sx, screenY(yLimit));
+    }
+  }
+  for (let y = -Math.floor(yLimit); y <= yLimit; y += 1) {
+    if (y % 2 === 0) {
+      const sy = screenY(y);
+      ctx.moveTo(screenX(-xLimit), sy);
+      ctx.lineTo(screenX(xLimit), sy);
+    }
+  }
+  ctx.stroke();
 
   // Rótulos dos eixos
+  ctx.font = '500 11px -apple-system, BlinkMacSystemFont, Inter Variable, system-ui, sans-serif';
   ctx.fillStyle = palette.axisText;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
@@ -181,13 +196,12 @@ export function drawGraph(canvas, model) {
   ctx.textBaseline = 'top';
   ctx.fillText('y', axX0 + 8, Math.max(4, axY - 6));
 
-  // Área recortada do gráfico
+  // Área recortada do gráfico para linha y = x e curvas
   ctx.save();
   ctx.beginPath();
   ctx.rect(INSET, INSET, width - 2 * INSET, height - 2 * INSET);
   ctx.clip();
 
-  // Linha de simetria y = x (para inversas)
   if (reflect) {
     const limit = Math.min(xLimit, yLimit);
     ctx.strokeStyle = palette.mirror;
@@ -204,17 +218,6 @@ export function drawGraph(canvas, model) {
     ctx.fillText('y = x', screenX(labelPos) + 6, screenY(labelPos) - 4);
   }
 
-  // Guias tracejadas (projeções / segmento de simetria)
-  ctx.strokeStyle = palette.guide;
-  ctx.lineWidth = 1.25;
-  ctx.setLineDash([4, 4]);
-  for (const guide of guides) {
-    if (guide.every(Number.isFinite)) {
-      line(...guide);
-    }
-  }
-  ctx.setLineDash([]);
-
   // Curvas
   const yClamp = yLimit * 3.5;
   for (const curve of curves) {
@@ -229,7 +232,6 @@ export function drawGraph(canvas, model) {
 
     const sampleXs = [];
     if (positiveX) {
-      // Amostragem logarítmica densa perto da assíntota x -> 0+
       const logMin = Math.log(1e-4);
       const logMax = Math.log(Math.max(xLimit, 0.1));
       const logSteps = 160;
@@ -275,6 +277,79 @@ export function drawGraph(canvas, model) {
     ctx.stroke();
   }
   ctx.setLineDash([]);
+  ctx.restore();
+}
+
+export function drawGraph(canvas, model, options = {}) {
+  if (!model || !canvas) return;
+  const layout = getLayout(canvas);
+  if (!layout) return;
+
+  const { width, height, xLimit, yLimit, screenX, screenY } = layout;
+  const { curves = [], points = [], guides = [], reflect = false } = model;
+
+  ensureRoundRectPolyfill();
+  const profile = getQualityProfile();
+  const dpr = Math.min(window.devicePixelRatio || 1, profile.maxDpr);
+  const targetW = Math.max(1, Math.round(width * dpr));
+  const targetH = Math.max(1, Math.round(height * dpr));
+
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const dark = isDarkTheme();
+  const palette = getPalette(dark);
+
+  // Cache da camada estática (grade + eixos + curvas) em canvas offscreen
+  const modelKey = model.staticKey || `${model.equationText || ''}|${curves.length}`;
+  const cacheKey = `${modelKey}|${targetW}x${targetH}|${dpr}|${dark ? 'd' : 'l'}|${reflect ? 1 : 0}`;
+  let entry = staticLayerCache.get(canvas);
+  if (!entry) {
+    const offscreen = document.createElement('canvas');
+    entry = { canvas: offscreen, ctx: offscreen.getContext('2d'), key: '' };
+    staticLayerCache.set(canvas, entry);
+  }
+
+  if (entry.ctx) {
+    if (options.forceStatic || entry.key !== cacheKey) {
+      if (entry.canvas.width !== targetW || entry.canvas.height !== targetH) {
+        entry.canvas.width = targetW;
+        entry.canvas.height = targetH;
+      }
+      drawStaticLayer(entry.ctx, layout, palette, curves, reflect, dpr);
+      entry.key = cacheKey;
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(entry.canvas, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  } else {
+    drawStaticLayer(ctx, layout, palette, curves, reflect, dpr);
+  }
+
+  // Camada dinâmica: guias, marcadores e etiquetas
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(INSET, INSET, width - 2 * INSET, height - 2 * INSET);
+  ctx.clip();
+
+  // Guias tracejadas (projeções / segmento de simetria)
+  ctx.strokeStyle = palette.guide;
+  ctx.lineWidth = 1.25;
+  ctx.setLineDash([4, 4]);
+  for (const guide of guides) {
+    if (guide.every(Number.isFinite)) {
+      ctx.beginPath();
+      ctx.moveTo(screenX(guide[0]), screenY(guide[1]));
+      ctx.lineTo(screenX(guide[2]), screenY(guide[3]));
+      ctx.stroke();
+    }
+  }
+  ctx.setLineDash([]);
 
   // Pontos notáveis com anel de destaque + rótulos sem sobreposição
   const placedBoxes = [];
@@ -283,7 +358,6 @@ export function drawGraph(canvas, model) {
     return (order[a.role] ?? 9) - (order[b.role] ?? 9);
   });
 
-  // Desenha marcadores primeiro (para não ficarem atrás de etiquetas)
   for (const pt of points) {
     if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y)) continue;
     if (Math.abs(pt.x) > xLimit + 0.4 || Math.abs(pt.y) > yLimit + 0.4) continue;
@@ -303,7 +377,6 @@ export function drawGraph(canvas, model) {
     ctx.fill();
   }
 
-  // Etiquetas de coordenadas
   ctx.font = '600 11px -apple-system, BlinkMacSystemFont, Inter Variable, system-ui, sans-serif';
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';

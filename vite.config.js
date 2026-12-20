@@ -1,4 +1,3 @@
-import { copyFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -6,27 +5,9 @@ import { VitePWA } from 'vite-plugin-pwa';
 const rawBase = process.env.VITE_BASE_PATH || '/';
 const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
 
-/**
- * Copia o arquivo original de referência para `dist/` apenas durante o build,
- * mantendo-o intacto na raiz do repositório sem duplicá-lo no Git.
- */
-function copyReferenceSimulation() {
-  return {
-    name: 'copy-reference-simulation',
-    closeBundle() {
-      const src = resolve(__dirname, 'eclipses_3d_prof_joao_guilherme_v2.html');
-      const dest = resolve(__dirname, 'dist/eclipses_3d_prof_joao_guilherme_v2.html');
-      if (existsSync(src)) {
-        copyFileSync(src, dest);
-      }
-    },
-  };
-}
-
 export default defineConfig({
   base,
   plugins: [
-    copyReferenceSimulation(),
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
@@ -63,15 +44,73 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,jpg,jpeg,webp,woff2,json}'],
-        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        // Precache apenas o shell essencial (HTMLs, ícones do shell, fonte latina e CSS/JS leves do Hub).
+        // Chunks pesados de simulações, Three.js e texturas entram em cache sob demanda na primeira visita.
+        globPatterns: [
+          '**/*.html',
+          'icons/favicon.svg',
+          'icons/icon-192.png',
+          'assets/*.css',
+          'assets/*.woff2',
+          'assets/*.js',
+        ],
+        globIgnores: [
+          '**/eclipses_3d_prof_joao_guilherme_v2.html',
+          'assets/three-*.js',
+          'assets/OrbitControls-*.js',
+          'assets/eclipses-*.{js,css}',
+          'assets/solsticios-*.{js,css}',
+          'assets/praticas-*.{js,css}',
+          'assets/matematica-*.{js,css}',
+          'assets/*3d-*.js',
+          'assets/fisica-*.{js,css}',
+          'assets/biologia-*.{js,css}',
+          'assets/atomos-*.js',
+          'assets/particulas-*.js',
+          'assets/misturas-*.js',
+          'assets/reacoes-*.js',
+          'assets/previews-*.js',
+          'assets/updates-*.js',
+        ],
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         navigateFallback: null,
         cleanupOutdatedCaches: true,
+        runtimeCaching: [
+          {
+            urlPattern: /\/assets\//,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'prisma-assets',
+              expiration: {
+                maxEntries: 120,
+                maxAgeSeconds: 60 * 60 * 24 * 90,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          {
+            urlPattern: /\.(?:png|jpe?g|webp|svg|woff2?)$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'prisma-media',
+              expiration: {
+                maxEntries: 80,
+                maxAgeSeconds: 60 * 60 * 24 * 90,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+        ],
       },
     }),
   ],
   build: {
     outDir: 'dist',
+    target: ['es2020', 'chrome87', 'edge88', 'firefox78', 'safari14'],
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'index.html'),
@@ -80,6 +119,14 @@ export default defineConfig({
         solsticios: resolve(__dirname, 'simulacoes/solsticios/index.html'),
         matematica: resolve(__dirname, 'simulacoes/matematica/index.html'),
         praticas: resolve(__dirname, 'simulacoes/praticas/index.html'),
+      },
+      output: {
+        manualChunks(id) {
+          if (/[\\/]node_modules[\\/]three[\\/]/.test(id)) {
+            return 'three';
+          }
+          return undefined;
+        },
       },
     },
   },

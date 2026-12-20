@@ -1,16 +1,48 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { createSafeResizeObserver } from '../../../shared/ui/canvasDpr.js';
+import { getQualityProfile, isReducedMotion, onPerfChange } from '../../../shared/ui/performanceTier.js';
+import {
+  attachContextLossHandlers,
+  createSafeWebGLRenderer,
+  disposeObject3D,
+  disposeRenderer,
+  renderWebGLFallback,
+} from '../../../shared/ui/webgl.js';
 import { createEarth, createStarfield, createSun } from '../../eclipses/scene/celestialBodies.js';
 import { DEG_TO_RAD, SEASON_MARKERS, dayOfYearToEclipticRad } from '../physics/seasonsMath.js';
 import { createEarthGuides, createOrbitGuides } from './earthGuides.js';
 
 export class SeasonsScene {
-  constructor({ container, labelsContainer, orbitRadius = 68, earthRadius = 5.4, onBodySelect }) {
+  constructor({
+    container,
+    labelsContainer,
+    orbitRadius = 68,
+    earthRadius = 5.4,
+    onBodySelect,
+    onNeedRender,
+    onContextLost,
+    onContextRestored,
+  }) {
     this.container = container;
     this.labelsContainer = labelsContainer;
     this.orbitRadius = orbitRadius;
     this.earthRadius = earthRadius;
     this.onBodySelect = onBodySelect;
+    this.onNeedRender = onNeedRender;
+    this.onContextLost = onContextLost;
+    this.onContextRestored = onContextRestored;
+
+    this.isAvailable = false;
+    this._disposed = false;
+    this._contextLost = false;
+    this._inRender = false;
+    this._controlsMoved = false;
+    this._pointerInteracting = false;
+    this.profile = getQualityProfile();
+
+    this.width = this.container.clientWidth || window.innerWidth || 1;
+    this.height = this.container.clientHeight || window.innerHeight || 1;
 
     this.cameraTargetMode = 'earth';
     this._cameraTransition = null;
@@ -31,28 +63,77 @@ export class SeasonsScene {
     this._lastPinLabelText = '';
     this._elapsed = 0;
 
-    this._initRenderer();
+    if (!this._initRenderer()) {
+      return;
+    }
+
+    this.isAvailable = true;
     this._initCameraAndControls();
     this._initLights();
     this._initWorld();
     this._initLabels();
     this._initInteraction();
+
+    this._unsubscribePerf = onPerfChange(({ profile }) => {
+      this._applyPerformanceProfile(profile);
+    });
   }
 
   _initRenderer() {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#060911');
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.width = this.container.clientWidth || window.innerWidth || 1;
+    this.height = this.container.clientHeight || window.innerHeight || 1;
+
+    const created = createSafeWebGLRenderer(THREE);
+    if (!created) {
+      renderWebGLFallback(this.container, {
+        title: 'Visualização 3D indisponível neste dispositivo',
+        message:
+          'Não foi possível iniciar o WebGL 2 para exibir a Terra inclinada ao redor do Sol em 3D. Tente recarregar a página, ativar a aceleração por hardware ou voltar ao catálogo.',
+        actions: [
+          {
+            label: 'Voltar ao catálogo',
+            href: '../../index.html#sim=solsticios-equinocios',
+            primary: true,
+          },
+          {
+            label: 'Recarregar página',
+            onClick: () => window.location.reload(),
+          },
+        ],
+      });
+      return false;
+    }
+
+    this.renderer = created.renderer;
+    this.profile = created.profile;
+
+    this.renderer.setSize(this.width, this.height);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.profile.maxDpr));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     this.container.appendChild(this.renderer.domElement);
+
+    this._detachContextLoss = attachContextLossHandlers(this.renderer.domElement, {
+      container: this.container,
+      onLost: () => {
+        this._contextLost = true;
+        this.onContextLost?.();
+      },
+      onRestored: () => {
+        this._contextLost = false;
+        this.resize();
+        this.onContextRestored?.();
+      },
+    });
+
+    return true;
   }
 
   _initCameraAndControls() {
-    this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.5, 2200);
+    this.camera = new THREE.PerspectiveCamera(42, this.width / Math.max(1, this.height), 0.5, 2200);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.065;
@@ -61,8 +142,23 @@ export class SeasonsScene {
     this.controls.maxDistance = 520;
     this.controls.zoomSpeed = 0.9;
     this.controls.rotateSpeed = 0.78;
+
     this.controls.addEventListener('start', () => {
+      this._pointerInteracting = true;
       this._cameraTransition = null;
+      this.onNeedRender?.();
+    });
+
+    this.controls.addEventListener('end', () => {
+      this._pointerInteracting = false;
+      this.onNeedRender?.();
+    });
+
+    this.controls.addEventListener('change', () => {
+      this._controlsMoved = true;
+      if (!this._inRender) {
+        this.onNeedRender?.();
+      }
     });
   }
 
@@ -77,20 +173,57 @@ export class SeasonsScene {
     this.scene.add(this.sunLight.target);
   }
 
-  _initWorld() {
-    this.scene.add(createStarfield());
+  _applyPerformanceProfile(profile) {
+    if (this._disposed || !this.renderer) return;
+    this.profile = profile;
 
-    const { sunMesh, updateSun } = createSun(10.5);
-    this.sunMesh = sunMesh;
-    this.updateSun = updateSun;
+    const maxAnisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, profile.maxDpr));
+
+    this.starfield?.userData?.setLightMode?.(profile.isLight);
+    this.sunController?.setQuality({
+      isLight: profile.isLight,
+      reducedMotion: profile.reducedMotion,
+    });
+    this.earthController?.setQuality({
+      isLight: profile.isLight,
+      maxAnisotropy,
+    });
+
+    if (profile.reducedMotion && this._cameraTransition) {
+      const tr = this._cameraTransition;
+      this.camera.position.copy(tr.endPos);
+      this.controls.target.copy(tr.endTarget);
+      this._cameraTransition = null;
+      this.controls.update();
+    }
+
+    this.onNeedRender?.();
+  }
+
+  _initWorld() {
+    const isLight = this.profile.isLight;
+    const reducedMotion = this.profile.reducedMotion;
+    const maxAnisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    const onTextureLoad = () => {
+      if (!this._disposed) this.onNeedRender?.();
+    };
+
+    this.starfield = createStarfield({ isLight });
+    this.scene.add(this.starfield);
+
+    this.sunController = createSun(10.5, { isLight, reducedMotion });
+    this.sunMesh = this.sunController.sunMesh;
+    this.updateSun = this.sunController.updateSun;
     this.scene.add(this.sunMesh);
 
-    const { orbitGroup, markerAnchors } = createOrbitGuides(this.orbitRadius);
+    const { orbitGroup, markerAnchors } = createOrbitGuides(this.orbitRadius, { isLight });
     this.orbitGroup = orbitGroup;
     this.markerAnchors = markerAnchors;
     this.scene.add(this.orbitGroup);
 
-    const { earthGroup, earthTilt, earthMesh, cloudMesh, setSunDirection } = createEarth(this.earthRadius);
+    this.earthController = createEarth(this.earthRadius, { isLight, maxAnisotropy, onTextureLoad });
+    const { earthGroup, earthTilt, earthMesh, cloudMesh, setSunDirection } = this.earthController;
     // Zera a rotação fixa em Z de Eclipses para controlar dinamicamente a inclinação axial em X
     earthTilt.rotation.set(0, 0, 0);
     // Posição inicial agradável destacando o continente americano/atlântico
@@ -102,7 +235,7 @@ export class SeasonsScene {
     this.setEarthSunDirection = setSunDirection;
     this.scene.add(this.earthGroup);
 
-    this.guides = createEarthGuides(this.earthRadius);
+    this.guides = createEarthGuides(this.earthRadius, { isLight });
     this.earthTilt.add(this.guides.latitudeGroup);
     this.earthTilt.add(this.guides.selectedLatGroup);
     this.earthTilt.add(this.guides.axisGroup);
@@ -138,13 +271,25 @@ export class SeasonsScene {
       })),
     ];
 
+    this.labelsContainer.innerHTML = '';
     this.labelEls = {};
+    this._labelState = {};
     defs.forEach((d) => {
       const el = document.createElement('div');
       el.className = `scene-label scene-label--${d.tone}`;
       el.textContent = d.text;
       this.labelsContainer.appendChild(el);
       this.labelEls[d.id] = el;
+      this._labelState[d.id] = { visible: null, x: '', y: '' };
+    });
+  }
+
+  _invalidateLabelCache() {
+    if (!this._labelState) return;
+    Object.values(this._labelState).forEach((st) => {
+      st.visible = null;
+      st.x = '';
+      st.y = '';
     });
   }
 
@@ -155,12 +300,12 @@ export class SeasonsScene {
     let downY = 0;
 
     const canvas = this.renderer.domElement;
-    canvas.addEventListener('pointerdown', (e) => {
+    this._onPointerDown = (e) => {
       downX = e.clientX;
       downY = e.clientY;
-    });
+    };
 
-    canvas.addEventListener('pointerup', (e) => {
+    this._onPointerUp = (e) => {
       if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
       const rect = canvas.getBoundingClientRect();
       this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -174,18 +319,32 @@ export class SeasonsScene {
           this.applyCameraPreset('orbit');
           this.onBodySelect?.('orbit');
         } else if (hitName === 'Earth' && this.cameraTargetMode !== 'earth') {
-          // Só aproxima da Terra se o usuário estiver na visão de Órbita (evita desfazer rotação manual no modo Globo)
           this.applyCameraPreset('globe');
           this.onBodySelect?.('globe');
         }
       }
-    });
+    };
 
-    window.addEventListener('resize', () => {
-      this.camera.aspect = window.innerWidth / window.innerHeight;
-      this.camera.updateProjectionMatrix();
-      this.renderer.setSize(window.innerWidth, window.innerHeight);
-    });
+    this._onWindowResize = () => this.resize();
+
+    canvas.addEventListener('pointerdown', this._onPointerDown);
+    canvas.addEventListener('pointerup', this._onPointerUp);
+    window.addEventListener('resize', this._onWindowResize);
+    this._resizeObserver = createSafeResizeObserver(this.container, () => this.resize());
+  }
+
+  resize() {
+    if (this._disposed || !this.renderer || !this.camera) return;
+    const width = this.container.clientWidth || window.innerWidth || 1;
+    const height = this.container.clientHeight || window.innerHeight || 1;
+    this.width = width;
+    this.height = height;
+    this.camera.aspect = width / Math.max(1, height);
+    this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.profile.maxDpr));
+    this.renderer.setSize(width, height);
+    this._invalidateLabelCache();
+    this.onNeedRender?.();
   }
 
   _getCurrentTargetWorldPosition(out) {
@@ -201,8 +360,6 @@ export class SeasonsScene {
 
   /**
    * Calcula offset relativo à Terra colocando o Sol à direita da tela.
-   * Um leve sunBias oblíquo mantém o eixo visivelmente inclinado mesmo nos equinócios,
-   * evitando a ilusão de que o eixo "endireita" em março/setembro.
    */
   _getGlobeSideCameraPos(sideDist, upDist, sunBias = 0) {
     const theta = this._currentEclipticRad ?? 0;
@@ -238,14 +395,12 @@ export class SeasonsScene {
       case 'top':
         targetMode = 'earth';
         goalTarget = e.clone();
-        // Olhar sobre o Polo Norte (levemente recuado para mostrar iluminação polar)
         goalPos = this._getGlobeSideCameraPos(6 * globeScale, 22 * globeScale, -2 * globeScale);
         break;
       case 'globe':
       default:
         targetMode = 'earth';
         goalTarget = e.clone();
-        // Vista lateral-oblíqua com raios solares chegando pela direita e inclinação sempre perceptível
         goalPos = this._getGlobeSideCameraPos(21.5 * globeScale, 4.4 * globeScale, 8.2 * globeScale);
         break;
     }
@@ -255,11 +410,12 @@ export class SeasonsScene {
     this._getCurrentTargetWorldPosition(this._previousTargetPos);
     this._hasPreviousTarget = true;
 
-    if (immediate) {
+    if (immediate || isReducedMotion()) {
       this._cameraTransition = null;
       this.camera.position.copy(goalPos);
       this.controls.target.copy(goalTarget);
       this.controls.update();
+      this.onNeedRender?.();
       return;
     }
 
@@ -271,6 +427,7 @@ export class SeasonsScene {
       progress: 0,
       duration: 0.7,
     };
+    this.onNeedRender?.();
   }
 
   updateVisibility(layers) {
@@ -279,11 +436,22 @@ export class SeasonsScene {
     this.guides.sunRaysGroup.visible = layers.sunRays;
     this.guides.selectedLatGroup.visible = layers.selectedLat;
     this.orbitGroup.visible = layers.orbit;
+    this.onNeedRender?.();
+  }
+
+  _placeLatAnchor(anchor, latDeg, lx, lz, rLbl) {
+    const rad = latDeg * DEG_TO_RAD;
+    const r = Math.cos(rad) * rLbl;
+    const y = Math.sin(rad) * rLbl;
+    anchor.position.set(lx * r, y, lz * r);
   }
 
   updateBodies(state, dt) {
-    this._elapsed += dt;
-    this.updateSun?.(this._elapsed);
+    const animateDecor = Boolean(state.isPlaying && !isReducedMotion());
+    if (animateDecor) {
+      this._elapsed += dt;
+      this.updateSun?.(this._elapsed, true);
+    }
 
     const eclipticRad = dayOfYearToEclipticRad(state.dayOfYear);
     this._currentEclipticRad = eclipticRad;
@@ -297,10 +465,12 @@ export class SeasonsScene {
     this.earthTilt.rotation.set(state.axialTiltDeg * DEG_TO_RAD, 0, 0);
 
     // Rotação da Terra (Oeste -> Leste) somente quando em reprodução (respeita pausa em sala)
-    if (state.isPlaying) {
+    if (animateDecor) {
       const spinRate = 0.55 * state.speed;
       this.earthMesh.rotation.y += spinRate * dt;
-      this.cloudMesh.rotation.y += spinRate * 1.12 * dt;
+      if (this.cloudMesh.visible) {
+        this.cloudMesh.rotation.y += spinRate * 1.12 * dt;
+      }
     }
 
     // Direção unitária Terra -> Sol (raios solares paralelos)
@@ -312,7 +482,6 @@ export class SeasonsScene {
     this.sunLight.position.copy(this.earthGroup.position).addScaledVector(this._sunDirVec, 40);
 
     // Orienta o feixe de raios solares paralelos para vir sempre da direção do Sol
-    // No grupo sunRaysGroup, +X é a direção do Sol -> rotation.y = atan2(-toSunZ, toSunX)
     this.guides.sunRaysGroup.rotation.y = Math.atan2(-this._sunDirVec.z, this._sunDirVec.x);
 
     // Atualiza matrizes do globo e posiciona guias de latitude / pino no lado iluminado
@@ -322,24 +491,17 @@ export class SeasonsScene {
 
     this.guides.updateLatitudeRings(state.axialTiltDeg, state.latitudeDeg, this._localSunVec);
 
-    // Atualiza âncoras de rótulos das linhas imaginárias na borda iluminada do globo
+    // Atualiza âncoras de rótulos das linhas imaginárias na borda iluminada do globo (sem alocações)
     const hLen = Math.hypot(this._localSunVec.x, this._localSunVec.z) || 1;
     const lx = this._localSunVec.x / hLen;
     const lz = this._localSunVec.z / hLen;
     const rLbl = this.earthRadius * 1.08;
 
-    const placeLatAnchor = (anchor, latDeg) => {
-      const rad = latDeg * DEG_TO_RAD;
-      const r = Math.cos(rad) * rLbl;
-      const y = Math.sin(rad) * rLbl;
-      anchor.position.set(lx * r, y, lz * r);
-    };
-
-    placeLatAnchor(this.labelAnchors.equator, 0);
-    placeLatAnchor(this.labelAnchors.cancer, state.axialTiltDeg);
-    placeLatAnchor(this.labelAnchors.capricorn, -state.axialTiltDeg);
-    placeLatAnchor(this.labelAnchors.arctic, 90 - state.axialTiltDeg);
-    placeLatAnchor(this.labelAnchors.antarctic, -(90 - state.axialTiltDeg));
+    this._placeLatAnchor(this.labelAnchors.equator, 0, lx, lz, rLbl);
+    this._placeLatAnchor(this.labelAnchors.cancer, state.axialTiltDeg, lx, lz, rLbl);
+    this._placeLatAnchor(this.labelAnchors.capricorn, -state.axialTiltDeg, lx, lz, rLbl);
+    this._placeLatAnchor(this.labelAnchors.arctic, 90 - state.axialTiltDeg, lx, lz, rLbl);
+    this._placeLatAnchor(this.labelAnchors.antarctic, -(90 - state.axialTiltDeg), lx, lz, rLbl);
 
     this._updateCameraFollow(dt);
   }
@@ -349,7 +511,11 @@ export class SeasonsScene {
 
     if (this._cameraTransition) {
       const tr = this._cameraTransition;
-      tr.progress = Math.min(1, tr.progress + dt / tr.duration);
+      if (isReducedMotion()) {
+        tr.progress = 1;
+      } else {
+        tr.progress = Math.min(1, tr.progress + dt / tr.duration);
+      }
       const t = 1 - Math.pow(1 - tr.progress, 3);
 
       // Acompanha eventual movimento da Terra durante a transição
@@ -382,7 +548,6 @@ export class SeasonsScene {
   }
 
   _isSurfacePointFrontFacing(worldPos) {
-    this._camDirVec.subVectors(this.camera.position, this.earthGroup.position).normalize();
     this._ptRelEarthVec.subVectors(worldPos, this.earthGroup.position).normalize();
     return this._ptRelEarthVec.dot(this._camDirVec) > -0.12;
   }
@@ -413,11 +578,19 @@ export class SeasonsScene {
     }
   }
 
-  _projectLabel(el, worldPos, visible = true, offsetY = -12) {
+  _projectLabel(id, worldPos, visible = true, offsetY = -12) {
+    const el = this.labelEls[id];
+    const st = this._labelState[id];
+    if (!el || !st) return;
+
     if (!visible) {
-      el.style.display = 'none';
+      if (st.visible !== false) {
+        st.visible = false;
+        el.style.display = 'none';
+      }
       return;
     }
+
     this._projVec.copy(worldPos).project(this.camera);
     if (
       this._projVec.z > 1 ||
@@ -426,106 +599,185 @@ export class SeasonsScene {
       this._projVec.y < -1.05 ||
       this._projVec.y > 1.05
     ) {
-      el.style.display = 'none';
+      if (st.visible !== false) {
+        st.visible = false;
+        el.style.display = 'none';
+      }
       return;
     }
-    const x = (this._projVec.x * 0.5 + 0.5) * window.innerWidth;
-    const y = (-this._projVec.y * 0.5 + 0.5) * window.innerHeight + offsetY;
-    el.style.display = 'block';
-    el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+
+    const xStr = ((this._projVec.x * 0.5 + 0.5) * this.width).toFixed(1);
+    const yStr = ((-this._projVec.y * 0.5 + 0.5) * this.height + offsetY).toFixed(1);
+
+    if (st.visible !== true) {
+      st.visible = true;
+      el.style.display = 'block';
+    }
+    if (st.x !== xStr || st.y !== yStr) {
+      st.x = xStr;
+      st.y = yStr;
+      el.style.transform = `translate3d(${xStr}px, ${yStr}px, 0) translate(-50%, -100%)`;
+    }
+  }
+
+  needsNextFrame(state) {
+    if (this._disposed || this._contextLost) return false;
+    return Boolean(
+      state.isPlaying || this._cameraTransition || this._controlsMoved || this._pointerInteracting
+    );
   }
 
   render(layers, state, latLabelText) {
-    this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+    if (this._disposed || this._contextLost || !this.renderer) return;
+    this._inRender = true;
+    try {
+      this._controlsMoved = false;
+      this.controls.update();
+      this.renderer.render(this.scene, this.camera);
 
-    const showLabels = layers.labels;
-    const camDistToEarth = this.camera.position.distanceTo(this.earthGroup.position);
-    const isGlobeClose = camDistToEarth < 46;
-    const showClimateLabels = showLabels && isGlobeClose && layers.latLines && state.axialTiltDeg >= 1.5;
-    const circlesOverlap = Math.abs(90 - 2 * state.axialTiltDeg) < 8;
+      const showLabels = layers.labels;
+      const camDistToEarth = this.camera.position.distanceTo(this.earthGroup.position);
+      const isGlobeClose = camDistToEarth < 46;
+      const showClimateLabels =
+        showLabels && isGlobeClose && layers.latLines && state.axialTiltDeg >= 1.5;
+      const circlesOverlap = Math.abs(90 - 2 * state.axialTiltDeg) < 8;
 
-    this._syncClimateCircleLabels(state.axialTiltDeg);
+      this._syncClimateCircleLabels(state.axialTiltDeg);
 
-    // Atualiza texto dinâmico do marcador de latitude somente quando mudar
-    if (latLabelText && latLabelText !== this._lastPinLabelText) {
-      this._lastPinLabelText = latLabelText;
-      this.labelEls['lat-pin'].textContent = latLabelText;
+      // Atualiza texto dinâmico do marcador de latitude somente quando mudar
+      if (latLabelText && latLabelText !== this._lastPinLabelText) {
+        this._lastPinLabelText = latLabelText;
+        this.labelEls['lat-pin'].textContent = latLabelText;
+      }
+
+      // Vetor câmera -> Terra calculado uma única vez por frame (usado nos 6 testes front-facing)
+      this._camDirVec.subVectors(this.camera.position, this.earthGroup.position).normalize();
+
+      // Rótulos de visão orbital
+      this._projectLabel('sun', this._sunLabelPos, showLabels && !isGlobeClose, -6);
+      this._earthLabelPos.set(
+        this.earthGroup.position.x,
+        this.earthRadius + 2.5,
+        this.earthGroup.position.z
+      );
+      this._projectLabel('earth', this._earthLabelPos, showLabels && !isGlobeClose, -6);
+
+      const wp = this._wpVec;
+      for (let i = 0; i < SEASON_MARKERS.length; i += 1) {
+        const m = SEASON_MARKERS[i];
+        const anchor = this.markerAnchors[m.id];
+        anchor.mesh.getWorldPosition(wp);
+        wp.y += 2.6;
+        this._projectLabel(
+          `season-${m.id}`,
+          wp,
+          showLabels && layers.orbit && !isGlobeClose,
+          -4
+        );
+      }
+
+      // Rótulos de visão do globo (close-up)
+      this._projectLabel(
+        'north-pole',
+        this.guides.northCap.getWorldPosition(wp),
+        showLabels && isGlobeClose && layers.axis,
+        -8
+      );
+      this._projectLabel(
+        'south-pole',
+        this.guides.southCap.getWorldPosition(wp),
+        showLabels && isGlobeClose && layers.axis,
+        18
+      );
+
+      this.labelAnchors.equator.getWorldPosition(wp);
+      this._projectLabel(
+        'equator',
+        wp,
+        showLabels && isGlobeClose && layers.latLines && this._isSurfacePointFrontFacing(wp),
+        -4
+      );
+
+      this.labelAnchors.cancer.getWorldPosition(wp);
+      this._projectLabel(
+        'cancer',
+        wp,
+        showClimateLabels && this._isSurfacePointFrontFacing(wp),
+        -4
+      );
+
+      this.labelAnchors.capricorn.getWorldPosition(wp);
+      this._projectLabel(
+        'capricorn',
+        wp,
+        showClimateLabels && this._isSurfacePointFrontFacing(wp),
+        -4
+      );
+
+      this.labelAnchors.arctic.getWorldPosition(wp);
+      this._projectLabel(
+        'arctic',
+        wp,
+        showClimateLabels && !circlesOverlap && this._isSurfacePointFrontFacing(wp),
+        -4
+      );
+
+      this.labelAnchors.antarctic.getWorldPosition(wp);
+      this._projectLabel(
+        'antarctic',
+        wp,
+        showClimateLabels && !circlesOverlap && this._isSurfacePointFrontFacing(wp),
+        16
+      );
+
+      this.guides.latPin.getWorldPosition(wp);
+      this._projectLabel(
+        'lat-pin',
+        wp,
+        showLabels && isGlobeClose && layers.selectedLat && this._isSurfacePointFrontFacing(wp),
+        -10
+      );
+    } finally {
+      this._inRender = false;
+    }
+  }
+
+  dispose() {
+    if (this._disposed) return;
+    this._disposed = true;
+
+    this._unsubscribePerf?.();
+    this._unsubscribePerf = null;
+
+    this._detachContextLoss?.();
+    this._detachContextLoss = null;
+
+    this._resizeObserver?.disconnect();
+    this._resizeObserver = null;
+
+    if (this._onWindowResize) {
+      window.removeEventListener('resize', this._onWindowResize);
+      this._onWindowResize = null;
     }
 
-    // Rótulos de visão orbital
-    this._projectLabel(this.labelEls.sun, this._sunLabelPos, showLabels && !isGlobeClose, -6);
-    this._earthLabelPos.set(this.earthGroup.position.x, this.earthRadius + 2.5, this.earthGroup.position.z);
-    this._projectLabel(this.labelEls.earth, this._earthLabelPos, showLabels && !isGlobeClose, -6);
+    if (this.renderer?.domElement) {
+      if (this._onPointerDown) {
+        this.renderer.domElement.removeEventListener('pointerdown', this._onPointerDown);
+      }
+      if (this._onPointerUp) {
+        this.renderer.domElement.removeEventListener('pointerup', this._onPointerUp);
+      }
+    }
 
-    const wp = this._wpVec;
-    SEASON_MARKERS.forEach((m) => {
-      const anchor = this.markerAnchors[m.id];
-      anchor.mesh.getWorldPosition(wp);
-      wp.y += 2.6;
-      this._projectLabel(this.labelEls[`season-${m.id}`], wp, showLabels && layers.orbit && !isGlobeClose, -4);
-    });
+    this.controls?.dispose();
+    this.sunController?.disposeExtra?.();
+    this.earthController?.disposeExtra?.();
+    disposeObject3D(this.scene);
 
-    // Rótulos de visão do globo (close-up)
-    this._projectLabel(
-      this.labelEls['north-pole'],
-      this.guides.northCap.getWorldPosition(wp),
-      showLabels && isGlobeClose && layers.axis,
-      -8
-    );
-    this._projectLabel(
-      this.labelEls['south-pole'],
-      this.guides.southCap.getWorldPosition(wp),
-      showLabels && isGlobeClose && layers.axis,
-      18
-    );
-
-    this.labelAnchors.equator.getWorldPosition(wp);
-    this._projectLabel(
-      this.labelEls.equator,
-      wp,
-      showLabels && isGlobeClose && layers.latLines && this._isSurfacePointFrontFacing(wp),
-      -4
-    );
-
-    this.labelAnchors.cancer.getWorldPosition(wp);
-    this._projectLabel(
-      this.labelEls.cancer,
-      wp,
-      showClimateLabels && this._isSurfacePointFrontFacing(wp),
-      -4
-    );
-
-    this.labelAnchors.capricorn.getWorldPosition(wp);
-    this._projectLabel(
-      this.labelEls.capricorn,
-      wp,
-      showClimateLabels && this._isSurfacePointFrontFacing(wp),
-      -4
-    );
-
-    this.labelAnchors.arctic.getWorldPosition(wp);
-    this._projectLabel(
-      this.labelEls.arctic,
-      wp,
-      showClimateLabels && !circlesOverlap && this._isSurfacePointFrontFacing(wp),
-      -4
-    );
-
-    this.labelAnchors.antarctic.getWorldPosition(wp);
-    this._projectLabel(
-      this.labelEls.antarctic,
-      wp,
-      showClimateLabels && !circlesOverlap && this._isSurfacePointFrontFacing(wp),
-      16
-    );
-
-    this.guides.latPin.getWorldPosition(wp);
-    this._projectLabel(
-      this.labelEls['lat-pin'],
-      wp,
-      showLabels && isGlobeClose && layers.selectedLat && this._isSurfacePointFrontFacing(wp),
-      -10
-    );
+    if (this.renderer?.domElement && this.renderer.domElement.parentNode) {
+      this.renderer.domElement.parentNode.removeChild(this.renderer.domElement);
+    }
+    disposeRenderer(this.renderer);
+    this.renderer = null;
   }
 }

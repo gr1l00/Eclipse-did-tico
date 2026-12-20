@@ -21,6 +21,10 @@
 
       try {
         applyTheme(localStorage.getItem('prisma-home-theme') === 'dark');
+        const perf = localStorage.getItem('prisma:perf-mode');
+        if (perf === 'light' || perf === 'full') {
+          root.dataset.perf = perf;
+        }
       } catch {
         // O seletor também funciona sem acesso ao armazenamento.
       }
@@ -74,6 +78,18 @@
             <path d="M4 13a8 8 0 0 0 14.3 4.9L20 16" />
             <path d="M20 21v-5h-5" />
           </svg>
+        </button>
+        <button
+          id="btn-perf"
+          class="install-btn perf-toggle"
+          type="button"
+          data-perf-toggle
+          aria-pressed="false"
+          aria-label="Ativar modo leve"
+          title="Ativar modo leve (melhora desempenho em computadores simples)"
+        >
+          <span class="perf-toggle__dot" aria-hidden="true"></span>
+          <span data-perf-label>Modo leve</span>
         </button>
         <button id="btn-theme" class="install-btn theme-btn" type="button" aria-label="Alternar tema claro e escuro" aria-pressed="false" title="Alternar entre claro e escuro">
           <svg class="theme-btn__moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">

@@ -1,5 +1,6 @@
 import { DISCIPLINE_GROUPS, SIMULATIONS } from '../shared/data/catalog.js';
 import { initPwa } from '../shared/pwa/registerPwa.js';
+import { isLightMode, isReducedMotion, onPerfChange } from '../shared/ui/performanceTier.js';
 import { initLabShell } from '../shared/ui/theme.js';
 import { createPreviewEngine } from './previews.js';
 
@@ -7,18 +8,45 @@ const availableList = document.getElementById('available-simulations');
 const filtersBar = document.getElementById('discipline-filters');
 const siteRoot = new URL('../', window.location.href);
 
-const activeEngines = new Map();
+const cardStateByMedia = new Map();
 const cardEntries = [];
 let activeDiscipline = 'all';
+let activeCardState = null;
 
-function syncEngine(entry) {
+function ensureEngine(entry) {
+  if (!entry.engine) {
+    entry.engine = createPreviewEngine(entry.canvas, { minScale: 1, targetFps: 30 });
+  }
+  return entry.engine;
+}
+
+function syncCard(entry) {
   if (!entry) return;
   const shown = activeDiscipline === 'all' || entry.discipline === activeDiscipline;
-  if (shown && entry.visible && !document.hidden) {
-    entry.engine.show(entry.id);
-  } else {
-    entry.engine.stop();
+  if (!shown || !entry.visible || document.hidden) {
+    if (entry.engine) entry.engine.pause();
+    return;
   }
+
+  const engine = ensureEngine(entry);
+  const shouldRun = activeCardState === entry && !isLightMode() && !isReducedMotion();
+  if (shouldRun) {
+    engine.show(entry.id);
+    entry.hasRendered = true;
+  } else if (!entry.hasRendered) {
+    engine.renderStatic(entry.id);
+    entry.hasRendered = true;
+  } else {
+    engine.pause();
+  }
+}
+
+function setActiveCard(nextEntry) {
+  if (activeCardState === nextEntry) return;
+  const prev = activeCardState;
+  activeCardState = nextEntry;
+  if (prev) syncCard(prev);
+  if (nextEntry) syncCard(nextEntry);
 }
 
 const visibilityObserver =
@@ -26,19 +54,28 @@ const visibilityObserver =
     ? new IntersectionObserver(
         (entries) => {
           for (const ioEntry of entries) {
-            const state = activeEngines.get(ioEntry.target);
+            const state = cardStateByMedia.get(ioEntry.target);
             if (!state) continue;
             state.visible = ioEntry.isIntersecting;
-            syncEngine(state);
+            if (!state.visible && activeCardState === state) {
+              activeCardState = null;
+            }
+            syncCard(state);
           }
         },
-        { rootMargin: '120px 0px' },
+        { rootMargin: '0px' },
       )
     : null;
 
 document.addEventListener('visibilitychange', () => {
-  for (const entry of activeEngines.values()) {
-    syncEngine(entry);
+  for (const entry of cardEntries) {
+    syncCard(entry);
+  }
+});
+
+onPerfChange(() => {
+  if (activeCardState) {
+    syncCard(activeCardState);
   }
 });
 
@@ -46,6 +83,7 @@ initLabShell();
 initPwa();
 
 const availableSims = SIMULATIONS.filter((s) => s.status === 'available' && s.href);
+const fragment = document.createDocumentFragment();
 
 for (const simulation of availableSims) {
   const item = document.createElement('li');
@@ -57,28 +95,11 @@ for (const simulation of availableSims) {
   media.className = 'simulation-card__cover';
 
   const canvas = document.createElement('canvas');
-  canvas.width = 480;
-  canvas.height = 360;
+  canvas.width = 0;
+  canvas.height = 0;
   canvas.setAttribute('aria-hidden', 'true');
   media.append(canvas);
   card.append(media);
-
-  const engine = createPreviewEngine(canvas, { minScale: 1 });
-  const state = {
-    id: simulation.id,
-    discipline: simulation.discipline,
-    item,
-    engine,
-    visible: !visibilityObserver,
-  };
-  activeEngines.set(media, state);
-  cardEntries.push(state);
-
-  if (visibilityObserver) {
-    visibilityObserver.observe(media);
-  } else {
-    syncEngine(state);
-  }
 
   const body = document.createElement('div');
   body.className = 'simulation-card__body';
@@ -96,7 +117,42 @@ for (const simulation of availableSims) {
   body.append(meta, title, summary);
   card.append(body);
   item.append(card);
-  availableList.append(item);
+  fragment.append(item);
+
+  const state = {
+    id: simulation.id,
+    discipline: simulation.discipline,
+    item,
+    media,
+    canvas,
+    engine: null,
+    visible: !visibilityObserver,
+    hasRendered: false,
+  };
+  cardStateByMedia.set(media, state);
+  cardEntries.push(state);
+
+  card.addEventListener('pointerenter', (event) => {
+    if (event.pointerType === 'touch') return;
+    setActiveCard(state);
+  });
+  card.addEventListener('pointerleave', () => {
+    if (activeCardState === state) setActiveCard(null);
+  });
+  card.addEventListener('focus', () => setActiveCard(state));
+  card.addEventListener('blur', () => {
+    if (activeCardState === state) setActiveCard(null);
+  });
+}
+
+availableList.append(fragment);
+
+for (const state of cardEntries) {
+  if (visibilityObserver) {
+    visibilityObserver.observe(state.media);
+  } else {
+    syncCard(state);
+  }
 }
 
 // Filtro discreto por matéria (gerado dinamicamente a partir das disciplinas disponíveis)
@@ -125,7 +181,10 @@ if (filtersBar) {
       for (const entry of cardEntries) {
         const shown = activeDiscipline === 'all' || entry.discipline === activeDiscipline;
         entry.item.hidden = !shown;
-        syncEngine(entry);
+        if (!shown && activeCardState === entry) {
+          activeCardState = null;
+        }
+        syncCard(entry);
       }
     });
     return btn;
