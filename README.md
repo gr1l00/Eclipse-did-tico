@@ -29,7 +29,7 @@ Baixe o arquivo do seu sistema na página de **[Releases](https://github.com/gr1
 - **Linux:** `AppImage` (abre direto, sem instalar) ou pacote `.deb` (Ubuntu/Debian).
   > No `AppImage`, marque *Permitir executar como programa* nas propriedades do arquivo (ou rode `chmod +x Prisma-*.AppImage`).
 
-**Atualizações:** o app procura novidades ao abrir e pelo botão de atualizar no cabeçalho (ou *Verificar atualizações…* no menu). Na versão instalada do Windows e no `AppImage`, quando a chave de assinatura do atualizador está configurada na release, o próprio app baixa e aplica a atualização ao reiniciar. No macOS, no `.deb` e no `.zip` portátil do Windows, o app avisa das novidades e abre a página de download.
+**Atualizações:** o app procura novidades ao abrir e pelo botão de atualizar no cabeçalho (ou *Verificar atualizações…* no menu). No Windows (instalador), no macOS (quando instalado em `Aplicativos`) e no Linux (`AppImage` e `.deb`), quando a chave de assinatura do atualizador está configurada na release, o próprio app baixa e instala a atualização ao reiniciar. No `.zip` portátil do Windows (e no macOS se aberto direto do `.dmg`), o app avisa das novidades e abre a página de download.
 
 ---
 
@@ -146,7 +146,7 @@ npm run desktop:dev
 npm run desktop:build
 ```
 
-Os pacotes desktop são gerados automaticamente pelo workflow [`.github/workflows/release-desktop.yml`](./.github/workflows/release-desktop.yml) a cada nova tag `v*` ou sob demanda pela aba **Actions**. O texto de cada release vem da seção da versão no [CHANGELOG.md](./CHANGELOG.md). Para habilitar atualizações assinadas no Windows e no `AppImage`, gere um par de chaves com `npx tauri signer generate` e cadastre `TAURI_SIGNING_PRIVATE_KEY` e `TAURI_SIGNING_PUBLIC_KEY` (e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, se houver senha) nos secrets do GitHub.
+Os pacotes desktop são gerados automaticamente pelo workflow [`.github/workflows/release-desktop.yml`](./.github/workflows/release-desktop.yml) a cada nova tag `v*` ou sob demanda pela aba **Actions**. O texto de cada release vem da seção da versão no [CHANGELOG.md](./CHANGELOG.md). Para habilitar atualizações assinadas no Windows, no macOS e no Linux (`AppImage` e `.deb`), gere um par de chaves com `npx tauri signer generate` e cadastre `TAURI_SIGNING_PRIVATE_KEY` e `TAURI_SIGNING_PUBLIC_KEY` (e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, se houver senha) nos secrets do GitHub.
 
 ---
 

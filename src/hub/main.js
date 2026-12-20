@@ -8,7 +8,7 @@ initPwa({
 });
 initPerfToggles();
 
-if (typeof window !== 'undefined' && (window.__TAURI__ || window.prismaDesktop)) {
+if (typeof window !== 'undefined' && window.__TAURI__) {
   import('../shared/desktop/updates.js')
     .then(({ initDesktopUpdates }) => initDesktopUpdates())
     .catch(() => {});
