@@ -41,6 +41,7 @@ const result = document.getElementById('result');
 const example = document.getElementById('example');
 let cleanup;
 let openSeq = 0;
+let isTornDown = false;
 
 // Suporte global aos botões − / + dos sliders sem interferir com form.onclick de cada laboratório
 form.addEventListener('click', (event) => {
@@ -73,11 +74,13 @@ function teardownActivePractice() {
   form.onclick = null;
   form.onreset = null;
   visual.onclick = null;
+  visual.onkeydown = null;
   example.onclick = null;
 }
 
 async function openPractice() {
   const token = ++openSeq;
+  isTornDown = false;
   teardownActivePractice();
 
   const hash = location.hash.slice(1);
@@ -109,6 +112,13 @@ window.addEventListener('hashchange', () => { openPractice(); });
 window.addEventListener('pagehide', () => {
   openSeq += 1;
   teardownActivePractice();
+  isTornDown = true;
+});
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted && isTornDown) {
+    isTornDown = false;
+    openPractice();
+  }
 });
 initLabShell();
 initPwa();

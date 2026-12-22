@@ -168,10 +168,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         let quit = MenuItemBuilder::with_id("app_quit", "Sair")
             .accelerator("CmdOrCtrl+Q")
             .build(app)?;
-        nav_builder
-            .item(&check_updates)
-            .separator()
-            .item(&quit)
+        nav_builder.item(&check_updates).separator().item(&quit)
     };
 
     let nav_submenu = nav_builder.build()?;
@@ -241,10 +238,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         menu_builder.item(&app_submenu)
     };
 
-    menu_builder
-        .item(&nav_submenu)
-        .item(&view_submenu)
-        .build()
+    menu_builder.item(&nav_submenu).item(&view_submenu).build()
 }
 
 fn handle_menu_event(app: &AppHandle, id: &str) {

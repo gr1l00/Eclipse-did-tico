@@ -4,6 +4,113 @@ const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000; // 1 hora
 const VISIBILITY_UPDATE_COOLDOWN_MS = 20 * 60 * 1000; // 20 minutos
 const SW_IDLE_TIMEOUT_MS = 2500;
 const SW_FALLBACK_DELAY_MS = 1500;
+const WARM_CONCURRENCY = 3;
+const WARM_IDLE_TIMEOUT_MS = 400;
+const CONTROLLER_WAIT_MS = 1200;
+const ASSETS_CACHE_NAME = 'prisma-assets';
+const MEDIA_CACHE_NAME = 'prisma-media';
+const OFFLINE_READY_KEY = 'prisma:offline-warm-version';
+
+function isSaveDataEnabled() {
+  return Boolean(navigator.connection && navigator.connection.saveData);
+}
+
+function getBaseUrl() {
+  const rawBase = (import.meta.env && import.meta.env.BASE_URL) || '/';
+  return new URL(rawBase, window.location.origin);
+}
+
+function readOfflineReadyVersion() {
+  try {
+    return window.localStorage.getItem(OFFLINE_READY_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function writeOfflineReadyVersion(version) {
+  try {
+    window.localStorage.setItem(OFFLINE_READY_KEY, version);
+  } catch {
+    // Modo privado ou restrição de storage: segue sem persistir a marca.
+  }
+}
+
+function yieldToIdle(timeoutMs = WARM_IDLE_TIMEOUT_MS) {
+  return new Promise((resolve) => {
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(() => resolve(), { timeout: timeoutMs });
+    } else {
+      window.setTimeout(resolve, 16);
+    }
+  });
+}
+
+function waitForController(timeoutMs = CONTROLLER_WAIT_MS) {
+  if (!('serviceWorker' in navigator)) return Promise.resolve(false);
+  if (navigator.serviceWorker.controller) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      navigator.serviceWorker.removeEventListener('controllerchange', onChange);
+      window.clearTimeout(timer);
+      resolve(ok);
+    };
+    const onChange = () => finish(true);
+    const timer = window.setTimeout(() => finish(Boolean(navigator.serviceWorker.controller)), timeoutMs);
+    navigator.serviceWorker.addEventListener('controllerchange', onChange, { once: true });
+  });
+}
+
+async function fetchOfflineManifest(baseUrl) {
+  const manifestUrl = new URL('offline-assets.json', baseUrl).href;
+  const response = await fetch(manifestUrl, { credentials: 'same-origin' });
+  if (!response.ok) return null;
+  const data = await response.json();
+  if (!data || typeof data.version !== 'string' || !Array.isArray(data.assets)) {
+    return null;
+  }
+  return data;
+}
+
+async function ensureAssetCached(assetPath, assetUrl) {
+  const matchOpts = { ignoreSearch: true, ignoreVary: true };
+  const existing = await caches.match(assetUrl, matchOpts);
+  if (existing) return true;
+
+  let response;
+  try {
+    response = await fetch(assetUrl, { credentials: 'same-origin', priority: 'low' });
+  } catch {
+    return false;
+  }
+  if (!response || !response.ok) return false;
+
+  let stored = await caches.match(assetUrl, matchOpts);
+  if (!stored) {
+    const cacheName = assetPath.startsWith('assets/') ? ASSETS_CACHE_NAME : MEDIA_CACHE_NAME;
+    const cache = await caches.open(cacheName);
+    await cache.put(assetUrl, response.clone());
+    stored = await caches.match(assetUrl, matchOpts);
+  }
+  return Boolean(stored);
+}
+
+async function pruneStaleAssetCache(validAssetUrls) {
+  try {
+    const cache = await caches.open(ASSETS_CACHE_NAME);
+    const requests = await cache.keys();
+    await Promise.all(
+      requests
+        .filter((req) => !validAssetUrls.has(req.url))
+        .map((req) => cache.delete(req))
+    );
+  } catch {
+    // Não interrompe o estado offline se a limpeza falhar.
+  }
+}
 
 function ensureToastStyles() {
   if (document.getElementById('pwa-toast-styles')) return;
@@ -182,9 +289,127 @@ export function initPwa({ installButton = null, installHelp = null } = {}) {
   }
 
   const registerDeferredSW = () => {
+    let hasPendingRefresh = false;
+    let warmingPromise = null;
+    let warmCompletedVersion = '';
+    let onlineRetryBound = false;
+
+    const bindOnlineRetry = () => {
+      if (onlineRetryBound) return;
+      onlineRetryBound = true;
+      window.addEventListener(
+        'online',
+        () => {
+          onlineRetryBound = false;
+          scheduleWarmOfflineAssets();
+        },
+        { once: true }
+      );
+    };
+
+    const warmOfflineAssets = async () => {
+      if (hasPendingRefresh || !('caches' in window) || !('serviceWorker' in navigator)) return;
+      if (isSaveDataEnabled()) return;
+      if (!navigator.onLine) {
+        bindOnlineRetry();
+        return;
+      }
+
+      try {
+        await navigator.serviceWorker.ready;
+      } catch {
+        return;
+      }
+      await waitForController();
+      if (hasPendingRefresh || isSaveDataEnabled()) return;
+
+      const baseUrl = getBaseUrl();
+      let manifest = null;
+      try {
+        manifest = await fetchOfflineManifest(baseUrl);
+      } catch {
+        bindOnlineRetry();
+        return;
+      }
+      if (!manifest || manifest.assets.length === 0) return;
+      if (warmCompletedVersion === manifest.version) return;
+
+      const entries = manifest.assets.map((assetPath) => ({
+        assetPath,
+        assetUrl: new URL(assetPath, baseUrl).href,
+      }));
+      const validAssetUrls = new Set(
+        entries.filter(({ assetPath }) => assetPath.startsWith('assets/')).map(({ assetUrl }) => assetUrl)
+      );
+
+      const missing = [];
+      for (const entry of entries) {
+        if (hasPendingRefresh || isSaveDataEnabled()) return;
+        const cached = await caches.match(entry.assetUrl, { ignoreSearch: true, ignoreVary: true });
+        if (!cached) missing.push(entry);
+      }
+
+      let failed = 0;
+      for (let i = 0; i < missing.length; i += WARM_CONCURRENCY) {
+        if (hasPendingRefresh || isSaveDataEnabled()) return;
+        if (!navigator.onLine) {
+          failed += missing.length - i;
+          break;
+        }
+        const batch = missing.slice(i, i + WARM_CONCURRENCY);
+        const results = await Promise.all(
+          batch.map(({ assetPath, assetUrl }) => ensureAssetCached(assetPath, assetUrl))
+        );
+        for (const ok of results) {
+          if (!ok) failed += 1;
+        }
+        if (i + WARM_CONCURRENCY < missing.length) {
+          await yieldToIdle();
+        }
+      }
+
+      if (hasPendingRefresh || isSaveDataEnabled()) return;
+      if (failed > 0) {
+        bindOnlineRetry();
+        return;
+      }
+
+      // Confirmação final de que cada arquivo da build atual está mesmo no Cache Storage.
+      for (const { assetUrl } of entries) {
+        const present = await caches.match(assetUrl, { ignoreSearch: true, ignoreVary: true });
+        if (!present) {
+          bindOnlineRetry();
+          return;
+        }
+      }
+
+      await pruneStaleAssetCache(validAssetUrls);
+      warmCompletedVersion = manifest.version;
+
+      const alreadyAnnounced = readOfflineReadyVersion() === manifest.version;
+      writeOfflineReadyVersion(manifest.version);
+      if (!alreadyAnnounced && !hasPendingRefresh) {
+        showToast({
+          message: 'Pronto para uso offline neste dispositivo.',
+          autoDismissMs: 7000,
+        });
+      }
+    };
+
+    const scheduleWarmOfflineAssets = () => {
+      if (hasPendingRefresh || warmingPromise || isSaveDataEnabled()) return;
+      warmingPromise = yieldToIdle()
+        .then(() => warmOfflineAssets())
+        .catch(() => {})
+        .finally(() => {
+          warmingPromise = null;
+        });
+    };
+
     const updateSW = registerSW({
       immediate: true,
       onNeedRefresh() {
+        hasPendingRefresh = true;
         showToast({
           message: 'Nova versão das simulações disponível.',
           actionLabel: 'Atualizar',
@@ -192,13 +417,17 @@ export function initPwa({ installButton = null, installHelp = null } = {}) {
         });
       },
       onOfflineReady() {
-        showToast({
-          message: 'Pronto para uso offline neste dispositivo.',
-          autoDismissMs: 4200,
-        });
+        // O shell mínimo entrou em cache; o aviso de pronto só aparece após baixar o restante.
+        scheduleWarmOfflineAssets();
       },
       onRegisteredSW(_swUrl, registration) {
         if (!registration) return;
+
+        if (registration.waiting) {
+          hasPendingRefresh = true;
+        } else {
+          scheduleWarmOfflineAssets();
+        }
 
         let lastUpdateCheckAt = Date.now();
         const checkForUpdate = (respectCooldown = false) => {

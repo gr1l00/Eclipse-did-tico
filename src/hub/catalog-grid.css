@@ -93,7 +93,7 @@
   text-decoration: none;
 }
 
-a.simulation-card:hover h3 {
+a.simulation-card:hover h2 {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -125,7 +125,7 @@ a.simulation-card:hover h3 {
   padding: 1rem;
 }
 
-.simulation-card h3 {
+.simulation-card h2 {
   margin: 0.3rem 0;
   font-size: 1.05rem;
   line-height: 1.25;

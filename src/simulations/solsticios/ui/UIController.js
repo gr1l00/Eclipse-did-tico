@@ -67,7 +67,22 @@ export class UIController {
     this._renderTimelineMarkers();
     this._bindEvents();
     this._applyInitialResponsiveState();
+    this._syncTopbarOffset();
     this._setupAutoHideHint();
+  }
+
+  _syncTopbarOffset() {
+    const topbar = document.querySelector('.topbar');
+    if (!topbar) return;
+    const isCompact = window.innerWidth <= 980 || document.documentElement.classList.contains('projector-mode');
+    if (!isCompact) {
+      document.documentElement.style.removeProperty('--side-panel-top');
+      return;
+    }
+    const rect = topbar.getBoundingClientRect();
+    if (rect.height > 0) {
+      document.documentElement.style.setProperty('--side-panel-top', `${Math.ceil(rect.bottom + 10)}px`);
+    }
   }
 
   _addCleanup(fn) {
@@ -304,6 +319,7 @@ export class UIController {
       if (enabled && this._isCompactViewport() && !this.el.rightCards.hidden) {
         this._setRailCollapsed(true);
       }
+      this._syncTopbarOffset();
     });
 
     // Tela cheia (com fallback webkit*)
@@ -332,7 +348,15 @@ export class UIController {
         this._setHudHidden(true);
       }
       wasCompact = isCompact;
+      this._syncTopbarOffset();
     });
+
+    const topbar = document.querySelector('.topbar');
+    if (topbar && typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(() => this._syncTopbarOffset());
+      ro.observe(topbar);
+      this._addCleanup(() => ro.disconnect());
+    }
 
     // Alternar painel de observação direito (em telas compactas, fecha o roteiro ao abrir)
     this.el.btnToggleHud.addEventListener('click', () => {
@@ -466,8 +490,12 @@ export class UIController {
   syncPlayback(isPlaying, speed) {
     this.el.tlIconPlay.hidden = isPlaying;
     this.el.tlIconPause.hidden = !isPlaying;
+    this.el.tlPlay.setAttribute('aria-label', isPlaying ? 'Pausar simulação' : 'Reproduzir simulação');
+    this.el.tlPlay.title = isPlaying ? 'Pausar (Barra de espaço)' : 'Reproduzir (Barra de espaço)';
     const raw = Number.isInteger(speed) ? speed.toFixed(1) : String(speed);
-    this.el.tlSpeed.textContent = `${raw.replace('.', ',')}×`;
+    const formatted = `${raw.replace('.', ',')}×`;
+    this.el.tlSpeed.textContent = formatted;
+    this.el.tlSpeed.setAttribute('aria-label', `Velocidade da órbita: ${formatted}`);
   }
 
   updateHUD(astro) {

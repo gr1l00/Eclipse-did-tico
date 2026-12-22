@@ -7,6 +7,22 @@ e o projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Added
+
+- Testes unitários em `node --test` (`npm test`) para cálculos orbitais, estações do ano e modelos de matemática, além de workflow de CI para PRs e pushes na `main` (testes/build web e `cargo fmt`/`cargo test` do app desktop).
+
+### Changed
+
+- Modo offline do PWA agora baixa em segundo plano, fora do caminho crítico e respeitando a economia de dados do navegador, os chunks e texturas restantes gerados no build, mostrando o aviso de pronto apenas quando todos os arquivos estão em cache e limpando entradas obsoletas em novas versões.
+
+### Fixed
+
+- Corrigida a retomada das simulações ao voltar pelo histórico do navegador (bfcache) nas práticas, em Eclipses, em Solstícios e nos avisos de atualização do app desktop, sem perder o descarte na saída real nem duplicar ouvintes.
+- Corrigido o layout móvel de 320 a 430 px: barra de navegação sem rolagem horizontal, controles de Eclipses sem sobreposição pela barra superior, linha do tempo de Solstícios e Eclipses sem colisão de textos e quebra de linha nos avisos de gráficos vazios em Probabilidade e Seleção Natural.
+- Corrigida a navegação por teclado e leitores de tela em Frações Equivalentes (Enter e Espaço nas fatias, preservação de foco ao atualizar e nomes/estados acessíveis em fatias e barras).
+- Corrigidos problemas de acessibilidade e contraste no tema claro e escuro, ordem de títulos no catálogo, landmarks e rótulos das simulações 3D, meta tag `mobile-web-app-capable` e o botão Retomar em Lançamentos com `prefers-reduced-motion` ativo.
+- Alinhada a documentação do requisito mínimo do macOS (12 Monterey), do modo offline e do registro de práticas em `CONTRIBUTING.md`.
+
 ## [0.3.1] - 2026-12-19
 
 ### Added

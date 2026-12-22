@@ -109,7 +109,7 @@ for (const simulation of availableSims) {
   meta.className = 'simulation-card__meta';
   meta.textContent = [simulation.discipline, simulation.grade].join(' · ');
 
-  const title = document.createElement('h3');
+  const title = document.createElement('h2');
   title.textContent = simulation.title;
 
   const summary = document.createElement('p');

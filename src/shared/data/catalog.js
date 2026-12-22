@@ -70,7 +70,7 @@ export const SIMULATIONS = [
     ],
   },
 
-  // ---- Em breve: Física (6º ao 9º ano) ----
+  // ---- Física: laboratórios práticos e planejadas (6º ao 9º ano) ----
   {
     id: 'lancamentos',
     title: 'Lançamento Oblíquo, Vertical e Horizontal',

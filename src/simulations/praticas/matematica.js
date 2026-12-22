@@ -1,5 +1,5 @@
 import { isDarkTheme, onThemeChange } from '../../shared/ui/theme.js';
-import { createSafeResizeObserver } from '../../shared/ui/canvasDpr.js';
+import { createSafeResizeObserver, drawWrappedCenterText } from '../../shared/ui/canvasDpr.js';
 import { getQualityProfile, isReducedMotion, onPerfChange } from '../../shared/ui/performanceTier.js';
 import { bind, clamp, fieldWrap, fmt, percent, range, resetButton, select, setSlider } from './ui.js';
 
@@ -15,17 +15,20 @@ function gcd(a, b) {
 function fractionBar(numerator, denominator, label, barId, interactive, groupSize = 1) {
   const pct = percent(numerator / denominator);
   const dec = fmt(numerator / denominator);
+  const which = barId === 1 ? 'primeira' : 'segunda';
+  const groupLabel = `${which === 'primeira' ? 'Primeira' : 'Segunda'} barra de fração, ${numerator} de ${denominator} partes selecionadas`;
   return `<div class="fraction-item">
     <div class="lab-caption">
       <span>${label}</span>
       <strong>${numerator}/${denominator} · ${dec} (${pct})</strong>
     </div>
-    <div class="fraction-bar${interactive ? ' is-interactive' : ''}" style="--segments:${denominator}" data-bar="${barId}">
+    <div class="fraction-bar${interactive ? ' is-interactive' : ''}" style="--segments:${denominator}" data-bar="${barId}" role="${interactive ? 'group' : 'img'}" aria-label="${groupLabel}">
       ${Array.from({ length: denominator }, (_, index) => {
+        const filled = index < numerator;
         const isGroupEdge = groupSize > 1 && index > 0 && index % groupSize === 0;
-        const cls = [index < numerator ? 'filled' : '', isGroupEdge ? 'group-edge' : ''].filter(Boolean).join(' ');
+        const cls = [filled ? 'filled' : '', isGroupEdge ? 'group-edge' : ''].filter(Boolean).join(' ');
         if (interactive) {
-          return `<button type="button" class="fraction-cell ${cls}" data-bar="${barId}" data-seg="${index + 1}" aria-label="Pintar ${index + 1} de ${denominator} partes"></button>`;
+          return `<button type="button" class="fraction-cell ${cls}" data-bar="${barId}" data-seg="${index + 1}" aria-pressed="${filled}" aria-label="Parte ${index + 1} de ${denominator} da ${which} barra"></button>`;
         }
         return `<span class="fraction-cell ${cls}" aria-hidden="true"></span>`;
       }).join('')}
@@ -45,19 +48,21 @@ function radialSlicePath(cx, cy, r, startAng, endAng) {
 function foodFractionVisual(numerator, denominator, label, barId, interactive, foodStyle) {
   const pct = percent(numerator / denominator);
   const dec = fmt(numerator / denominator);
+  const which = barId === 1 ? 'primeira' : 'segunda';
 
   if (foodStyle === 'chocolate') {
+    const groupLabel = `${which === 'primeira' ? 'Primeira' : 'Segunda'} barra de chocolate, ${numerator} de ${denominator} quadradinhos selecionados`;
     return `<div class="fraction-item food-card">
       <div class="lab-caption">
         <span>${label}</span>
         <strong>${numerator}/${denominator} · ${dec} (${pct})</strong>
       </div>
-      <div class="choc-bar${interactive ? ' is-interactive' : ''}" style="--segments:${denominator}" data-bar="${barId}">
+      <div class="choc-bar${interactive ? ' is-interactive' : ''}" style="--segments:${denominator}" data-bar="${barId}" role="${interactive ? 'group' : 'img'}" aria-label="${groupLabel}">
         ${Array.from({ length: denominator }, (_, index) => {
           const filled = index < numerator;
           const cls = `choc-piece${filled ? ' filled' : ''}`;
           if (interactive) {
-            return `<button type="button" class="${cls}" data-bar="${barId}" data-seg="${index + 1}" aria-label="Selecionar ${index + 1} de ${denominator} quadradinhos de chocolate"><span></span></button>`;
+            return `<button type="button" class="${cls}" data-bar="${barId}" data-seg="${index + 1}" aria-pressed="${filled}" aria-label="Quadradinho ${index + 1} de ${denominator} da ${which} barra de chocolate"><span></span></button>`;
           }
           return `<span class="${cls}" aria-hidden="true"><span></span></span>`;
         }).join('')}
@@ -96,7 +101,9 @@ function foodFractionVisual(numerator, denominator, label, barId, interactive, f
          ${filled ? `<path d="${radialSlicePath(cx, cy, innerR - 5, a0 + 0.04, a1 - 0.04)}" fill="#fb923c" />` : ''}
          ${filled ? `<ellipse cx="${seedX.toFixed(1)}" cy="${seedY.toFixed(1)}" rx="2.8" ry="1.6" fill="#fef3c7" transform="rotate(${((mid * 180) / Math.PI).toFixed(1)} ${seedX.toFixed(1)} ${seedY.toFixed(1)})" />` : ''}`;
 
-    return `<g class="food-slice${filled ? ' is-filled' : ''}${interactive ? ' is-interactive' : ''}" ${interactive ? `data-food-bar="${barId}" data-food-seg="${i + 1}" role="button" tabindex="0" aria-label="Selecionar ${i + 1} de ${denominator} ${isPizza ? 'fatias de pizza' : 'gomos de laranja'}"` : ''}>
+    const partName = isPizza ? 'Fatia' : 'Gomo';
+    const itemName = isPizza ? 'pizza' : 'laranja';
+    return `<g class="food-slice${filled ? ' is-filled' : ''}${interactive ? ' is-interactive' : ''}" ${interactive ? `data-food-bar="${barId}" data-food-seg="${i + 1}" role="button" tabindex="0" aria-pressed="${filled}" aria-label="${partName} ${i + 1} de ${denominator} da ${which} ${itemName}"` : ''}>
       ${innerDetails}
     </g>`;
   }).join('');
@@ -106,10 +113,10 @@ function foodFractionVisual(numerator, denominator, label, barId, interactive, f
       <span>${label}</span>
       <strong>${numerator}/${denominator} · ${dec} (${pct})</strong>
     </div>
-    <svg class="food-svg" viewBox="0 0 168 168" role="img" aria-label="${isPizza ? 'Pizza' : 'Laranja'} dividida em ${denominator} partes com ${numerator} selecionadas">
-      <circle cx="${cx}" cy="${cy}" r="${outerR + 4}" fill="none" stroke="rgba(148,163,184,0.22)" stroke-dasharray="4 4" />
+    <svg class="food-svg" viewBox="0 0 168 168" role="${interactive ? 'group' : 'img'}" aria-label="${isPizza ? 'Pizza' : 'Laranja'} dividida em ${denominator} partes com ${numerator} selecionadas">
+      <circle cx="${cx}" cy="${cy}" r="${outerR + 4}" fill="none" stroke="rgba(148,163,184,0.22)" stroke-dasharray="4 4" aria-hidden="true" />
       ${slices}
-      <circle cx="${cx}" cy="${cy}" r="${isPizza ? 3 : 6}" fill="${isPizza ? '#b45309' : '#fff7ed'}" />
+      <circle cx="${cx}" cy="${cy}" r="${isPizza ? 3 : 6}" fill="${isPizza ? '#b45309' : '#fff7ed'}" aria-hidden="true" />
     </svg>
   </div>`;
 }
@@ -133,7 +140,20 @@ function fractions({ form, visual, result, example }) {
 
   const { visualStyle, mode, den, num, factor, otherDen, otherNum } = form.elements;
 
-  function update() {
+  function getFocusSelector() {
+    const active = document.activeElement;
+    if (!active || !visual.contains(active)) return null;
+    if (active.dataset.foodBar && active.dataset.foodSeg) {
+      return `[data-food-bar="${active.dataset.foodBar}"][data-food-seg="${active.dataset.foodSeg}"]`;
+    }
+    if (active.dataset.bar && active.dataset.seg) {
+      return `button[data-bar="${active.dataset.bar}"][data-seg="${active.dataset.seg}"]`;
+    }
+    return null;
+  }
+
+  function update(restoreSelector = null) {
+    const focusSelector = restoreSelector || getFocusSelector();
     const automatic = mode.value === 'equivalent';
     const style = visualStyle.value;
     fieldWrap(factor).hidden = !automatic;
@@ -198,6 +218,17 @@ function fractions({ form, visual, result, example }) {
     result.textContent = left === right
       ? `Equivalentes! ${a}/${b} e ${c}/${d} representam exatamente a mesma quantidade do inteiro (${percent(a / b)}).`
       : `A ${left < right ? 'segunda' : 'primeira'} fração é maior (diferença de ${percent(Math.abs(a / b - c / d))} do inteiro).`;
+
+    if (focusSelector) {
+      visual.querySelector(focusSelector)?.focus({ preventScroll: true });
+    }
+  }
+
+  function selectSegment(bar, seg, selector) {
+    const targetInput = bar === 1 ? num : otherNum;
+    const current = Number(targetInput.value);
+    targetInput.value = String(seg === current ? seg - 1 : seg);
+    update(selector);
   }
 
   visual.onclick = (event) => {
@@ -205,24 +236,28 @@ function fractions({ form, visual, result, example }) {
     if (cell) {
       const bar = Number(cell.dataset.bar);
       const seg = Number(cell.dataset.seg);
-      const targetInput = bar === 1 ? num : otherNum;
-      const current = Number(targetInput.value);
-      targetInput.value = String(seg === current ? seg - 1 : seg);
-      update();
+      selectSegment(bar, seg, `button[data-bar="${bar}"][data-seg="${seg}"]`);
       return;
     }
-    const slice = event.target.closest('[data-food-bar]');
+    const slice = event.target.closest('[data-food-bar][data-food-seg]');
     if (slice) {
       const bar = Number(slice.dataset.foodBar);
       const seg = Number(slice.dataset.foodSeg);
-      const targetInput = bar === 1 ? num : otherNum;
-      const current = Number(targetInput.value);
-      targetInput.value = String(seg === current ? seg - 1 : seg);
-      update();
+      selectSegment(bar, seg, `[data-food-bar="${bar}"][data-food-seg="${seg}"]`);
     }
   };
 
-  bind(form, update);
+  visual.onkeydown = (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') return;
+    const slice = event.target.closest('[data-food-bar][data-food-seg]');
+    if (!slice) return;
+    event.preventDefault();
+    const bar = Number(slice.dataset.foodBar);
+    const seg = Number(slice.dataset.foodSeg);
+    selectSegment(bar, seg, `[data-food-bar="${bar}"][data-food-seg="${seg}"]`);
+  };
+
+  bind(form, () => update());
   const reset = form.onreset;
   form.onreset = (event) => {
     num.max = den.defaultValue;
@@ -452,7 +487,14 @@ function drawConvergenceChart(canvas, checkpoints, faceIndex, theory, latest = n
     ctx.fillStyle = ink;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Lance o dado para acompanhar a convergência da frequência observada', padL + plotW / 2, padT + plotH / 2);
+    drawWrappedCenterText(
+      ctx,
+      'Lance o dado para acompanhar a convergência da frequência observada',
+      padL + plotW / 2,
+      padT + plotH * 0.36,
+      Math.max(80, plotW - 12),
+      14,
+    );
     return;
   }
 

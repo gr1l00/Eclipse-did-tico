@@ -9,6 +9,7 @@
     content="Simulação interativa de eclipses solares, eclipses lunares, fases da Lua e inclinação orbital para aulas de Ciências no Ensino Fundamental."
   />
   <meta name="theme-color" content="#070a12" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Prisma" />
@@ -19,7 +20,7 @@
 </head>
 <body>
   <!-- Cena 3D -->
-  <div id="canvas-container" aria-label="Cena interativa do sistema Sol, Terra e Lua"></div>
+  <main id="canvas-container" aria-label="Cena interativa do sistema Sol, Terra e Lua"></main>
 
   <!-- Camada de rótulos projetados -->
   <div id="labels-container" aria-hidden="true"></div>
@@ -279,7 +280,7 @@
       </svg>
     </button>
 
-    <button id="tl-play" class="dock-btn dock-btn--primary" title="Reproduzir ou pausar (Barra de espaço)" aria-label="Reproduzir ou pausar">
+    <button id="tl-play" class="dock-btn dock-btn--primary" title="Reproduzir (Barra de espaço)" aria-label="Reproduzir simulação">
       <svg id="tl-icon-play" viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
         <path d="M6.2 4.3a.8.8 0 0 1 1.2-.7l8.8 5.7a.8.8 0 0 1 0 1.4l-8.8 5.7a.8.8 0 0 1-1.2-.7V4.3Z" />
       </svg>
@@ -314,7 +315,7 @@
       <span id="tl-month" class="mono-val">0°</span>
     </div>
 
-    <button id="tl-speed" class="dock-speed" title="Trocar velocidade da órbita" aria-label="Trocar velocidade da órbita">
+    <button id="tl-speed" class="dock-speed" title="Trocar velocidade da órbita" aria-label="Velocidade da órbita: 0,5×">
       0,5×
     </button>
   </footer>

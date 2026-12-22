@@ -434,10 +434,31 @@ export function initDesktopUpdates() {
     if (state) dismissedFor = `${state.status}:${state.version}:${state.error}`;
   });
 
-  const unlisten = updates.onState(render);
-  if (typeof unlisten === 'function') {
-    window.addEventListener('pagehide', unlisten, { once: true });
-  }
+  let unlisten = updates.onState(render);
+  const stopListening = () => {
+    if (typeof unlisten === 'function') {
+      unlisten();
+      unlisten = null;
+    }
+  };
+  const onPageShow = (event) => {
+    if (!event.persisted) return;
+    if (!unlisten) {
+      unlisten = updates.onState(render);
+    }
+    Promise.resolve(updates.getState())
+      .then(render)
+      .catch(() => {});
+  };
+  const onPageHide = (event) => {
+    stopListening();
+    if (!event.persisted) {
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
+    }
+  };
+  window.addEventListener('pagehide', onPageHide);
+  window.addEventListener('pageshow', onPageShow);
   Promise.resolve(updates.getState())
     .then(render)
     .catch(() => {});

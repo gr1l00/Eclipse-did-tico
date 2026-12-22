@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -5,9 +7,43 @@ import { VitePWA } from 'vite-plugin-pwa';
 const rawBase = process.env.VITE_BASE_PATH || '/';
 const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
 
+function offlineAssetsManifestPlugin() {
+  return {
+    name: 'prisma-offline-assets-manifest',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const assets = new Set();
+      for (const fileName of Object.keys(bundle)) {
+        if (!fileName.startsWith('assets/')) continue;
+        if (fileName.endsWith('.map')) continue;
+        if (/^assets\/updates-[^/]+\.js$/.test(fileName)) continue;
+        assets.add(fileName);
+      }
+
+      const publicIconsDir = resolve(__dirname, 'public/icons');
+      if (existsSync(publicIconsDir)) {
+        for (const entry of readdirSync(publicIconsDir)) {
+          if (entry.startsWith('.')) continue;
+          assets.add(`icons/${entry}`);
+        }
+      }
+
+      const sorted = [...assets].sort();
+      const version = createHash('sha256').update(sorted.join('\n')).digest('hex').slice(0, 12);
+
+      this.emitFile({
+        type: 'asset',
+        fileName: 'offline-assets.json',
+        source: `${JSON.stringify({ version, assets: sorted }, null, 2)}\n`,
+      });
+    },
+  };
+}
+
 export default defineConfig({
   base,
   plugins: [
+    offlineAssetsManifestPlugin(),
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
@@ -44,10 +80,12 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Precache apenas o shell essencial (HTMLs, ícones do shell, fonte latina e CSS/JS leves do Hub).
-        // Chunks pesados de simulações, Three.js e texturas entram em cache sob demanda na primeira visita.
+        // Precache apenas o shell essencial (HTMLs, ícones do shell, fonte latina, manifesto de recursos e CSS/JS leves do Hub).
+        // Chunks pesados de simulações, Three.js e texturas são baixados em segundo plano quando a página fica ociosa.
+        clientsClaim: true,
         globPatterns: [
           '**/*.html',
+          'offline-assets.json',
           'icons/favicon.svg',
           'icons/icon-192.png',
           'assets/*.css',
@@ -81,9 +119,13 @@ export default defineConfig({
             handler: 'CacheFirst',
             options: {
               cacheName: 'prisma-assets',
+              matchOptions: {
+                ignoreVary: true,
+              },
               expiration: {
-                maxEntries: 120,
-                maxAgeSeconds: 60 * 60 * 24 * 90,
+                // Sem prazo: os nomes têm hash e a limpeza segue o manifesto da build.
+                // Com maxAgeSeconds, o offline deixaria de abrir após o vencimento.
+                maxEntries: 160,
               },
               cacheableResponse: {
                 statuses: [0, 200],
@@ -95,6 +137,9 @@ export default defineConfig({
             handler: 'CacheFirst',
             options: {
               cacheName: 'prisma-media',
+              matchOptions: {
+                ignoreVary: true,
+              },
               expiration: {
                 maxEntries: 80,
                 maxAgeSeconds: 60 * 60 * 24 * 90,

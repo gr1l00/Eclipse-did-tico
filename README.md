@@ -1,6 +1,6 @@
 # Prisma — Simulações de Ciências e Matemática (Ensino Fundamental)
 
-Acervo aberto e gratuito com **20 simulações interativas 2D e 3D** de Física, Química, Biologia e Matemática para o **Ensino Fundamental II (6º ao 9º ano)**. Feito para rodar com leveza no projetor da escola, em computadores, tablets e celulares, **100% offline**: pelo navegador ou como aplicativo para Windows, macOS e Linux.
+Acervo aberto e gratuito com **20 simulações interativas 2D e 3D** de Física, Química, Biologia e Matemática para o **Ensino Fundamental II (6º ao 9º ano)**. Feito para rodar com leveza no projetor da escola, em computadores, tablets e celulares, funcionando offline após o preparo inicial em segundo plano no navegador (PWA) ou nativamente no aplicativo para Windows, macOS e Linux.
 
 > **Origem:** o Prisma nasceu da simulação de eclipses criada pelo **Prof. João Guilherme** para suas aulas do 7º ano. O arquivo original segue preservado neste repositório.
 
@@ -24,7 +24,7 @@ Baixe o arquivo do seu sistema na página de **[Releases](https://github.com/gr1
 
 - **Windows (10 e 11):** o instalador (`*-setup.exe`) instala o Prisma apenas para o usuário atual, sem precisar de senha de administrador, e usa o WebView2 do próprio sistema (se faltar em um Windows 10 mais antigo, o instalador baixa automaticamente). A versão portátil (`*-portable.zip`) roda direto após extrair, inclusive a partir de um pendrive em computadores com Windows 10/11 que já tenham o WebView2. Para computadores com **Windows 8 ou anterior**, use a versão web (PWA) direto pelo navegador.
   > Na primeira abertura, o Windows pode mostrar *"O Windows protegeu o computador"*. O aviso aparece porque o Prisma ainda não tem um certificado pago de assinatura. Para continuar, clique em **Mais informações → Executar assim mesmo**.
-- **macOS (13 ou mais novo):** baixe o `.dmg` (ou o `.zip`) do seu tipo de Mac: **chip Apple (M1 ou mais novo)**, arquivo `arm64`, ou **Intel**, arquivo `x64`. Para saber qual é o seu, abra o menu Apple → **Sobre Este Mac**. Em Macs mais antigos, use a versão web (PWA) pelo navegador.
+- **macOS (12 ou mais novo):** baixe o `.dmg` (ou o `.zip`) do seu tipo de Mac: **chip Apple (M1 ou mais novo)**, arquivo `arm64`, ou **Intel**, arquivo `x64`. Para saber qual é o seu, abra o menu Apple → **Sobre Este Mac**. Em Macs mais antigos, use a versão web (PWA) pelo navegador.
   > Na primeira abertura, o macOS bloqueia o Prisma porque ele ainda não tem registro pago de desenvolvedor na Apple. Abra **Ajustes do Sistema → Privacidade e Segurança** e clique em **Abrir Mesmo Assim** (em versões anteriores ao macOS 15, clique com o botão direito no app → **Abrir**).
 - **Linux:** `AppImage` (abre direto, sem instalar) ou pacote `.deb` (Ubuntu/Debian).
   > No `AppImage`, marque *Permitir executar como programa* nas propriedades do arquivo (ou rode `chmod +x Prisma-*.AppImage`).
@@ -38,7 +38,7 @@ Baixe o arquivo do seu sistema na página de **[Releases](https://github.com/gr1
 - **Roteiros prontos para aula**, com passos guiados e velocidade confortável para explicar ao vivo.
 - **Modo Projetor (`Aa`)**: amplia textos, controles e rótulos para leitura do fundo da sala.
 - **Tela cheia e tema claro/escuro** em todas as simulações.
-- **Funciona 100% offline**: instalável pelo navegador (Windows, macOS, Linux, Android e iOS) ou como aplicativo desktop, incluindo versão portátil para computadores da escola sem permissão de administrador.
+- **Uso offline confiável**: no aplicativo desktop, tudo já vem empacotado. No navegador (PWA), o carregamento inicial instala um shell leve e baixa as demais simulações automaticamente em segundo plano quando a página está online e ociosa (respeitando o modo de economia de dados do navegador), avisando quando o dispositivo estiver pronto para uso offline.
 - **Atalhos rápidos**: `Espaço` pausa/reproduz · `1` a `5` muda o passo do roteiro · `P` ativa o Modo Projetor · `F` alterna a tela cheia.
 
 ---
@@ -129,7 +129,7 @@ npm run dev
 npm run build
 ```
 
-A pasta `dist/` gerada por `npm run build` é 100% estática (com Service Worker e precache offline) e é publicada automaticamente no GitHub Pages via `.github/workflows/deploy-pages.yml`.
+A pasta `dist/` gerada por `npm run build` é estática, inclui Service Worker com precache leve do shell e manifesto gerado no build para cache em segundo plano das simulações, e é publicada automaticamente no GitHub Pages via `.github/workflows/deploy-pages.yml`.
 
 ### Executar ou empacotar o aplicativo desktop localmente
 

@@ -234,6 +234,19 @@
   min-width: 5.2rem;
 }
 
+.timeline-date #tl-sub {
+  font-size: 0.68rem;
+  color: var(--obs-ink-muted);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .timeline-date {
+    min-width: 0;
+  }
+}
+
 .lesson-tilt-note {
   margin: 0 0 0.55rem;
   padding: 0.48rem 0.6rem;

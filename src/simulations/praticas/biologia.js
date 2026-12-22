@@ -1,5 +1,5 @@
 import { isDarkTheme, onThemeChange } from '../../shared/ui/theme.js';
-import { createSafeResizeObserver, syncCanvasResolution } from '../../shared/ui/canvasDpr.js';
+import { createSafeResizeObserver, drawWrappedCenterText, syncCanvasResolution } from '../../shared/ui/canvasDpr.js';
 import {
   getQualityProfile,
   isLightMode,
@@ -1973,7 +1973,15 @@ function naturalSelectionLab({ form, visual, result }) {
       c.fillStyle = dark ? '#94a3b8' : '#64748b';
       c.font = '500 11px system-ui';
       c.textAlign = 'center';
-      c.fillText('Avance gerações para ver a seleção natural atuando nas frequências', width / 2, height / 2);
+      c.textBaseline = 'middle';
+      drawWrappedCenterText(
+        c,
+        'Avance gerações para ver a seleção natural atuando nas frequências',
+        width / 2,
+        height / 2,
+        Math.max(80, pw - 12),
+        15,
+      );
       return;
     }
 

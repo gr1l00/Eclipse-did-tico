@@ -162,7 +162,11 @@ impl UpdaterManager {
         self.state.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    fn update_state(&self, app: &AppHandle, mutate: impl FnOnce(&mut UpdaterState)) -> UpdaterState {
+    fn update_state(
+        &self,
+        app: &AppHandle,
+        mutate: impl FnOnce(&mut UpdaterState),
+    ) -> UpdaterState {
         let next = {
             let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
             mutate(&mut guard);
@@ -173,7 +177,11 @@ impl UpdaterManager {
     }
 
     /// Grava o resultado de um check apenas se o estado ainda for "checking".
-    fn finish_check(&self, app: &AppHandle, mutate: impl FnOnce(&mut UpdaterState)) -> UpdaterState {
+    fn finish_check(
+        &self,
+        app: &AppHandle,
+        mutate: impl FnOnce(&mut UpdaterState),
+    ) -> UpdaterState {
         let (next, changed) = {
             let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if guard.status == "checking" {
@@ -530,7 +538,10 @@ fn find_next_li(lower: &str, from: usize) -> Option<usize> {
     while let Some(off) = lower[search..].find("<li") {
         let pos = search + off;
         let next_byte = lower.as_bytes().get(pos + 3).copied();
-        if matches!(next_byte, Some(b'>') | Some(b' ') | Some(b'\t') | Some(b'\n') | Some(b'\r')) {
+        if matches!(
+            next_byte,
+            Some(b'>') | Some(b' ') | Some(b'\t') | Some(b'\n') | Some(b'\r')
+        ) {
             return Some(pos);
         }
         search = pos + 3;
@@ -546,8 +557,10 @@ fn find_next_heading(lower: &str, from: usize) -> Option<(usize, char)> {
         while let Some(off) = lower[search..].find(&needle) {
             let pos = search + off;
             let next_byte = lower.as_bytes().get(pos + 3).copied();
-            if matches!(next_byte, Some(b'>') | Some(b' ') | Some(b'\t') | Some(b'\n') | Some(b'\r'))
-            {
+            if matches!(
+                next_byte,
+                Some(b'>') | Some(b' ') | Some(b'\t') | Some(b'\n') | Some(b'\r')
+            ) {
                 if best.map_or(true, |(b_pos, _)| pos < b_pos) {
                     best = Some((pos, level));
                 }
@@ -614,8 +627,7 @@ pub fn parse_release_notes(raw: &str) -> Vec<ReleaseNoteSection> {
                     break;
                 };
                 if total_items < MAX_NOTE_ITEMS {
-                    let item =
-                        clean_note_text(&trimmed[content_start..content_start + close_off]);
+                    let item = clean_note_text(&trimmed[content_start..content_start + close_off]);
                     if !item.is_empty() {
                         if sections.is_empty() {
                             sections.push(ReleaseNoteSection {
@@ -675,7 +687,10 @@ pub fn parse_release_notes(raw: &str) -> Vec<ReleaseNoteSection> {
         }
     }
 
-    sections.into_iter().filter(|s| !s.items.is_empty()).collect()
+    sections
+        .into_iter()
+        .filter(|s| !s.items.is_empty())
+        .collect()
 }
 
 fn ensure_rustls_provider() {
@@ -810,8 +825,8 @@ async fn check_remote_release_fallback(
         ));
     }
 
-    let release: GithubRelease = serde_json::from_str(&body)
-        .map_err(|e| RemoteCheckError::Other(e.to_string()))?;
+    let release: GithubRelease =
+        serde_json::from_str(&body).map_err(|e| RemoteCheckError::Other(e.to_string()))?;
     if release.draft || release.prerelease {
         return Ok(None);
     }
@@ -1455,10 +1470,7 @@ mod tests {
         let md = "### Fixed\n- Vale para x < 10 sempre e 0 < y < 5.\n";
         let notes = parse_release_notes(md);
         assert_eq!(notes.len(), 1);
-        assert_eq!(
-            notes[0].items,
-            vec!["Vale para x < 10 sempre e 0 < y < 5."]
-        );
+        assert_eq!(notes[0].items, vec!["Vale para x < 10 sempre e 0 < y < 5."]);
     }
 
     #[test]
@@ -1485,10 +1497,7 @@ mod tests {
             Some("text/html; charset=utf-8"),
             "{}"
         ));
-        assert!(looks_like_captive_portal(
-            Some("application/xhtml+xml"),
-            ""
-        ));
+        assert!(looks_like_captive_portal(Some("application/xhtml+xml"), ""));
         assert!(looks_like_captive_portal(
             None,
             "  <!DOCTYPE html><html><body>Login Wi-Fi</body></html>"

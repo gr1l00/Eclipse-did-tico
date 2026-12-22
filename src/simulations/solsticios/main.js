@@ -90,13 +90,12 @@ if (!sceneController.isAvailable) {
   const dock = document.querySelector('.timeline-dock');
   if (dock) dock.hidden = true;
 
-  window.addEventListener(
-    'pagehide',
-    () => {
-      cleanupPerfToggles();
-    },
-    { once: true }
-  );
+  const onFallbackPageHide = (event) => {
+    if (event.persisted) return;
+    window.removeEventListener('pagehide', onFallbackPageHide);
+    cleanupPerfToggles();
+  };
+  window.addEventListener('pagehide', onFallbackPageHide);
 } else {
   ui = new UIController({
     steps: LESSON_STEPS,
@@ -185,17 +184,35 @@ if (!sceneController.isAvailable) {
   };
   document.addEventListener('visibilitychange', onVisibilityChange);
 
+  const onPageHide = (event) => {
+    if (event.persisted) {
+      stopLoop();
+      return;
+    }
+    disposeAll();
+  };
+
+  const onPageShow = (event) => {
+    if (!event.persisted || isDisposed) return;
+    lastFrameTime = 0;
+    sceneController.resize();
+    requestRender();
+  };
+
   const disposeAll = () => {
     if (isDisposed) return;
     isDisposed = true;
     stopLoop();
     document.removeEventListener('visibilitychange', onVisibilityChange);
+    window.removeEventListener('pagehide', onPageHide);
+    window.removeEventListener('pageshow', onPageShow);
     unsubscribePerf();
     ui.dispose();
     sceneController.dispose();
     cleanupPerfToggles();
   };
-  window.addEventListener('pagehide', disposeAll, { once: true });
+  window.addEventListener('pagehide', onPageHide);
+  window.addEventListener('pageshow', onPageShow);
 }
 
 function animate(now) {
