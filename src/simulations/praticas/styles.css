@@ -5,6 +5,7 @@
   --lab-track: #e6ebf2;
   --lab-border-soft: #cfd8e4;
   --lab-highlight-bg: #eef5ff;
+  --lab-highlight-ink: #005bb5;
   --lab-accent-bg: #e3f5ec;
   --lab-accent-ink: #166534;
   --lab-warn-bg: #fef3c7;
@@ -17,6 +18,7 @@
   --lab-track: #2b303c;
   --lab-border-soft: #3a4252;
   --lab-highlight-bg: rgba(56, 139, 253, 0.14);
+  --lab-highlight-ink: var(--link);
   --lab-accent-bg: rgba(34, 197, 94, 0.16);
   --lab-accent-ink: #4ade80;
   --lab-warn-bg: rgba(245, 158, 11, 0.16);
@@ -258,7 +260,7 @@
   font-size: 0.86rem;
 }
 
-.lab-caption span {
+.lab-caption span:not(.lab-badge) {
   color: var(--ink-secondary);
 }
 
@@ -315,6 +317,14 @@
 
 .fraction-bar.is-interactive .fraction-cell:hover {
   filter: brightness(0.94);
+}
+
+.fraction-bar.is-interactive .fraction-cell:focus-visible,
+.choc-bar.is-interactive .choc-piece:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+  position: relative;
+  z-index: 2;
 }
 
 .fraction-cell.filled {
@@ -446,6 +456,12 @@
   filter: brightness(1.08);
 }
 
+.food-slice.is-interactive:focus-visible {
+  outline: 2.5px solid var(--link);
+  outline-offset: 2px;
+  filter: brightness(1.1);
+}
+
 .choc-bar {
   display: grid;
   grid-template-columns: repeat(var(--segments), minmax(0, 1fr));
@@ -505,8 +521,8 @@
 
 .mix-step-pill.is-current {
   background: var(--lab-highlight-bg);
-  border-color: var(--blue);
-  color: var(--blue);
+  border-color: var(--lab-highlight-ink);
+  color: var(--lab-highlight-ink);
 }
 
 .mix-step-pill.is-done {

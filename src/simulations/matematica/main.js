@@ -280,6 +280,12 @@ initLabShell();
 initPwa();
 openLab();
 window.addEventListener('hashchange', openLab);
+window.addEventListener('pagehide', stopDrag);
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted && currentModel) {
+    drawGraph(graph, currentModel, { forceStatic: true });
+  }
+});
 onThemeChange(() => drawGraph(graph, currentModel, { forceStatic: true }));
 onPerfChange(() => drawGraph(graph, currentModel, { forceStatic: true }));
 createSafeResizeObserver(graph, () => drawGraph(graph, currentModel, { forceStatic: true }));

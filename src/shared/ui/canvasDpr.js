@@ -135,3 +135,23 @@ export function createSafeResizeObserver(target, callback) {
     },
   };
 }
+
+export function drawWrappedCenterText(ctx, text, cx, cy, maxWidth, lineHeight) {
+  const words = text.split(' ');
+  const lines = [];
+  let line = '';
+  for (const word of words) {
+    const candidate = line ? `${line} ${word}` : word;
+    if (line && ctx.measureText(candidate).width > maxWidth) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = candidate;
+    }
+  }
+  if (line) lines.push(line);
+  const startY = cy - ((lines.length - 1) * lineHeight) / 2;
+  for (let i = 0; i < lines.length; i += 1) {
+    ctx.fillText(lines[i], cx, startY + i * lineHeight);
+  }
+}

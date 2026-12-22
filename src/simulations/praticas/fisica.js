@@ -1752,7 +1752,7 @@ function launchLab({ form, visual, result }) {
   }
 
   function syncLoop() {
-    if (flying && !isReducedMotion() && !document.hidden && !disposed) {
+    if (flying && !document.hidden && !disposed) {
       if (rafId === null) {
         lastNow = undefined;
         rafId = requestAnimationFrame(animate);
@@ -1796,7 +1796,7 @@ function launchLab({ form, visual, result }) {
 
   function animate(now) {
     rafId = null;
-    if (disposed || !flying || document.hidden || isReducedMotion()) return;
+    if (disposed || !flying || document.hidden) return;
     const dt = lastNow === undefined ? 0 : Math.min(0.05, (now - lastNow) / 1000);
     lastNow = now;
     const p = getParams();
@@ -1808,7 +1808,7 @@ function launchLab({ form, visual, result }) {
     }
     if (simTime > p.flightTime + 0.8) simTime = 0;
     drawScene(p, now, false);
-    if (flying && !document.hidden && !isReducedMotion()) {
+    if (flying && !document.hidden) {
       rafId = requestAnimationFrame(animate);
     }
   }
@@ -1819,13 +1819,12 @@ function launchLab({ form, visual, result }) {
     if (!btn) return;
     if (btn.dataset.lan === 'fire') {
       const p = getParams();
-      const reduced = isReducedMotion();
-      measured = reduced;
-      apexShownInResult = measured;
+      measured = false;
+      apexShownInResult = false;
       syncSaveButton();
-      syncResultText(p, measured);
-      simTime = reduced ? p.flightTime * 0.45 : 0;
-      flying = !reduced;
+      syncResultText(p, false);
+      simTime = 0;
+      flying = true;
       syncPauseButton();
       drawScene(p, performance.now(), true);
       syncLoop();
