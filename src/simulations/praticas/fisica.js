@@ -304,7 +304,7 @@ function circuitsLab({ form, visual, result }) {
     </div>
     <canvas id="cir-canvas" width="${W}" height="${H}" class="phys-canvas bio-canvas--interactive" role="img" aria-label="Simulação animada de circuito elétrico em série ou paralelo"></canvas>
     <div class="phys-metrics">
-      <div class="phys-metric"><span>Resistência eq.</span><strong id="m-req">24 Ω</strong></div>
+      <div class="phys-metric"><span>Resistência equivalente</span><strong id="m-req">24 Ω</strong></div>
       <div class="phys-metric"><span>Corrente total</span><strong id="m-cur">0,5 A</strong></div>
       <div class="phys-metric"><span>Potência total</span><strong id="m-pow">6 W</strong></div>
       <div class="phys-metric"><span>Consumo (4h/dia·30d)</span><strong id="m-kwh">0,72 kWh</strong></div>
@@ -1432,6 +1432,7 @@ function launchLab({ form, visual, result }) {
 
   let simTime = 0;
   let flying = true;
+  let pausedByReducedMotion = isReducedMotion();
   let measured = false;
   let apexShownInResult = false;
   let ghosts = [];
@@ -1549,7 +1550,7 @@ function launchLab({ form, visual, result }) {
     ctx.fillStyle = '#070c17';
     ctx.fillRect(0, 0, W, H);
 
-    const padL = 50;
+    const padL = 64;
     const padR = 52;
     const padT = 24;
     const groundY = H - 62;
@@ -1569,15 +1570,24 @@ function launchLab({ form, visual, result }) {
     const stepM = niceSteps.find((s) => s >= rawStep) || Math.ceil(rawStep / 100) * 100;
     const maxGridX = plotW / scale;
     const maxGridY = plotH / scale;
+    const platX = p.type === 'vertical' ? padL - 14 : padL - 26;
+    const platW = p.type === 'vertical' ? 28 : 26;
+    const platTop = sy(p.height0);
+    const yLabelX = (p.height0 > 0 && sy(stepM) >= platTop - 12) ? platX - 6 : padL - 8;
 
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
     ctx.lineWidth = 1;
+    ctx.font = '600 11px system-ui';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
     ctx.beginPath();
     for (let ym = stepM; ym <= maxGridY + 0.001; ym += stepM) {
       const py = sy(ym);
       if (py < padT - 2) break;
       ctx.moveTo(padL, py);
       ctx.lineTo(W - padR, py);
+      ctx.fillText(`${ym} m`, yLabelX, py);
     }
     ctx.stroke();
 
@@ -1605,9 +1615,6 @@ function launchLab({ form, visual, result }) {
     ctx.stroke();
 
     if (p.height0 > 0) {
-      const platX = p.type === 'vertical' ? padL - 14 : padL - 26;
-      const platW = p.type === 'vertical' ? 28 : 26;
-      const platTop = sy(p.height0);
       ctx.fillStyle = 'rgba(51, 65, 85, 0.9)';
       ctx.fillRect(platX, platTop, platW, groundY - platTop);
       ctx.strokeStyle = '#94a3b8';
@@ -1660,7 +1667,7 @@ function launchLab({ form, visual, result }) {
       ctx.beginPath();
       ctx.arc(apexX, apexY, 4, 0, Math.PI * 2);
       ctx.fill();
-      drawSubText('H', 'máx', ` = ${formatFixed(p.hMax, 1)} m`, clamp(apexX, 62, W - 64), Math.max(16, apexY - 10), {
+      drawSubText('H', 'máx', ` = ${formatFixed(p.hMax, 1)} m`, clamp(apexX, padL + 40, W - 64), Math.max(16, apexY - 10), {
         size: 11.5,
         weight: '600',
         align: 'center',
@@ -1692,8 +1699,9 @@ function launchLab({ form, visual, result }) {
     const vScale = Math.min(1.55, 34 / vMax);
     const maxLabelY = axisY - 10;
     const vxLabelDy = curVy < -0.5 ? -8 : curVy > 0.5 ? 8 : 0;
+    const vyLabelDx = p.type === 'vertical' ? 13 : -13;
     drawVector(px, py, p.vx * vScale, 0, '#34d399', { base: 'v', sub: 'x' }, { dx: 12, dy: vxLabelDy }, maxLabelY);
-    drawVector(px, py, 0, -curVy * vScale, '#fb7185', { base: 'v', sub: 'y' }, { dx: -13, dy: curVy < 0 ? -2 : 2 }, maxLabelY);
+    drawVector(px, py, 0, -curVy * vScale, '#fb7185', { base: 'v', sub: 'y' }, { dx: vyLabelDx, dy: curVy < 0 ? -2 : 2 }, maxLabelY);
     if (p.vx > 0.5 && Math.abs(curVy) > 0.5) {
       drawVector(px, py, p.vx * vScale, -curVy * vScale, '#fbbf24', { base: 'v' }, null, maxLabelY);
     } else {
@@ -1789,6 +1797,7 @@ function launchLab({ form, visual, result }) {
 
     simTime = reduced ? p.flightTime * 0.45 : 0;
     flying = !reduced;
+    pausedByReducedMotion = reduced;
     syncPauseButton();
     drawScene(p, performance.now(), true);
     syncLoop();
@@ -1825,11 +1834,13 @@ function launchLab({ form, visual, result }) {
       syncResultText(p, false);
       simTime = 0;
       flying = true;
+      pausedByReducedMotion = false;
       syncPauseButton();
       drawScene(p, performance.now(), true);
       syncLoop();
     } else if (btn.dataset.lan === 'pause') {
       flying = !flying;
+      pausedByReducedMotion = false;
       syncPauseButton();
       drawScene(getParams(), performance.now(), true);
       syncLoop();
@@ -1861,6 +1872,42 @@ function launchLab({ form, visual, result }) {
   };
   document.addEventListener('visibilitychange', onVisibilityChange);
 
+  const reducedMotionMql =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : null;
+  const onReducedMotionChange = (event) => {
+    const reduced = Boolean(event?.matches ?? reducedMotionMql?.matches);
+    const p = getParams();
+    if (reduced) {
+      if (flying) pausedByReducedMotion = true;
+      flying = false;
+      measured = true;
+      apexShownInResult = true;
+      if (simTime <= 0 || simTime >= p.flightTime) {
+        simTime = p.flightTime * 0.45;
+      }
+      syncSaveButton();
+      syncResultText(p, true);
+      syncPauseButton();
+      drawScene(p, performance.now(), true);
+      syncLoop();
+    } else if (pausedByReducedMotion) {
+      pausedByReducedMotion = false;
+      flying = true;
+      syncPauseButton();
+      drawScene(p, performance.now(), true);
+      syncLoop();
+    }
+  };
+  if (reducedMotionMql) {
+    if (typeof reducedMotionMql.addEventListener === 'function') {
+      reducedMotionMql.addEventListener('change', onReducedMotionChange);
+    } else if (typeof reducedMotionMql.addListener === 'function') {
+      reducedMotionMql.addListener(onReducedMotionChange);
+    }
+  }
+
   const ro = createSafeResizeObserver(canvas, () => {
     if (canvas.clientWidth > 0) {
       syncCanvas();
@@ -1880,6 +1927,13 @@ function launchLab({ form, visual, result }) {
     disposed = true;
     stopLoop();
     document.removeEventListener('visibilitychange', onVisibilityChange);
+    if (reducedMotionMql) {
+      if (typeof reducedMotionMql.removeEventListener === 'function') {
+        reducedMotionMql.removeEventListener('change', onReducedMotionChange);
+      } else if (typeof reducedMotionMql.removeListener === 'function') {
+        reducedMotionMql.removeListener(onReducedMotionChange);
+      }
+    }
     ro.disconnect();
     stopTheme();
     stopPerf();

@@ -85,6 +85,7 @@ async function openPractice() {
 
   const hash = location.hash.slice(1);
   const id = hasOwn.call(practiceLoaders, hash) ? hash : 'fracoes-equivalentes';
+  document.querySelector('.lab')?.setAttribute('data-practice', id);
   const simulation = SIMULATIONS.find((item) => item.id === id);
 
   if (simulation) {

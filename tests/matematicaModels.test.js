@@ -104,12 +104,14 @@ describe('matematica/models', () => {
         [-2, 1]
       );
       assert.match(dbl.observations, /multiplicidade 2.*toca o eixo x e retorna/);
+      assert.equal(dbl.equationText, 'p(x) = (x + 2) · (x − 1)²');
 
       // p(x) = (x - 2)³ => p(0) = -8
       const triple = build({ degree: 3, multiplier: 1, r1: 2, r2: 2, r3: 2, sample: 0 });
       assert.equal(triple.curves[0].evaluate(0), -8);
       assert.equal(triple.points.filter((pt) => pt.role === 'root').length, 1);
-      assert.match(triple.observations, /multiplicidade 3.*inflexão/);
+      assert.match(triple.observations, /multiplicidade 3.*quase na horizontal/);
+      assert.equal(triple.equationText, 'p(x) = (x − 2)³');
     });
   });
 
@@ -126,6 +128,7 @@ describe('matematica/models', () => {
       assert.equal(m2.points.find((p) => p.role === 'mirror')?.x, 8);
       assert.equal(m2.points.find((p) => p.role === 'mirror')?.y, 3);
       assert.match(m2.observations, /crescentes/);
+      assert.equal(m2.equationText, 'f(x) = 2ˣ e g(x) = log na base 2 de x');
 
       const mHalf = build({ base: 0.5, sample: -2 });
       const [expHalf, logHalf] = mHalf.curves;
