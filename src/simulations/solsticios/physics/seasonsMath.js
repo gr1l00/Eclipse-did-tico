@@ -17,6 +17,7 @@ export const TWO_PI = Math.PI * 2;
 export const DAYS_PER_YEAR = 365;
 export const DEFAULT_AXIAL_TILT_DEG = 23.5;
 export const DEFAULT_LATITUDE_DEG = -13; // Salvador (13° S · ponto médio entre Equador e Trópico de Capricórnio)
+export const ZENITH_EPS_DEG = 0.5;
 
 // Dias do ano (base 0: 0 = 1 Jan) para os 4 marcos sazonais
 export const DAY_MARCH_EQUINOX = 78; // 20 Mar
@@ -87,6 +88,125 @@ export function dayOfYearToEclipticRad(dayOfYear) {
 }
 
 /**
+ * Inversa de dayOfYearToEclipticRad: converte longitude eclíptica (rad) em dia do ano (0..365).
+ */
+export function eclipticRadToDayOfYear(eclipticRad) {
+  const deg = (((eclipticRad * RAD_TO_DEG) % 360) + 360) % 360;
+  let day = 0;
+
+  if (deg < 90) {
+    day = DAY_MARCH_EQUINOX + (deg / 90) * (DAY_JUNE_SOLSTICE - DAY_MARCH_EQUINOX);
+  } else if (deg < 180) {
+    day = DAY_JUNE_SOLSTICE + ((deg - 90) / 90) * (DAY_SEPT_EQUINOX - DAY_JUNE_SOLSTICE);
+  } else if (deg < 270) {
+    day = DAY_SEPT_EQUINOX + ((deg - 180) / 90) * (DAY_DEC_SOLSTICE - DAY_SEPT_EQUINOX);
+  } else {
+    const span = DAYS_PER_YEAR - DAY_DEC_SOLSTICE + DAY_MARCH_EQUINOX; // 89 dias
+    day = DAY_DEC_SOLSTICE + ((deg - 270) / 90) * span;
+  }
+
+  return normalizeDayOfYear(day);
+}
+
+/**
+ * Determina o lado do Sol ao meio-dia (Norte, Sul, a pino ou neutro na noite polar)
+ * pela comparação entre a latitude do observador e a declinação solar.
+ */
+export function computeNoonSunDirection({
+  latitudeDeg,
+  declinationDeg,
+  polarState = 'normal',
+  noonElevationSignedDeg = 90 - Math.abs(latitudeDeg - declinationDeg),
+}) {
+  if (polarState === 'polar-night' || noonElevationSignedDeg <= 0.05) {
+    return {
+      direction: 'none',
+      shortLabel: noonElevationSignedDeg < -0.05 ? 'Noite polar' : 'No horizonte',
+      ariaPhrase:
+        noonElevationSignedDeg < -0.05
+          ? 'abaixo do horizonte (noite polar)'
+          : 'no horizonte ao meio-dia',
+    };
+  }
+
+  const diff = declinationDeg - latitudeDeg;
+  if (Math.abs(diff) <= ZENITH_EPS_DEG) {
+    return {
+      direction: 'zenith',
+      shortLabel: 'Sol a pino',
+      ariaPhrase: 'com o Sol a pino',
+    };
+  }
+  if (diff > 0) {
+    return {
+      direction: 'north',
+      shortLabel: 'Sol ao norte',
+      ariaPhrase: 'com o Sol ao norte',
+    };
+  }
+  return {
+    direction: 'south',
+    shortLabel: 'Sol ao sul',
+    ariaPhrase: 'com o Sol ao sul',
+  };
+}
+
+/**
+ * Calcula as datas aproximadas de Sol a pino (90°) para uma latitude e inclinação axial.
+ */
+export function computeZenithDates({ latitudeDeg, axialTiltDeg }) {
+  if (axialTiltDeg < 0.5) {
+    if (Math.abs(latitudeDeg) <= ZENITH_EPS_DEG) {
+      return { status: 'always', days: [], labels: [], text: 'O ano todo' };
+    }
+    return { status: 'never', days: [], labels: [], text: 'Não ocorre' };
+  }
+
+  const absLat = Math.abs(latitudeDeg);
+  if (absLat > axialTiltDeg + 0.05) {
+    return { status: 'never', days: [], labels: [], text: 'Não ocorre' };
+  }
+
+  if (Math.abs(absLat - axialTiltDeg) <= 0.05) {
+    const day = latitudeDeg >= 0 ? DAY_JUNE_SOLSTICE : DAY_DEC_SOLSTICE;
+    const label = formatCalendarDate(day).label;
+    return { status: 'once', days: [day], labels: [label], text: `~${label}` };
+  }
+
+  const ratio = Math.sin(latitudeDeg * DEG_TO_RAD) / Math.sin(axialTiltDeg * DEG_TO_RAD);
+  const clamped = Math.max(-1, Math.min(1, ratio));
+  const alpha = Math.asin(clamped);
+  const lambda1 = alpha >= 0 ? alpha : Math.PI - alpha;
+  const lambda2 = alpha >= 0 ? Math.PI - alpha : TWO_PI + alpha;
+
+  const rawDays = [
+    normalizeDayOfYear(Math.round(eclipticRadToDayOfYear(lambda1))),
+    normalizeDayOfYear(Math.round(eclipticRadToDayOfYear(lambda2))),
+  ].sort((a, b) => a - b);
+
+  const days = [];
+  const labels = [];
+  for (const day of rawDays) {
+    const label = formatCalendarDate(day).label;
+    if (!labels.includes(label)) {
+      days.push(day);
+      labels.push(label);
+    }
+  }
+
+  if (days.length === 1) {
+    return { status: 'once', days, labels, text: `~${labels[0]}` };
+  }
+
+  return {
+    status: 'twice',
+    days,
+    labels,
+    text: `~${labels[0]} e ${labels[1]}`,
+  };
+}
+
+/**
  * Formata horas decimais como "13h 12min" (ou "24h 00min" / "0h 00min").
  */
 export function formatHoursMinutes(hours) {
@@ -143,6 +263,13 @@ export function computeSeasonsState({ dayOfYear, axialTiltDeg, latitudeDeg }) {
   const noonElevationSignedDeg = 90 - zenithDistanceDeg;
   const noonElevationDeg = Math.max(0, noonElevationSignedDeg);
   const solarIntensityPct = Math.round(Math.sin(noonElevationDeg * DEG_TO_RAD) * 100);
+  const noonSun = computeNoonSunDirection({
+    latitudeDeg,
+    declinationDeg,
+    polarState,
+    noonElevationSignedDeg,
+  });
+  const zenithDates = computeZenithDates({ latitudeDeg, axialTiltDeg });
 
   // Estação nos Hemisférios Sul e Norte
   let southSeason = 'Sem estações';
@@ -206,6 +333,10 @@ export function computeSeasonsState({ dayOfYear, axialTiltDeg, latitudeDeg }) {
     polarState,
     noonElevationDeg,
     noonElevationSignedDeg,
+    noonSunDirection: noonSun.direction,
+    noonSunDirectionLabel: noonSun.shortLabel,
+    noonSunDirectionAria: noonSun.ariaPhrase,
+    zenithDates,
     solarIntensityPct,
     southSeason,
     northSeason,

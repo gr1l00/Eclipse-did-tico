@@ -1,6 +1,7 @@
 /**
  * Mini diagrama SVG ao vivo mostrando a inclinação do feixe de raios solares
- * atingindo o solo ao meio-dia na latitude selecionada (estilo EarthSpaceLab / UNL NAAP).
+ * atingindo o solo ao meio-dia na latitude selecionada (estilo EarthSpaceLab / UNL NAAP),
+ * incluindo o lado do céu em que o Sol culmina (Norte, Sul ou a pino).
  *
  * Quanto mais vertical (próximo de 90°), mais concentrada é a energia no chão (mais quente).
  * Quanto mais inclinado, maior a área espalhada (menos energia por m²).
@@ -8,24 +9,33 @@
 
 export function renderSunAngleSVG(
   container,
-  { noonElevationDeg, noonElevationSignedDeg = noonElevationDeg, polarState, solarIntensityPct }
+  {
+    noonElevationDeg,
+    noonElevationSignedDeg = noonElevationDeg,
+    polarState,
+    solarIntensityPct,
+    noonSunDirection = 'none',
+    noonSunDirectionLabel = '',
+    noonSunDirectionAria = '',
+  }
 ) {
   const W = 236;
-  const H = 86;
-  const groundY = 68;
+  const H = 98;
+  const groundY = 78;
   const cx = 118;
 
   // Noite polar verdadeira (Sol abaixo do horizonte ao meio-dia)
   if (polarState === 'polar-night' && noonElevationSignedDeg < -0.05) {
     container.innerHTML = `
-      <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Noite polar: o Sol não sobe acima do horizonte ao meio-dia">
+      <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Noite polar: o Sol não sobe acima do horizonte ao meio-dia">
         <rect x="0" y="0" width="${W}" height="${groundY}" rx="8" fill="rgba(12, 20, 38, 0.85)" />
         <rect x="0" y="${groundY}" width="${W}" height="${H - groundY}" rx="4" fill="rgba(56, 102, 160, 0.25)" />
         <line x1="12" y1="${groundY}" x2="${W - 12}" y2="${groundY}" stroke="rgba(244, 241, 234, 0.35)" stroke-width="1.2" />
-        <circle cx="48" cy="24" r="1.2" fill="#e2e8f0" opacity="0.7" />
-        <circle cx="178" cy="19" r="1.4" fill="#e2e8f0" opacity="0.8" />
-        <circle cx="142" cy="34" r="1" fill="#e2e8f0" opacity="0.6" />
-        <text x="${cx}" y="44" text-anchor="middle" fill="#a8b4c9" font-size="11" font-weight="600" font-family="var(--font-sans)">Sol abaixo do horizonte (Noite polar)</text>
+        <circle cx="44" cy="22" r="1.2" fill="#e2e8f0" opacity="0.7" />
+        <circle cx="184" cy="18" r="1.4" fill="#e2e8f0" opacity="0.8" />
+        <circle cx="150" cy="30" r="1" fill="#e2e8f0" opacity="0.6" />
+        <text x="${cx}" y="44" text-anchor="middle" fill="#cbd5e1" font-size="11.5" font-weight="600" font-family="var(--font-sans)">Sol abaixo do horizonte</text>
+        <text x="${cx}" y="60" text-anchor="middle" fill="#a8b4c9" font-size="10.5" font-weight="600" font-family="var(--font-sans)">Noite polar</text>
       </svg>
     `;
     return;
@@ -34,14 +44,15 @@ export function renderSunAngleSVG(
   // Sol tangenciando o horizonte (0° exato no círculo polar no solstício de inverno)
   if (noonElevationSignedDeg <= 0.05) {
     container.innerHTML = `
-      <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Sol no horizonte ao meio-dia (0 grau)">
+      <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Sol no horizonte ao meio-dia (0 grau)">
         <rect x="0" y="0" width="${W}" height="${groundY}" rx="8" fill="rgba(18, 28, 50, 0.82)" />
         <rect x="0" y="${groundY}" width="${W}" height="${H - groundY}" fill="rgba(56, 102, 160, 0.22)" />
         <line x1="10" y1="${groundY}" x2="${W - 10}" y2="${groundY}" stroke="rgba(244, 241, 234, 0.4)" stroke-width="1.2" />
         <path d="M ${cx - 8} ${groundY} A 8 8 0 0 1 ${cx + 8} ${groundY} Z" fill="#fde08d" opacity="0.9" />
-        <text x="10" y="16" fill="#a8b4c9" font-size="9.5" font-weight="600" font-family="var(--font-sans)">SOL AO MEIO-DIA</text>
-        <text x="10" y="30" fill="#f8e6ba" font-size="13" font-weight="700" font-family="var(--font-mono)">0°</text>
-        <text x="${W - 10}" y="${H - 5}" text-anchor="end" fill="#a8b4c9" font-size="9.5" font-family="var(--font-sans)">Tangencia o horizonte</text>
+        <text x="10" y="16" fill="#a8b4c9" font-size="10" font-weight="600" font-family="var(--font-sans)">SOL AO MEIO-DIA</text>
+        <text x="${W - 10}" y="16" text-anchor="end" fill="#cbd5e1" font-size="10.5" font-weight="600" font-family="var(--font-sans)">No horizonte</text>
+        <text x="10" y="32" fill="#f8e6ba" font-size="13.5" font-weight="700" font-family="var(--font-mono)">0°</text>
+        <text x="${cx}" y="${H - 6}" text-anchor="middle" fill="#a8b4c9" font-size="10" font-family="var(--font-sans)">Tangencia o horizonte</text>
       </svg>
     `;
     return;
@@ -61,12 +72,13 @@ export function renderSunAngleSVG(
       : `${Math.round(actualElev)}°`;
 
   // Largura perpendicular fixa do feixe; projeção no chão = beamWidth / sin(elev)
-  const beamWidth = 24;
-  const halfGroundSpread = Math.min(96, (beamWidth * 0.5) / sinE);
-  const rayLen = 62;
+  const beamWidth = 22;
+  const halfGroundSpread = Math.min(84, (beamWidth * 0.5) / sinE);
+  const rayLen = 44;
 
-  // Direção de chegada do feixe (vindo do quadrante superior direito)
-  const dx = cosE * rayLen;
+  // Horizonte: S à esquerda, N à direita. Feixe vertical quando a pino.
+  const dirSign = noonSunDirection === 'south' ? -1 : noonSunDirection === 'north' ? 1 : 0;
+  const dx = dirSign * cosE * rayLen;
   const dy = -sinE * rayLen;
 
   const xLeftGround = cx - halfGroundSpread;
@@ -85,8 +97,34 @@ export function renderSunAngleSVG(
         ? `Luz moderada (${solarIntensityPct}%)`
         : `Luz espalhada (${solarIntensityPct}%)`;
 
+  const dirBadgeText =
+    noonSunDirectionLabel ||
+    (noonSunDirection === 'north'
+      ? 'Sol ao norte'
+      : noonSunDirection === 'south'
+        ? 'Sol ao sul'
+        : noonSunDirection === 'zenith'
+          ? 'Sol a pino'
+          : '');
+  const dirBadgeColor = noonSunDirection === 'zenith' ? '#9bf2d2' : '#fde68a';
+  const ariaDirection =
+    noonSunDirectionAria ||
+    (noonSunDirection === 'north'
+      ? 'com o Sol ao norte'
+      : noonSunDirection === 'south'
+        ? 'com o Sol ao sul'
+        : noonSunDirection === 'zenith'
+          ? 'com o Sol a pino'
+          : '');
+  const ariaLabel = ariaDirection
+    ? `Raios solares ao meio-dia a ${elevLabel}, ${ariaDirection}`
+    : `Raios solares ao meio-dia a ${elevLabel}`;
+
+  const southColor = noonSunDirection === 'south' ? '#fde68a' : '#8b97ad';
+  const northColor = noonSunDirection === 'north' ? '#fde68a' : '#8b97ad';
+
   container.innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Raios solares ao meio-dia a ${elevLabel}">
+    <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${ariaLabel}">
       <defs>
         <linearGradient id="beam-grad" x1="0%" y1="0%" x2="0%" y2="100%">
           <stop offset="0%" stop-color="#fde08d" stop-opacity="0.48" />
@@ -121,12 +159,17 @@ export function renderSunAngleSVG(
       />
 
       <!-- Pequeno Sol na origem do feixe -->
-      <circle cx="${Math.min(W - 14, Math.max(14, xMidTop)).toFixed(1)}" cy="${Math.max(11, yTop).toFixed(1)}" r="5.5" fill="#fde08d" />
+      <circle cx="${Math.min(W - 14, Math.max(14, xMidTop)).toFixed(1)}" cy="${Math.max(25, yTop).toFixed(1)}" r="5" fill="#fde08d" />
 
-      <!-- Legenda compacta -->
-      <text x="10" y="16" fill="#a8b4c9" font-size="9.5" font-weight="600" font-family="var(--font-sans)">SOL AO MEIO-DIA</text>
-      <text x="10" y="30" fill="#f8e6ba" font-size="13" font-weight="700" font-family="var(--font-mono)">${elevLabel}</text>
-      <text x="${W - 10}" y="${H - 5}" text-anchor="end" fill="#a8b4c9" font-size="9.5" font-family="var(--font-sans)">${spreadLabel}</text>
+      <!-- Cabeçalho com altura e direção N/S -->
+      <text x="10" y="16" fill="#a8b4c9" font-size="10" font-weight="600" font-family="var(--font-sans)">SOL AO MEIO-DIA</text>
+      ${dirBadgeText ? `<text x="${W - 10}" y="16" text-anchor="end" fill="${dirBadgeColor}" font-size="10.5" font-weight="700" font-family="var(--font-sans)">${dirBadgeText}</text>` : ''}
+      <text x="10" y="32" fill="#f8e6ba" font-size="13.5" font-weight="700" font-family="var(--font-mono)">${elevLabel}</text>
+
+      <!-- Horizonte S / N e intensidade luminosa -->
+      <text x="10" y="${H - 6}" text-anchor="start" fill="${southColor}" font-size="10.5" font-weight="700" font-family="var(--font-sans)">S</text>
+      <text x="${cx}" y="${H - 6}" text-anchor="middle" fill="#a8b4c9" font-size="10" font-family="var(--font-sans)">${spreadLabel}</text>
+      <text x="${W - 10}" y="${H - 6}" text-anchor="end" fill="${northColor}" font-size="10.5" font-weight="700" font-family="var(--font-sans)">N</text>
     </svg>
   `;
 }
