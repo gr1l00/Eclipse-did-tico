@@ -162,6 +162,15 @@
   font-weight: 600;
   text-align: right;
   line-height: 1.3;
+  text-wrap: balance;
+}
+
+.zenith-row[hidden] {
+  display: none;
+}
+
+.zenith-row strong {
+  color: #9bf2d2;
 }
 
 .daylight-box {
@@ -211,6 +220,8 @@
 
 .sun-svg-slot svg {
   display: block;
+  width: 100%;
+  height: auto;
 }
 
 /* Marcadores sazonais sobre a barra da linha do tempo */
@@ -260,6 +271,24 @@
 
 .lesson-tilt-note[hidden] {
   display: none;
+}
+
+/* Modo Projetor: garante rótulos legíveis à distância em sala de aula (>= 14 px) */
+html.projector-mode .hemi-box__label,
+html.projector-mode .subsolar-row,
+html.projector-mode .daylight-box__labels,
+html.projector-mode .timeline-date #tl-sub,
+html.projector-mode .scale-note {
+  font-size: 0.78rem;
+}
+
+html.projector-mode .chip-btn,
+html.projector-mode .timeline-months {
+  font-size: 0.76rem;
+}
+
+html.projector-mode .lesson-tilt-note {
+  font-size: 0.8rem;
 }
 
 @media (prefers-reduced-motion: reduce) {

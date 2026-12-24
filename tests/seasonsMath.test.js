@@ -9,13 +9,17 @@ import {
   DEFAULT_AXIAL_TILT_DEG,
   DEG_TO_RAD,
   RAD_TO_DEG,
+  computeNoonSunDirection,
   computeSeasonsState,
+  computeZenithDates,
   dayOfYearToEclipticRad,
+  eclipticRadToDayOfYear,
   formatCalendarDate,
   formatHoursMinutes,
   formatLatitudeLabel,
   normalizeDayOfYear,
 } from '../src/simulations/solsticios/physics/seasonsMath.js';
+import { renderSunAngleSVG } from '../src/simulations/solsticios/ui/sunAngleSvg.js';
 
 describe('seasonsMath', () => {
   it('normaliza dias do ano negativos e acima de 365', () => {
@@ -161,5 +165,202 @@ describe('seasonsMath', () => {
     assert.equal(state.southSeason, 'Sem estações');
     assert.equal(state.northSeason, 'Sem estações');
     assert.equal(state.activeEvent, null);
+    assert.equal(state.noonSunDirection, 'north');
+    assert.equal(state.zenithDates.status, 'never');
+
+    const equatorZeroTilt = computeSeasonsState({
+      dayOfYear: DAY_DEC_SOLSTICE,
+      axialTiltDeg: 0,
+      latitudeDeg: 0,
+    });
+    assert.equal(equatorZeroTilt.noonSunDirection, 'zenith');
+    assert.equal(equatorZeroTilt.zenithDates.status, 'always');
+  });
+
+  it('inverte longitude eclíptica para dia do ano em todos os quadrantes', () => {
+    for (const day of [0, 44, DAY_MARCH_EQUINOX, 120, DAY_JUNE_SOLSTICE, 220, DAY_SEPT_EQUINOX, 310, DAY_DEC_SOLSTICE, 364]) {
+      const roundTrip = eclipticRadToDayOfYear(dayOfYearToEclipticRad(day));
+      assert.ok(Math.abs(roundTrip - day) < 1e-9, `esperava ${day}, obteve ${roundTrip}`);
+    }
+  });
+
+  it('calcula o lado N/S do Sol ao meio-dia com casos neutros a pino e na noite polar', () => {
+    // Bariloche (41° S): Sol sempre ao norte o ano todo com inclinação de 23,5°
+    for (let day = 0; day < DAYS_PER_YEAR; day += 15) {
+      const bariloche = computeSeasonsState({
+        dayOfYear: day,
+        axialTiltDeg: DEFAULT_AXIAL_TILT_DEG,
+        latitudeDeg: -41,
+      });
+      assert.equal(bariloche.noonSunDirection, 'north');
+      assert.equal(bariloche.noonSunDirectionLabel, 'Sol ao norte');
+    }
+
+    // Nova York (41° N): Sol sempre ao sul o ano todo com inclinação de 23,5°
+    for (let day = 0; day < DAYS_PER_YEAR; day += 15) {
+      const ny = computeSeasonsState({
+        dayOfYear: day,
+        axialTiltDeg: DEFAULT_AXIAL_TILT_DEG,
+        latitudeDeg: 41,
+      });
+      assert.equal(ny.noonSunDirection, 'south');
+      assert.equal(ny.noonSunDirectionLabel, 'Sol ao sul');
+    }
+
+    // Salvador (13° S): muda de lado (sul no solstício de dezembro, norte nos equinócios e em junho)
+    assert.equal(
+      computeSeasonsState({ dayOfYear: DAY_DEC_SOLSTICE, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG, latitudeDeg: -13 }).noonSunDirection,
+      'south'
+    );
+    assert.equal(
+      computeSeasonsState({ dayOfYear: DAY_MARCH_EQUINOX, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG, latitudeDeg: -13 }).noonSunDirection,
+      'north'
+    );
+    assert.equal(
+      computeSeasonsState({ dayOfYear: DAY_JUNE_SOLSTICE, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG, latitudeDeg: -13 }).noonSunDirection,
+      'north'
+    );
+    assert.equal(
+      computeSeasonsState({ dayOfYear: DAY_SEPT_EQUINOX, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG, latitudeDeg: -13 }).noonSunDirection,
+      'north'
+    );
+
+    // Bangkok (13,5° N): muda de lado (norte em junho, sul em dezembro e equinócios)
+    assert.equal(
+      computeSeasonsState({ dayOfYear: DAY_JUNE_SOLSTICE, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG, latitudeDeg: 13.5 }).noonSunDirection,
+      'north'
+    );
+    assert.equal(
+      computeSeasonsState({ dayOfYear: DAY_DEC_SOLSTICE, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG, latitudeDeg: 13.5 }).noonSunDirection,
+      'south'
+    );
+    assert.equal(
+      computeSeasonsState({ dayOfYear: DAY_MARCH_EQUINOX, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG, latitudeDeg: 13.5 }).noonSunDirection,
+      'south'
+    );
+
+    // Caso neutro a pino: Equador no equinócio e Trópicos nos solstícios
+    assert.equal(
+      computeSeasonsState({ dayOfYear: DAY_MARCH_EQUINOX, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG, latitudeDeg: 0 }).noonSunDirection,
+      'zenith'
+    );
+    assert.equal(
+      computeSeasonsState({ dayOfYear: DAY_DEC_SOLSTICE, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG, latitudeDeg: -23.5 }).noonSunDirection,
+      'zenith'
+    );
+    assert.equal(
+      computeSeasonsState({ dayOfYear: DAY_JUNE_SOLSTICE, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG, latitudeDeg: 23.5 }).noonSunDirection,
+      'zenith'
+    );
+
+    // Caso neutro na noite polar e no horizonte (0°)
+    const arcticNight = computeSeasonsState({
+      dayOfYear: DAY_DEC_SOLSTICE,
+      axialTiltDeg: DEFAULT_AXIAL_TILT_DEG,
+      latitudeDeg: 70,
+    });
+    assert.equal(arcticNight.noonSunDirection, 'none');
+
+    const arcticTangent = computeSeasonsState({
+      dayOfYear: DAY_DEC_SOLSTICE,
+      axialTiltDeg: DEFAULT_AXIAL_TILT_DEG,
+      latitudeDeg: 66.5,
+    });
+    assert.equal(arcticTangent.noonSunDirection, 'none');
+
+    // Sol da meia-noite ainda culmina ao norte (Antártida em dez) ou ao sul (Ártico em jun) ao meio-dia
+    assert.equal(
+      computeSeasonsState({ dayOfYear: DAY_DEC_SOLSTICE, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG, latitudeDeg: -70 }).noonSunDirection,
+      'north'
+    );
+    assert.equal(
+      computeSeasonsState({ dayOfYear: DAY_JUNE_SOLSTICE, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG, latitudeDeg: 70 }).noonSunDirection,
+      'south'
+    );
+
+    // Verifica limite de tolerância de zênite direto em computeNoonSunDirection
+    assert.equal(computeNoonSunDirection({ latitudeDeg: -13, declinationDeg: -13.3 }).direction, 'zenith');
+    assert.equal(computeNoonSunDirection({ latitudeDeg: -13, declinationDeg: -14 }).direction, 'south');
+    assert.equal(computeNoonSunDirection({ latitudeDeg: -13, declinationDeg: -12 }).direction, 'north');
+  });
+
+  it('calcula datas aproximadas de Sol a pino apenas entre os trópicos', () => {
+    const equator = computeZenithDates({ latitudeDeg: 0, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG });
+    assert.equal(equator.status, 'twice');
+    assert.deepEqual(equator.labels, ['20 Mar', '22 Set']);
+
+    const salvador = computeZenithDates({ latitudeDeg: -13, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG });
+    assert.equal(salvador.status, 'twice');
+    assert.equal(salvador.days.length, 2);
+    assert.match(salvador.labels[0], /Fev/);
+    assert.match(salvador.labels[1], /Out/);
+    for (const day of salvador.days) {
+      const st = computeSeasonsState({ dayOfYear: day, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG, latitudeDeg: -13 });
+      assert.equal(st.noonSunDirection, 'zenith');
+      assert.ok(st.noonElevationDeg >= 89.5);
+    }
+
+    const bangkok = computeZenithDates({ latitudeDeg: 13.5, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG });
+    assert.equal(bangkok.status, 'twice');
+    assert.equal(bangkok.days.length, 2);
+    assert.match(bangkok.labels[0], /Abr/);
+    assert.match(bangkok.labels[1], /Ago/);
+    for (const day of bangkok.days) {
+      const st = computeSeasonsState({ dayOfYear: day, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG, latitudeDeg: 13.5 });
+      assert.equal(st.noonSunDirection, 'zenith');
+      assert.ok(st.noonElevationDeg >= 89.5);
+    }
+
+    const capricorn = computeZenithDates({ latitudeDeg: -23.5, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG });
+    assert.equal(capricorn.status, 'once');
+    assert.deepEqual(capricorn.labels, ['21 Dez']);
+
+    const cancer = computeZenithDates({ latitudeDeg: 23.5, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG });
+    assert.equal(cancer.status, 'once');
+    assert.deepEqual(cancer.labels, ['21 Jun']);
+
+    // Fora dos trópicos: Bariloche e Nova York não têm Sol a pino com eixo em 23,5°
+    assert.equal(computeZenithDates({ latitudeDeg: -41, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG }).status, 'never');
+    assert.equal(computeZenithDates({ latitudeDeg: 41, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG }).status, 'never');
+
+    // Com eixo extremo de 45°, Bariloche passa a ficar entre os trópicos simulados
+    const bariloche45 = computeZenithDates({ latitudeDeg: -41, axialTiltDeg: 45 });
+    assert.equal(bariloche45.status, 'twice');
+    for (const day of bariloche45.days) {
+      const st = computeSeasonsState({ dayOfYear: day, axialTiltDeg: 45, latitudeDeg: -41 });
+      assert.equal(st.noonSunDirection, 'zenith');
+    }
+  });
+
+  it('renderiza direção N/S, a pino e noite polar no texto e no aria-label do SVG', () => {
+    const slot = { innerHTML: '' };
+
+    renderSunAngleSVG(
+      slot,
+      computeSeasonsState({ dayOfYear: DAY_DEC_SOLSTICE, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG, latitudeDeg: -41 })
+    );
+    assert.match(slot.innerHTML, /Sol ao norte/);
+    assert.match(slot.innerHTML, /aria-label="Raios solares ao meio-dia a 73°, com o Sol ao norte"/);
+
+    renderSunAngleSVG(
+      slot,
+      computeSeasonsState({ dayOfYear: DAY_DEC_SOLSTICE, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG, latitudeDeg: -13 })
+    );
+    assert.match(slot.innerHTML, /Sol ao sul/);
+    assert.match(slot.innerHTML, /aria-label="Raios solares ao meio-dia a 80°, com o Sol ao sul"/);
+
+    renderSunAngleSVG(
+      slot,
+      computeSeasonsState({ dayOfYear: DAY_MARCH_EQUINOX, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG, latitudeDeg: 0 })
+    );
+    assert.match(slot.innerHTML, /Sol a pino/);
+    assert.match(slot.innerHTML, /aria-label="Raios solares ao meio-dia a 90°, com o Sol a pino"/);
+
+    renderSunAngleSVG(
+      slot,
+      computeSeasonsState({ dayOfYear: DAY_DEC_SOLSTICE, axialTiltDeg: DEFAULT_AXIAL_TILT_DEG, latitudeDeg: 70 })
+    );
+    assert.match(slot.innerHTML, /Noite polar/);
+    assert.doesNotMatch(slot.innerHTML, /Sol ao norte|Sol ao sul|Sol a pino/);
   });
 });

@@ -9,6 +9,7 @@ e o projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ### Added
 
+- Em Solstícios & Equinócios, indicação da direção do Sol ao meio-dia (norte, sul ou a pino, com estado neutro na noite polar) no diagrama solar e em seu `aria-label`, datas aproximadas de Sol a pino para latitudes entre os trópicos e rótulos maiores no Modo Projetor.
 - Testes unitários em `node --test` (`npm test`) para cálculos orbitais, estações do ano e modelos de matemática, além de workflow de CI para PRs e pushes na `main` (testes/build web e `cargo fmt`/`cargo test` do app desktop).
 
 ### Changed

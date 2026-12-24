@@ -157,6 +157,8 @@ export class UIController {
       hudSouthSeason: byId('hud-south-season'),
       hudNorthSeason: byId('hud-north-season'),
       hudSubsolar: byId('hud-subsolar'),
+      hudZenithRow: byId('hud-zenith-row'),
+      hudZenithDates: byId('hud-zenith-dates'),
       hudDayText: byId('hud-day-text'),
       hudNightText: byId('hud-night-text'),
       hudDayFill: byId('hud-day-fill'),
@@ -501,13 +503,22 @@ export class UIController {
   updateHUD(astro) {
     const dayPct = ((astro.daylightHours / 24) * 100).toFixed(1);
     const eventKey = astro.activeEvent ? `${astro.activeEvent.kind}:${astro.activeEvent.label}` : 'none';
-    const hudKey = `${astro.southSeason}|${astro.northSeason}|${astro.subsolarText}|${astro.daylightFormatted}|${astro.nightFormatted}|${dayPct}|${eventKey}`;
+    const zenithKey = astro.zenithDates ? `${astro.zenithDates.status}:${astro.zenithDates.text}` : 'none';
+    const hudKey = `${astro.southSeason}|${astro.northSeason}|${astro.subsolarText}|${zenithKey}|${astro.daylightFormatted}|${astro.nightFormatted}|${dayPct}|${eventKey}`;
 
     if (hudKey !== this._lastHudKey) {
       this._lastHudKey = hudKey;
       this.el.hudSouthSeason.textContent = astro.southSeason;
       this.el.hudNorthSeason.textContent = astro.northSeason;
       this.el.hudSubsolar.textContent = astro.subsolarText;
+
+      if (this.el.hudZenithRow && this.el.hudZenithDates) {
+        const showZenith = astro.zenithDates && astro.zenithDates.status !== 'never';
+        this.el.hudZenithRow.hidden = !showZenith;
+        if (showZenith) {
+          this.el.hudZenithDates.textContent = astro.zenithDates.text;
+        }
+      }
 
       this.el.hudDayText.textContent = `Dia ${astro.daylightFormatted}`;
       this.el.hudNightText.textContent = `Noite ${astro.nightFormatted}`;
@@ -522,7 +533,7 @@ export class UIController {
       }
     }
 
-    const svgKey = `${Math.round(astro.noonElevationSignedDeg * 10)}|${astro.polarState}|${astro.solarIntensityPct}`;
+    const svgKey = `${Math.round(astro.noonElevationSignedDeg * 10)}|${astro.polarState}|${astro.solarIntensityPct}|${astro.noonSunDirection}`;
     if (svgKey !== this._lastSunSvgKey) {
       this._lastSunSvgKey = svgKey;
       renderSunAngleSVG(this.el.hudSunSvg, astro);
