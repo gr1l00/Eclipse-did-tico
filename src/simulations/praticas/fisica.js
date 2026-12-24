@@ -1573,7 +1573,7 @@ function launchLab({ form, visual, result }) {
     const platX = p.type === 'vertical' ? padL - 14 : padL - 26;
     const platW = p.type === 'vertical' ? 28 : 26;
     const platTop = sy(p.height0);
-    const yLabelX = (p.height0 > 0 && sy(stepM) >= platTop - 12) ? platX - 6 : padL - 8;
+    const yLabelX = (p.height0 > 0 && sy(stepM) >= platTop - 12) ? platX - 6 : padL - 22;
 
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
     ctx.lineWidth = 1;
