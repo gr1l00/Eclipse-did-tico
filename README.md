@@ -116,7 +116,7 @@ Baixe o arquivo do seu sistema na página de **[Releases](https://github.com/gr1
 
 ## Como executar localmente
 
-Requer [Node.js](https://nodejs.org/) 18 ou superior (recomendado Node 22).
+Requer [Node.js](https://nodejs.org/) 20 ou superior (recomendado Node 22).
 
 ```bash
 # 1. Instalar dependências da versão web

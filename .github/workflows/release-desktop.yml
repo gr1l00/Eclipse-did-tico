@@ -128,7 +128,9 @@ jobs:
             librsvg2-dev \
             patchelf \
             libxdo-dev \
-            libssl-dev
+            libssl-dev \
+            xvfb \
+            xauth
 
       - name: Install web dependencies
         run: npm ci
@@ -254,6 +256,50 @@ jobs:
           cp "$DEB" "dist-desktop/Prisma-${VERSION}-linux-x64.deb"
           cp "${DEB}.sig" "dist-desktop/Prisma-${VERSION}-linux-x64.deb.sig"
           ls -lh dist-desktop
+
+      - name: Smoke test Linux AppImage startup
+        if: matrix.platform == 'linux'
+        timeout-minutes: 5
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          APPIMAGE="$PWD/dist-desktop/Prisma-${VERSION}-linux-x64.AppImage"
+          test -f "$APPIMAGE" || { echo "::error::AppImage não encontrado em $APPIMAGE."; exit 1; }
+          chmod +x "$APPIMAGE"
+
+          SMOKE_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/prisma-smoke.XXXXXX")"
+          SMOKE_LOG="$SMOKE_DIR/smoke.log"
+          XVFB_LOG="$SMOKE_DIR/xvfb.log"
+          trap 'chmod -R u+w "$SMOKE_DIR" 2>/dev/null || true; rm -rf "$SMOKE_DIR"' EXIT
+
+          # Mantém o app aberto por 25 s para cobrir a checagem de atualização em segundo plano (10 s).
+          # Redirecionar stdin, stdout e stderr evita que processos filhos segurem pipes do runner.
+          set +e
+          TMPDIR="$SMOKE_DIR" timeout -k 5 25 \
+            xvfb-run -a -e "$XVFB_LOG" \
+            "$APPIMAGE" --appimage-extract-and-run \
+            </dev/null >"$SMOKE_LOG" 2>&1
+          RC=$?
+          set -e
+
+          echo "Smoke test Linux AppImage finalizado com rc=$RC (esperado: 124)."
+          if [[ -s "$XVFB_LOG" ]]; then
+            echo "--- Xvfb log ---"
+            cat "$XVFB_LOG"
+            echo "--- fim Xvfb log ---"
+          fi
+          if [[ -s "$SMOKE_LOG" ]]; then
+            echo "--- AppImage smoke log ---"
+            cat "$SMOKE_LOG"
+            echo "--- fim AppImage smoke log ---"
+          fi
+
+          if [[ "$RC" -ne 124 ]]; then
+            echo "::error::Smoke test do AppImage Linux falhou: esperado rc=124 (vivo por 25 s), obtido rc=$RC."
+            exit 1
+          fi
 
       - name: Build Windows installer and portable zip (unsigned PR/check)
         if: matrix.platform == 'windows' && steps.version.outputs.is_release != 'true'
