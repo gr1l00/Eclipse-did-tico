@@ -7,6 +7,8 @@ e o projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-24
+
 ### Added
 
 - Em Solstícios & Equinócios, indicação da direção do Sol ao meio-dia (norte, sul ou a pino, com estado neutro na noite polar) no diagrama solar e em seu `aria-label`, datas aproximadas de Sol a pino para latitudes entre os trópicos e rótulos maiores no Modo Projetor.
@@ -22,8 +24,13 @@ e o projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 - Corrigido o layout móvel de 320 a 430 px: barra de navegação sem rolagem horizontal, controles de Eclipses sem sobreposição pela barra superior, linha do tempo de Solstícios e Eclipses sem colisão de textos e quebra de linha nos avisos de gráficos vazios em Probabilidade e Seleção Natural.
 - Corrigida a navegação por teclado e leitores de tela em Frações Equivalentes (Enter e Espaço nas fatias, preservação de foco ao atualizar e nomes/estados acessíveis em fatias e barras).
 - Corrigidos problemas de acessibilidade e contraste no tema claro e escuro, ordem de títulos no catálogo, landmarks e rótulos das simulações 3D, meta tag `mobile-web-app-capable` e o botão Retomar em Lançamentos com `prefers-reduced-motion` ativo.
+- Corrigidos no celular a barra de status do iOS no tema escuro, os filtros de disciplina do catálogo em linha única e, em Lançamentos, a legenda, os subscritos e o enquadramento dos vetores.
 - Alinhada a documentação do requisito mínimo do macOS (12 Monterey), do modo offline e do registro de práticas em `CONTRIBUTING.md`.
 - Corrigidos ajustes nas práticas e textos: nível compacto extra em Probabilidade com Dados para telas baixas (como `1366×657`), cache offscreen do gráfico de convergência para evitar redesenho completo a cada quadro do pulso, recorte das barras de frequência sem achatar o raio de borda, manutenção do modo automático ao trocar o tipo de dado, rótulos de altura no eixo Y e resposta à mudança de `prefers-reduced-motion` em Lançamentos, nota sobre gelo restrita à água em Estados Físicos, remoção de estilos/funções sem uso e padronização de rótulos e expoentes tipográficos.
+
+### Security
+
+- Atualizados `glob` e `minimatch` nas ferramentas de build para eliminar 4 alertas moderados do `npm audit`.
 
 ## [0.3.1] - 2026-12-19
 
@@ -143,7 +150,8 @@ e o projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 - Versão web instalável (PWA) com funcionamento offline e publicação no GitHub Pages.
 - App desktop para Windows, macOS e Linux, gerado automaticamente a cada tag `v*`.
 
-[Unreleased]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/gr1l00/Eclipse-did-tico/compare/v0.2.1...v0.2.2
