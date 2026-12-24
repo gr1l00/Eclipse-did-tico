@@ -147,7 +147,8 @@ function polynomialsModel({ degree, multiplier, r1, r2, r3, sample }) {
   const factorText = groups.map((r) => {
     const mult = counts.get(r);
     const base = r === 0 ? 'x' : `(x${signedTerm(-r)})`;
-    return mult > 1 ? `${base}^${mult}` : base;
+    const exp = mult === 2 ? '²' : mult === 3 ? '³' : '';
+    return exp ? `${base}${exp}` : base;
   }).join(' · ');
 
   const leadPrefix = multiplier === 1 ? '' : multiplier === -1 ? '−' : `${format(multiplier)} · `;
@@ -199,7 +200,7 @@ function polynomialsModel({ degree, multiplier, r1, r2, r3, sample }) {
       const behavior = multiplicity === 2
         ? 'toca o eixo x e retorna (sem trocar de sinal)'
         : multiplicity === 3
-          ? 'cruza o eixo x com inflexão suave'
+          ? 'cruza o eixo x quase na horizontal (trocando de sinal)'
           : 'cruza o eixo x trocando de sinal';
       return `Em x = ${format(x)} (multiplicidade ${multiplicity}): o gráfico ${behavior}.`;
     }).join(' '),
@@ -212,7 +213,7 @@ function exponentialsModel({ base, sample }) {
   const baseWrap = base < 1 ? `(${baseStr})` : baseStr;
   return {
     equationHtml: `<span class="eq-dot eq-dot--blue"></span> f(x) = ${baseWrap}<sup>x</sup> &nbsp;·&nbsp; <span class="eq-dot eq-dot--purple"></span> g(x) = log<sub>${baseStr}</sub>(x)`,
-    equationText: `f(x) = ${baseWrap}^x e g(x) = log na base ${baseStr} de x`,
+    equationText: `f(x) = ${baseWrap}ˣ e g(x) = log na base ${baseStr} de x`,
     curves: [
       { evaluate: (x) => base ** x, role: 'primary' },
       { evaluate: (x) => Math.log(x) / Math.log(base), role: 'secondary', positiveX: true, dashed: true },

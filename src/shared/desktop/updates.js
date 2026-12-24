@@ -148,7 +148,7 @@ function createToast() {
   toast.innerHTML = `
     <span class="update-toast__text"></span>
     <button class="update-toast__btn" type="button" hidden></button>
-    <button class="update-toast__close" type="button" aria-label="Fechar">×</button>
+    <button class="update-toast__close" type="button" aria-label="Fechar aviso">×</button>
   `;
   document.body.append(toast);
   return toast;

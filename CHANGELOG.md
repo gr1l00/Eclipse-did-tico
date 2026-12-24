@@ -22,6 +22,7 @@ e o projeto adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 - Corrigida a navegação por teclado e leitores de tela em Frações Equivalentes (Enter e Espaço nas fatias, preservação de foco ao atualizar e nomes/estados acessíveis em fatias e barras).
 - Corrigidos problemas de acessibilidade e contraste no tema claro e escuro, ordem de títulos no catálogo, landmarks e rótulos das simulações 3D, meta tag `mobile-web-app-capable` e o botão Retomar em Lançamentos com `prefers-reduced-motion` ativo.
 - Alinhada a documentação do requisito mínimo do macOS (12 Monterey), do modo offline e do registro de práticas em `CONTRIBUTING.md`.
+- Corrigidos ajustes nas práticas e textos: nível compacto extra em Probabilidade com Dados para telas baixas (como `1366×657`), cache offscreen do gráfico de convergência para evitar redesenho completo a cada quadro do pulso, recorte das barras de frequência sem achatar o raio de borda, manutenção do modo automático ao trocar o tipo de dado, rótulos de altura no eixo Y e resposta à mudança de `prefers-reduced-motion` em Lançamentos, nota sobre gelo restrita à água em Estados Físicos, remoção de estilos/funções sem uso e padronização de rótulos e expoentes tipográficos.
 
 ## [0.3.1] - 2026-12-19
 

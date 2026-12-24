@@ -45,12 +45,3 @@ export function bind(form, update) {
 }
 
 export const resetButton = '<button type="reset">Restaurar valores</button>';
-
-const pips = [
-  [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8],
-];
-
-export function die(face, rolling = false) {
-  return `<div class="lab-die${rolling ? ' is-rolling' : ''}" role="img" aria-label="Face ${face} do dado">${Array.from({ length: 9 },
-    (_, position) => `<span ${pips[face - 1].includes(position) ? 'class="pip"' : ''}></span>`).join('')}</div>`;
-}

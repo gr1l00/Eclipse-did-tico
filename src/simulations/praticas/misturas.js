@@ -1,7 +1,7 @@
 import { isDarkTheme, onThemeChange } from '../../shared/ui/theme.js';
 import { createSafeResizeObserver, syncCanvasResolution } from '../../shared/ui/canvasDpr.js';
 import { isReducedMotion, onPerfChange } from '../../shared/ui/performanceTier.js';
-import { select } from './ui.js';
+import { resetButton, select } from './ui.js';
 
 const methods = [
   ['filter', 'Filtração'],
@@ -498,7 +498,7 @@ export function mixtures({ form, visual, result, example }) {
     ${select('method', 'Técnica de separação', methods)}
     <div class="lab-actions">
       <button type="button" class="lab-btn-primary" data-action="apply">Aplicar técnica</button>
-      <button type="reset">Recomeçar</button>
+      ${resetButton}
     </div>`;
   const { mixture, method } = form.elements;
 

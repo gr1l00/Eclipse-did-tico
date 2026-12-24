@@ -431,7 +431,7 @@ export function particles({ form, visual, result, example }) {
       <div class="lab-caption"><span>Curva de aquecimento (1 atm)</span><span id="kinetic-readout"></span></div>
       <canvas id="heating-curve" height="104" aria-label="Curva de aquecimento mostrando os patamares de fusão e ebulição"></canvas>
     </div>
-    <p class="lab-note">Modelo submicroscópico esquemático (fora de escala). Na água, o gelo forma uma rede hexagonal aberta e menos densa que o líquido.</p>`;
+    <p id="part-model-note" class="lab-note"></p>`;
 
   const host3D = visual.querySelector('#part-3d-host');
   const hint3D = visual.querySelector('#part-3d-hint');
@@ -775,6 +775,12 @@ export function particles({ form, visual, result, example }) {
       : phase === 'boiling' ? 'Ebulição: temperatura constante no patamar'
       : 'Agitação alta (movimento livre)';
     visual.querySelector('#kinetic-readout').textContent = agitation;
+    const modelNote = visual.querySelector('#part-model-note');
+    if (modelNote) {
+      modelNote.textContent = subKey === 'water'
+        ? 'Modelo submicroscópico esquemático (fora de escala). Na água, o gelo forma uma rede hexagonal aberta e menos densa que o líquido.'
+        : 'Modelo submicroscópico esquemático (fora de escala).';
+    }
     result.textContent = sub.notes[phase];
 
     drawHeatingCurve(curveCanvas, temperature, phase, sub);

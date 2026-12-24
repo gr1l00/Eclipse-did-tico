@@ -370,11 +370,11 @@ function area({ form, visual, result, example }) {
     if (perimeterMode) {
       result.textContent = diff === 0
         ? `Mesmo perímetro (${fixed} u) e mesma área (${valA} u²). Quanto mais próximo de um quadrado, maior é a área.`
-        : `Perímetro fixo de ${fixed} u. A área varia em ${diff} u² (${valA} u² vs ${valB} u²) — formas mais quadradas aproveitam melhor o mesmo contorno.`;
+        : `Perímetro fixo de ${fixed} u. A área varia em ${diff} u² (${valA} u² contra ${valB} u²) — formas mais quadradas aproveitam melhor o mesmo contorno.`;
     } else {
       result.textContent = diff === 0
         ? `Mesma área (${fixed} u²) e mesmo perímetro (${valA} u).`
-        : `Área fixa de ${fixed} u². O perímetro varia em ${diff} u (${valA} u vs ${valB} u) — o retângulo mais alongado precisa de mais contorno para cercar a mesma área.`;
+        : `Área fixa de ${fixed} u². O perímetro varia em ${diff} u (${valA} u contra ${valB} u) — o retângulo mais alongado precisa de mais contorno para cercar a mesma área.`;
     }
   }
 
@@ -411,21 +411,7 @@ const DIE_PIPS = [
   [0, 2, 3, 5, 6, 8],
 ];
 
-function drawConvergenceChart(canvas, checkpoints, faceIndex, theory, latest = null, pulse = null) {
-  if (!canvas) return;
-  const width = canvas.clientWidth || 520;
-  const height = canvas.clientHeight || 112;
-  const dpr = Math.min(window.devicePixelRatio || 1, getQualityProfile().maxDpr);
-  const targetW = Math.max(1, Math.round(width * dpr));
-  const targetH = Math.max(1, Math.round(height * dpr));
-  if (canvas.width !== targetW || canvas.height !== targetH) {
-    canvas.width = targetW;
-    canvas.height = targetH;
-  }
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-
-  const dark = isDarkTheme();
+function drawConvergenceBase(ctx, width, height, dpr, dark, checkpoints, faceIndex, theory, latest) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const bg = dark ? '#1c1d22' : '#f8fafc';
@@ -495,7 +481,7 @@ function drawConvergenceChart(canvas, checkpoints, faceIndex, theory, latest = n
       Math.max(80, plotW - 12),
       14,
     );
-    return;
+    return { hasData: false, tipX: 0, tipY: 0, blueLine, blueGlow };
   }
 
   const lastCp = len > 0 ? checkpoints[len - 1] : null;
@@ -523,24 +509,6 @@ function drawConvergenceChart(canvas, checkpoints, faceIndex, theory, latest = n
   }
   ctx.stroke();
 
-  const tipX = xOf(endPoint.n);
-  const tipY = yOf(endPoint.counts[faceIndex] / endPoint.n);
-  if (pulse && pulse.alpha > 0.01) {
-    const ringProgress = pulse.phase % 1;
-    ctx.save();
-    ctx.globalAlpha = pulse.alpha * (1 - ringProgress) * 0.85;
-    ctx.fillStyle = blueGlow;
-    ctx.beginPath();
-    ctx.arc(tipX, tipY, 4.2 + ringProgress * 8.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  ctx.fillStyle = blueLine;
-  ctx.beginPath();
-  ctx.arc(tipX, tipY, 3.8, 0, Math.PI * 2);
-  ctx.fill();
-
   // Eixo X
   ctx.fillStyle = ink;
   ctx.textAlign = 'left';
@@ -548,6 +516,87 @@ function drawConvergenceChart(canvas, checkpoints, faceIndex, theory, latest = n
   ctx.fillText('1', padL, padT + plotH + 6);
   ctx.textAlign = 'right';
   ctx.fillText(`${fmt(maxN)} ${maxN === 1 ? 'lançamento' : 'lançamentos'}`, padL + plotW, padT + plotH + 6);
+
+  return {
+    hasData: true,
+    tipX: xOf(endPoint.n),
+    tipY: yOf(endPoint.counts[faceIndex] / endPoint.n),
+    blueLine,
+    blueGlow,
+  };
+}
+
+function drawConvergenceChart(
+  canvas,
+  checkpoints,
+  faceIndex,
+  theory,
+  latest = null,
+  pulse = null,
+  cache = null,
+  dataVersion = 0,
+) {
+  if (!canvas) return;
+  const width = canvas.clientWidth || 520;
+  const height = canvas.clientHeight || 112;
+  const dpr = Math.min(window.devicePixelRatio || 1, getQualityProfile().maxDpr);
+  const targetW = Math.max(1, Math.round(width * dpr));
+  const targetH = Math.max(1, Math.round(height * dpr));
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const dark = isDarkTheme();
+  const cacheKey = `${dataVersion}|${faceIndex}|${theory}|${dark ? 1 : 0}|${targetW}x${targetH}@${dpr}`;
+  let meta;
+
+  if (cache && cache.ctx) {
+    if (cache.key !== cacheKey) {
+      if (cache.canvas.width !== targetW || cache.canvas.height !== targetH) {
+        cache.canvas.width = targetW;
+        cache.canvas.height = targetH;
+      }
+      cache.meta = drawConvergenceBase(
+        cache.ctx,
+        width,
+        height,
+        dpr,
+        dark,
+        checkpoints,
+        faceIndex,
+        theory,
+        latest,
+      );
+      cache.key = cacheKey;
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(cache.canvas, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    meta = cache.meta;
+  } else {
+    meta = drawConvergenceBase(ctx, width, height, dpr, dark, checkpoints, faceIndex, theory, latest);
+  }
+
+  if (!meta || !meta.hasData) return;
+
+  if (pulse && pulse.alpha > 0.01) {
+    const ringProgress = pulse.phase % 1;
+    ctx.save();
+    ctx.globalAlpha = pulse.alpha * (1 - ringProgress) * 0.85;
+    ctx.fillStyle = meta.blueGlow;
+    ctx.beginPath();
+    ctx.arc(meta.tipX, meta.tipY, 4.2 + ringProgress * 8.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.fillStyle = meta.blueLine;
+  ctx.beginPath();
+  ctx.arc(meta.tipX, meta.tipY, 3.8, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 function probability({ form, visual, result, example }) {
@@ -567,7 +616,7 @@ function probability({ form, visual, result, example }) {
       <button type="button" data-roll="1">+1</button>
       <button type="button" data-roll="20">+20</button>
       <button type="button" data-roll="200">+200</button>
-      <button type="button" data-roll="1000">+1000</button>
+      <button type="button" data-roll="1000">+1.000</button>
     </div>`;
 
   const { dice, eventFace, autoSpeed } = form.elements;
@@ -610,7 +659,7 @@ function probability({ form, visual, result, example }) {
       <td data-theory>16,67%</td>
     </tr>
     <tr class="chart-row" aria-hidden="true">
-      <td colspan="4"><div class="prob-track"><span data-bar></span><i data-marker></i></div></td>
+      <td colspan="4"><div class="prob-meter"><div class="prob-track"><span data-bar></span></div><i data-marker></i></div></td>
     </tr>`).join('')}</tbody>
   </table>`;
 
@@ -623,6 +672,14 @@ function probability({ form, visual, result, example }) {
   const convTitleEl = visual.querySelector('[data-conv-title]');
   const convMetricEl = visual.querySelector('[data-conv-metric]');
   const canvas = visual.querySelector('#convergence-canvas');
+  const offscreenCanvas = document.createElement('canvas');
+  const chartCache = {
+    canvas: offscreenCanvas,
+    ctx: offscreenCanvas.getContext('2d'),
+    key: '',
+    meta: null,
+  };
+  let chartDataVersion = 0;
   const rowRefs = Array.from(visual.querySelectorAll('tr[data-pick-face]')).map((tr) => {
     const chartRow = tr.nextElementSibling;
     return {
@@ -767,6 +824,8 @@ function probability({ form, visual, result, example }) {
       expected,
       total > 0 ? { n: total, counts } : null,
       isReducedMotion() ? null : { phase: pulsePhase, alpha: pulseAlpha },
+      chartCache,
+      chartDataVersion,
     );
   }
 
@@ -790,6 +849,7 @@ function probability({ form, visual, result, example }) {
         recordCheckpoint();
       }
     }
+    chartDataVersion += 1;
     dataDirty = true;
     chartDirty = true;
   }
@@ -1002,6 +1062,7 @@ function probability({ form, visual, result, example }) {
     for (let i = 0; i < 6; i += 1) {
       rowRefs[i].bar.style.transform = 'scaleX(0)';
     }
+    chartDataVersion += 1;
     dataDirty = true;
     chartDirty = true;
     syncSelectionAndTheory();
@@ -1043,8 +1104,10 @@ function probability({ form, visual, result, example }) {
 
   form.oninput = (event) => {
     if (event.target === dice) {
+      const resumeAuto = autoRunning;
       weights = dice.value === 'fair' ? FAIR_WEIGHTS : LOADED_WEIGHTS;
       clearRolls();
+      if (resumeAuto) startAuto();
     } else if (event.target === autoSpeed) {
       updateAutoControls();
     } else {
@@ -1113,6 +1176,10 @@ function probability({ form, visual, result, example }) {
     stopTheme();
     stopPerf();
     chartObserver.disconnect();
+    offscreenCanvas.width = 0;
+    offscreenCanvas.height = 0;
+    chartCache.key = '';
+    chartCache.meta = null;
   };
 }
 
@@ -1127,6 +1194,6 @@ export const mathPractices = {
   },
   'probabilidade-dados': {
     start: probability,
-    challenge: 'Ative o lançamento automático ou use +20, +200 e +1000 acompanhando o gráfico de convergência. Repita com o dado viciado para investigar a face 6.',
+    challenge: 'Ative o lançamento automático ou use +20, +200 e +1.000 acompanhando o gráfico de convergência. Repita com o dado viciado para investigar a face 6.',
   },
 };

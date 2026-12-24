@@ -837,20 +837,16 @@ html[data-perf="light"] .dice-shadow {
   background: rgba(0, 0, 0, 0.5);
 }
 
-.lab-die,
-.dice-empty {
+.lab-die {
   position: relative;
   display: grid;
   flex: none;
   width: 3.4rem;
   height: 3.4rem;
+  padding: 0.55rem;
   border-radius: 12px;
   background: #193456;
   color: #fff;
-}
-
-.lab-die {
-  padding: 0.55rem;
   grid-template: repeat(3, 1fr) / repeat(3, 1fr);
   place-items: center;
 }
@@ -875,26 +871,11 @@ html[data-perf="light"] .dice-shadow {
   display: none;
 }
 
-.lab-die.is-rolling {
-  animation: dieTumble 240ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes dieTumble {
-  0% { transform: scale(0.86) rotate(-14deg); }
-  60% { transform: scale(1.06) rotate(5deg); }
-  100% { transform: scale(1) rotate(0); }
-}
-
 .lab-die .pip {
   width: 0.45rem;
   height: 0.45rem;
   border-radius: 50%;
   background: #fff;
-}
-
-.dice-empty {
-  place-items: center;
-  font-size: 1.5rem;
 }
 
 .convergence-box {
@@ -968,28 +949,30 @@ html[data-perf="light"] .dice-shadow {
   padding-bottom: 0.32rem;
 }
 
-.prob-track {
+.prob-meter {
   position: relative;
+}
+
+.prob-track {
   height: 0.45rem;
   background: var(--lab-track);
   border-radius: 6px;
+  overflow: hidden;
 }
 
 .prob-track span {
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: inherit;
   background: #146ecc;
   transform-origin: left center;
   transform: scaleX(0);
 }
 
-.prob-track i {
+.prob-meter i {
   position: absolute;
   top: -2px;
   bottom: -2px;
-  left: min(var(--theory, 16.67%), calc(100% - 2px));
   width: 2.5px;
   background: #d97706;
 }
@@ -1272,6 +1255,24 @@ html[data-perf="light"] .dice-shadow {
     font-size: 0.92rem;
   }
 
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .lab-panel {
+    padding-block: 0.85rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .convergence-box {
+    margin-top: 0.55rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .chart-legend {
+    margin: 0.3rem 0;
+    padding-top: 0.25rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .lab-result {
+    margin-top: 0.55rem;
+    padding-top: 0.5rem;
+  }
+
   #convergence-canvas {
     height: 88px;
   }
@@ -1283,6 +1284,130 @@ html[data-perf="light"] .dice-shadow {
 
   .probability-table .chart-row td {
     padding-bottom: 0.24rem;
+  }
+}
+
+/* ---- Nível compacto extra para telas muito baixas (ex.: 1366×657) em Probabilidade com Dados ---- */
+@media (min-width: 781px) and (max-height: 720px) {
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] {
+    padding-block: 0.5rem 0.6rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .lab-subject {
+    margin-bottom: 0.1rem;
+    font-size: 0.78rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .back-btn {
+    width: 1.95rem;
+    height: 1.95rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] h1 {
+    font-size: clamp(1.35rem, 3.8vh, 1.8rem);
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .lab-intro {
+    margin: 0.2rem 0 0.5rem;
+    font-size: 0.86rem;
+    line-height: 1.32;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .lab-panel {
+    padding: 0.65rem 0.95rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .lab-sidebar h2 {
+    margin-bottom: 0.45rem;
+    font-size: 0.94rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .lab-sidebar .lab-field {
+    margin-bottom: 0.6rem;
+    font-size: 0.84rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .lab-sidebar select,
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .lab-sidebar button {
+    min-height: 2rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .lab-challenge {
+    margin-top: 0.65rem;
+    padding-top: 0.65rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .dice-summary {
+    gap: 0.75rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .dice-stage,
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .lab-die {
+    width: 2.65rem;
+    height: 2.65rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .lab-die {
+    padding: 0.42rem;
+    border-radius: 9px;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .lab-die .dice-question {
+    font-size: 1.25rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .lab-die .pip {
+    width: 0.36rem;
+    height: 0.36rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .dice-summary p {
+    margin-top: 0.1rem;
+    font-size: 0.8rem;
+    line-height: 1.3;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .convergence-box {
+    margin-top: 0.4rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .convergence-box .lab-caption {
+    font-size: 0.8rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] #convergence-canvas {
+    height: 74px;
+    margin-top: 0.2rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .chart-legend {
+    margin: 0.2rem 0 0.15rem;
+    padding-top: 0.15rem;
+    font-size: 0.74rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .probability-table {
+    font-size: 0.8rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .probability-table th,
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .probability-table td {
+    padding-block: 0.08rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .probability-table .chart-row td {
+    padding-bottom: 0.16rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .prob-track {
+    height: 0.38rem;
+  }
+
+  :root:not([data-projector]) .lab[data-practice="probabilidade-dados"] .lab-result {
+    margin-top: 0.4rem;
+    padding-top: 0.38rem;
+    font-size: 0.84rem;
+    line-height: 1.36;
   }
 }
 
@@ -1298,12 +1423,6 @@ html[data-perf="light"] .dice-shadow {
 
   .mol-arrow {
     transform: rotate(90deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .lab-die.is-rolling {
-    animation: none;
   }
 }
 
