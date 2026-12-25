@@ -1,13 +1,12 @@
-import { onThemeChange } from '../../shared/ui/theme.js';
 import { setMathText } from '../../shared/ui/mathText.js';
 import { createSafeResizeObserver, syncCanvasResolution } from '../../shared/ui/canvasDpr.js';
 import {
   getQualityProfile,
-  isLightMode,
   isReducedMotion,
   onPerfChange,
 } from '../../shared/ui/performanceTier.js';
-import { isWebGL2Available } from '../../shared/ui/webgl.js';
+import { createLazy3DController, isWebGL2Available } from '../../shared/ui/webgl.js';
+import { PRISM_MATERIALS, PRISM_SPECTRUM } from './prismData.js';
 import { bind, clamp, fieldWrap, fmt, range, resetButton, select, setSlider } from './ui.js';
 import './fisica.css';
 
@@ -256,9 +255,6 @@ function opticsLab({ form, visual, result }) {
       if (isReducedMotion()) renderFrame(performance.now());
     }
   });
-  const stopTheme = onThemeChange(() => {
-    if (isReducedMotion()) renderFrame(performance.now());
-  });
   const stopPerf = onPerfChange(() => {
     syncCanvas();
     startLoop();
@@ -272,7 +268,6 @@ function opticsLab({ form, visual, result }) {
     stopLoop();
     document.removeEventListener('visibilitychange', onVisibilityChange);
     ro.disconnect();
-    stopTheme();
     stopPerf();
   };
 }
@@ -302,7 +297,7 @@ function circuitsLab({ form, visual, result }) {
       <strong id="cir-title">Circuito em série</strong>
       <span id="cir-badge" class="lab-badge lab-badge--accent">Ligado</span>
     </div>
-    <canvas id="cir-canvas" width="${W}" height="${H}" class="phys-canvas bio-canvas--interactive" role="img" aria-label="Simulação animada de circuito elétrico em série ou paralelo"></canvas>
+    <canvas id="cir-canvas" width="${W}" height="${H}" class="phys-canvas phys-canvas--interactive" role="img" aria-label="Simulação animada de circuito elétrico em série ou paralelo"></canvas>
     <div class="phys-metrics">
       <div class="phys-metric"><span>Resistência equivalente</span><strong id="m-req">24 Ω</strong></div>
       <div class="phys-metric"><span>Corrente total</span><strong id="m-cur">0,5 A</strong></div>
@@ -736,7 +731,6 @@ function circuitsLab({ form, visual, result }) {
       drawCircuit(computeCircuit());
     }
   });
-  const stopTheme = onThemeChange(updateUI);
   const stopPerf = onPerfChange(() => {
     syncCanvas();
     if (isReducedMotion()) {
@@ -753,7 +747,6 @@ function circuitsLab({ form, visual, result }) {
     stopLoop();
     document.removeEventListener('visibilitychange', onVisibilityChange);
     ro.disconnect();
-    stopTheme();
     stopPerf();
   };
 }
@@ -762,24 +755,8 @@ function circuitsLab({ form, visual, result }) {
  * 3. Ondas, Luz, Cores e Espectro Eletromagnético (9º ano) — 2D + Prisma 3D/2D
  * ========================================================================== */
 
-const PRISM_2D_MATERIALS = {
-  crown: { n: 1.52, baseDev: 0.42, spread: 0.14, fill: 'rgba(219, 234, 254, 0.18)', edge: '#93c5fd' },
-  flint: { n: 1.66, baseDev: 0.52, spread: 0.23, fill: 'rgba(224, 231, 255, 0.2)', edge: '#a5b4fc' },
-  diamond: { n: 2.42, baseDev: 0.68, spread: 0.36, fill: 'rgba(240, 249, 255, 0.24)', edge: '#e0f2fe' },
-};
-
-const PRISM_2D_SPECTRUM = [
-  { name: 'Vermelho', color: '#ef4444', offset: -1.0 },
-  { name: 'Laranja', color: '#f97316', offset: -0.66 },
-  { name: 'Amarelo', color: '#facc15', offset: -0.33 },
-  { name: 'Verde', color: '#22c55e', offset: 0.0 },
-  { name: 'Ciano', color: '#06b6d4', offset: 0.34 },
-  { name: 'Azul', color: '#3b82f6', offset: 0.68 },
-  { name: 'Violeta', color: '#9333ea', offset: 1.0 },
-];
-
 function drawPrism2D(ctx, W, H, angleDeg, materialKey, t) {
-  const mat = PRISM_2D_MATERIALS[materialKey] || PRISM_2D_MATERIALS.crown;
+  const mat = PRISM_MATERIALS[materialKey] || PRISM_MATERIALS.crown;
 
   ctx.fillStyle = '#070b14';
   ctx.fillRect(0, 0, W, H);
@@ -860,7 +837,7 @@ function drawPrism2D(ctx, W, H, angleDeg, materialKey, t) {
   const halfFan = mat.spread * (0.88 + Math.abs(normAng) * 0.28);
 
   const hitPoints = [];
-  for (const band of PRISM_2D_SPECTRUM) {
+  for (const band of PRISM_SPECTRUM) {
     const internalAngle = inElev * 0.3 - 0.08 - band.offset * mat.spread * 0.45;
     const exitX = cx + 35 + band.offset * 3;
     const exitY = clamp(entryY - Math.tan(internalAngle) * (exitX - entryX), cy - 52, cy + 40);
@@ -922,14 +899,12 @@ function drawPrism2D(ctx, W, H, angleDeg, materialKey, t) {
   ctx.fillText(`Prisma (n ≈ ${fmt(mat.n)})`, cx, leftV[1] + 22);
   ctx.fillText('Anteparo', screenX + 8, 24);
 
-  if (hitPoints.length > 0) {
-    ctx.font = '600 10px system-ui';
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#fca5a5';
-    ctx.fillText('Vermelho', screenX - 8, Math.max(44, hitPoints[0].hitY - 6));
-    ctx.fillStyle = '#c4b5fd';
-    ctx.fillText('Violeta', screenX - 8, Math.min(H - 34, hitPoints[hitPoints.length - 1].hitY + 12));
-  }
+  ctx.font = '600 10px system-ui';
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#fca5a5';
+  ctx.fillText('Vermelho', screenX - 8, Math.max(44, hitPoints[0].hitY - 6));
+  ctx.fillStyle = '#c4b5fd';
+  ctx.fillText('Violeta', screenX - 8, Math.min(H - 34, hitPoints[hitPoints.length - 1].hitY + 12));
 }
 
 function spectrumBand(freqLevel) {
@@ -1024,66 +999,26 @@ function wavesLab({ form, visual, result }) {
   const rgbControls = form.querySelector('#rgb-controls');
   const rgbSummary = visual.querySelector('#rgb-summary');
 
-  let prismInstance = null;
-  let prismLoading = false;
   let disposed = false;
   let rafId = null;
   const startTime = performance.now();
 
-  function setFallbackMessage(text) {
-    if (!fallbackNote) return;
-    if (text) {
-      fallbackNote.textContent = text;
-      fallbackNote.hidden = false;
-    } else {
-      fallbackNote.textContent = '';
-      fallbackNote.hidden = true;
-    }
-  }
-
-  function fallbackPrismTo2D(message) {
-    if (disposed) return;
-    if (prismInstance) {
-      prismInstance.dispose();
-      prismInstance = null;
-    }
-    prismView.value = '2d';
-    setFallbackMessage(message);
-    updateUI();
-  }
-
-  async function ensurePrism3D() {
-    if (!isWebGL2Available()) {
-      fallbackPrismTo2D('WebGL 2 indisponível neste dispositivo — exibindo prisma em modo 2D leve.');
-      return;
-    }
-    if (prismInstance) {
-      prismInstance.setActive(true);
-      prismInstance.update(Number(angle.value), material.value);
-      return;
-    }
-    if (prismLoading || disposed) return;
-    prismLoading = true;
-    try {
-      const mod = await import('./prism3d.js');
-      if (disposed) return;
-      prismInstance = mod.mountPrism3D(host3D, {
-        onContextLost: () => {
-          fallbackPrismTo2D('O contexto gráfico 3D foi perdido — prisma alternado para o modo 2D leve.');
-        },
-      });
-      if (mode.value !== 'prism3d' || prismView.value !== '3d') {
-        prismInstance.setActive(false);
-        return;
-      }
-      setFallbackMessage('');
-      prismInstance.update(Number(angle.value), material.value);
-    } catch {
-      fallbackPrismTo2D('Não foi possível iniciar o prisma 3D — exibindo prisma em modo 2D leve.');
-    } finally {
-      prismLoading = false;
-    }
-  }
+  const prism3dCtrl = createLazy3DController({
+    host: host3D,
+    fallbackNote,
+    load: () => import('./prism3d.js').then((mod) => mod.mountPrism3D),
+    isActive: () => mode.value === 'prism3d' && prismView.value === '3d',
+    onSync: (inst) => inst.update(Number(angle.value), material.value),
+    onFallbackTo2D: () => {
+      prismView.value = '2d';
+      updateUI();
+    },
+    messages: {
+      noWebGL: 'WebGL 2 indisponível neste dispositivo — exibindo prisma em modo 2D leve.',
+      contextLost: 'O contexto gráfico 3D foi perdido — prisma alternado para o modo 2D leve.',
+      loadError: 'Não foi possível iniciar o prisma 3D — exibindo prisma em modo 2D leve.',
+    },
+  });
 
   function stop2DLoop() {
     if (rafId !== null) {
@@ -1272,21 +1207,21 @@ function wavesLab({ form, visual, result }) {
 
       if (isPrism3D) {
         stop2DLoop();
-        setFallbackMessage('');
-        ensurePrism3D();
+        prism3dCtrl.setFallbackMessage('');
+        prism3dCtrl.ensure();
       } else {
-        prismInstance?.setActive(false);
+        prism3dCtrl.deactivate();
         if (!isWebGL2Available()) {
-          setFallbackMessage('WebGL 2 indisponível — prisma exibido em modo 2D leve.');
+          prism3dCtrl.setFallbackMessage('WebGL 2 indisponível — prisma exibido em modo 2D leve.');
         } else {
-          setFallbackMessage('Modo 2D leve ativo para o prisma (altere em "Visualização do prisma" para usar 3D).');
+          prism3dCtrl.setFallbackMessage('Modo 2D leve ativo para o prisma (altere em "Visualização do prisma" para usar 3D).');
         }
         syncCanvas();
         start2DLoop();
       }
     } else if (isWave) {
-      prismInstance?.setActive(false);
-      setFallbackMessage('');
+      prism3dCtrl.deactivate();
+      prism3dCtrl.setFallbackMessage('');
       const band = spectrumBand(Number(freq.value));
       visual.querySelector('#wav-title').textContent = 'Onda Eletromagnética';
       visual.querySelector('#wav-badge').textContent = band.name;
@@ -1294,8 +1229,8 @@ function wavesLab({ form, visual, result }) {
       syncCanvas();
       start2DLoop();
     } else {
-      prismInstance?.setActive(false);
-      setFallbackMessage('');
+      prism3dCtrl.deactivate();
+      prism3dCtrl.setFallbackMessage('');
       const r = Math.round((Number(red.value) / 100) * 255);
       const g = Math.round((Number(green.value) / 100) * 255);
       const b = Math.round((Number(blue.value) / 100) * 255);
@@ -1339,9 +1274,6 @@ function wavesLab({ form, visual, result }) {
       render2DFrame(performance.now());
     }
   });
-  const stopTheme = onThemeChange(() => {
-    if (!canvas.hidden) render2DFrame(performance.now());
-  });
   const stopPerf = onPerfChange(() => {
     if (!canvas.hidden) {
       syncCanvas();
@@ -1356,8 +1288,7 @@ function wavesLab({ form, visual, result }) {
     stop2DLoop();
     document.removeEventListener('visibilitychange', onVisibilityChange);
     ro.disconnect();
-    prismInstance?.dispose();
-    stopTheme();
+    prism3dCtrl.dispose();
     stopPerf();
   };
 }
@@ -1622,19 +1553,24 @@ function launchLab({ form, visual, result }) {
       ctx.strokeRect(platX, platTop, platW, groundY - platTop);
     }
 
+    const traceTrajectory = (traj, duration, steps) => {
+      const floorY = traj.landY ?? 0;
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i += 1) {
+        const tt = (i / steps) * duration;
+        const tx = sx(traj.vx * tt);
+        const ty = sy(Math.max(floorY, traj.height0 + traj.vy0 * tt - 0.5 * traj.g * tt * tt));
+        if (i === 0) ctx.moveTo(tx, ty);
+        else ctx.lineTo(tx, ty);
+      }
+      ctx.stroke();
+    };
+
     for (const gh of ghosts) {
       ctx.strokeStyle = 'rgba(196, 181, 253, 0.6)';
       ctx.setLineDash([5, 5]);
       ctx.lineWidth = 1.9;
-      ctx.beginPath();
-      for (let i = 0; i <= 60; i += 1) {
-        const gt = (i / 60) * gh.flightTime;
-        const gx = sx(gh.vx * gt);
-        const gy = sy(Math.max(gh.landY ?? 0, gh.height0 + gh.vy0 * gt - 0.5 * gh.g * gt * gt));
-        if (i === 0) ctx.moveTo(gx, gy);
-        else ctx.lineTo(gx, gy);
-      }
-      ctx.stroke();
+      traceTrajectory(gh, gh.flightTime, 60);
       ctx.setLineDash([]);
     }
 
@@ -1648,15 +1584,7 @@ function launchLab({ form, visual, result }) {
       ctx.strokeStyle = 'rgba(56, 189, 248, 0.56)';
       ctx.setLineDash([6, 5]);
       ctx.lineWidth = 2;
-      ctx.beginPath();
-      for (let i = 0; i <= 70; i += 1) {
-        const tt = (i / 70) * p.flightTime;
-        const tx = sx(p.vx * tt);
-        const ty = sy(Math.max(p.landY, p.height0 + p.vy0 * tt - 0.5 * p.g * tt * tt));
-        if (i === 0) ctx.moveTo(tx, ty);
-        else ctx.lineTo(tx, ty);
-      }
-      ctx.stroke();
+      traceTrajectory(p, p.flightTime, 70);
       ctx.setLineDash([]);
     }
 
@@ -1680,15 +1608,7 @@ function launchLab({ form, visual, result }) {
     ctx.lineWidth = 2.8;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.beginPath();
-    for (let i = 0; i <= 40; i += 1) {
-      const tt = (i / 40) * curT;
-      const tx = sx(p.vx * tt);
-      const ty = sy(Math.max(p.landY, p.height0 + p.vy0 * tt - 0.5 * p.g * tt * tt));
-      if (i === 0) ctx.moveTo(tx, ty);
-      else ctx.lineTo(tx, ty);
-    }
-    ctx.stroke();
+    traceTrajectory(p, curT, 40);
     ctx.restore();
 
     const px = sx(curX);
@@ -1781,6 +1701,9 @@ function launchLab({ form, visual, result }) {
       if (launchType.value === 'horizontal' && Number(h0.value) < 5) h0.value = '18';
       if (launchType.value === 'vertical') h0.value = '0';
     }
+    const isHorizontal = launchType.value === 'horizontal';
+    h0.min = isHorizontal ? '5' : '0';
+    if (isHorizontal && Number(h0.value) < 5) h0.value = '5';
     fieldWrap(theta).hidden = launchType.value !== 'oblique';
     for (const s of [v0, theta, h0]) setSlider(s);
 
@@ -1872,52 +1795,36 @@ function launchLab({ form, visual, result }) {
   };
   document.addEventListener('visibilitychange', onVisibilityChange);
 
-  const reducedMotionMql =
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(prefers-reduced-motion: reduce)')
-      : null;
-  const onReducedMotionChange = (event) => {
-    const reduced = Boolean(event?.matches ?? reducedMotionMql?.matches);
-    const p = getParams();
-    if (reduced) {
-      if (flying) pausedByReducedMotion = true;
-      flying = false;
-      measured = true;
-      apexShownInResult = true;
-      if (simTime <= 0 || simTime >= p.flightTime) {
-        simTime = p.flightTime * 0.45;
-      }
-      syncSaveButton();
-      syncResultText(p, true);
-      syncPauseButton();
-      drawScene(p, performance.now(), true);
-      syncLoop();
-    } else if (pausedByReducedMotion) {
-      pausedByReducedMotion = false;
-      flying = true;
-      syncPauseButton();
-      drawScene(p, performance.now(), true);
-      syncLoop();
-    }
-  };
-  if (reducedMotionMql) {
-    if (typeof reducedMotionMql.addEventListener === 'function') {
-      reducedMotionMql.addEventListener('change', onReducedMotionChange);
-    } else if (typeof reducedMotionMql.addListener === 'function') {
-      reducedMotionMql.addListener(onReducedMotionChange);
-    }
-  }
-
+  let lastReduced = isReducedMotion();
   const ro = createSafeResizeObserver(canvas, () => {
     if (canvas.clientWidth > 0) {
       syncCanvas();
       drawScene(getParams(), performance.now(), true);
     }
   });
-  const stopTheme = onThemeChange(() => drawScene(getParams(), performance.now(), true));
-  const stopPerf = onPerfChange(() => {
+  const stopPerf = onPerfChange(({ reducedMotion }) => {
     syncCanvas();
-    drawScene(getParams(), performance.now(), true);
+    const p = getParams();
+    if (reducedMotion !== lastReduced) {
+      lastReduced = reducedMotion;
+      if (reducedMotion) {
+        if (flying) pausedByReducedMotion = true;
+        flying = false;
+        measured = true;
+        apexShownInResult = true;
+        if (simTime <= 0 || simTime >= p.flightTime) {
+          simTime = p.flightTime * 0.45;
+        }
+        syncSaveButton();
+        syncResultText(p, true);
+        syncPauseButton();
+      } else if (pausedByReducedMotion) {
+        pausedByReducedMotion = false;
+        flying = true;
+        syncPauseButton();
+      }
+    }
+    drawScene(p, performance.now(), true);
     syncLoop();
   });
 
@@ -1927,15 +1834,7 @@ function launchLab({ form, visual, result }) {
     disposed = true;
     stopLoop();
     document.removeEventListener('visibilitychange', onVisibilityChange);
-    if (reducedMotionMql) {
-      if (typeof reducedMotionMql.removeEventListener === 'function') {
-        reducedMotionMql.removeEventListener('change', onReducedMotionChange);
-      } else if (typeof reducedMotionMql.removeListener === 'function') {
-        reducedMotionMql.removeListener(onReducedMotionChange);
-      }
-    }
     ro.disconnect();
-    stopTheme();
     stopPerf();
   };
 }

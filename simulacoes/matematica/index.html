@@ -9,23 +9,6 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Prisma" />
-  <script>
-    (() => {
-      try {
-        if (localStorage.getItem('prisma-home-theme') === 'dark') {
-          document.documentElement.setAttribute('data-dark-theme', '');
-          const oldMeta = document.querySelector('meta[name="theme-color"]');
-          const nextMeta = document.createElement('meta');
-          nextMeta.name = 'theme-color';
-          nextMeta.content = '#17171a';
-          if (oldMeta) oldMeta.replaceWith(nextMeta);
-          else document.head.appendChild(nextMeta);
-          const statusMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
-          if (statusMeta) statusMeta.content = 'black-translucent';
-        }
-      } catch {}
-    })();
-  </script>
   <link rel="icon" type="image/svg+xml" href="../../icons/favicon.svg" />
   <link rel="stylesheet" href="../../src/hub/hub.css" />
   <link rel="stylesheet" href="../../src/simulations/matematica/styles.css" />

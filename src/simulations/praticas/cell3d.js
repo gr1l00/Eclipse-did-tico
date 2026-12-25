@@ -1,17 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { createSafeResizeObserver } from '../../shared/ui/canvasDpr.js';
+import { isLightMode, isReducedMotion } from '../../shared/ui/performanceTier.js';
 import {
-  getQualityProfile,
-  isLightMode,
-  isReducedMotion,
-  onPerfChange,
-} from '../../shared/ui/performanceTier.js';
-import {
-  attachContextLossHandlers,
+  attachSceneLifecycle,
   createSafeWebGLRenderer,
   disposeObject3D,
-  disposeRenderer,
 } from '../../shared/ui/webgl.js';
 
 /**
@@ -57,10 +50,6 @@ export function mountCell3D(container, options = {}) {
   let currentHighlight = 'nucleo';
   let currentType = 'plant';
   let lastBuiltLight = isLightMode();
-  let active = true;
-  let contextLost = false;
-  let disposed = false;
-  let rafId = null;
   const start = performance.now();
 
   function registerOrg(id, mat) {
@@ -216,6 +205,8 @@ export function mountCell3D(container, options = {}) {
     applyHighlight(currentHighlight);
   }
 
+  let lifecycle = null;
+
   function applyHighlight(orgId) {
     currentHighlight = orgId;
     orgMaterials.forEach((mats, id) => {
@@ -224,130 +215,46 @@ export function mountCell3D(container, options = {}) {
         m.emissiveIntensity = isHighlighted ? 0.65 : 0.06;
       }
     });
-    if (isReducedMotion()) renderOnce();
+    if (isReducedMotion()) lifecycle?.renderOnce();
   }
 
-  function renderOnce(now = performance.now()) {
-    if (disposed || !active || contextLost) return;
-    const reduced = isReducedMotion();
-    const t = reduced ? 0 : (now - start) / 1000;
-    if (!reduced) {
-      rootGroup.rotation.y = Math.sin(t * 0.28) * 0.38;
-      const pulse = 0.52 + 0.25 * Math.sin(t * 4);
-      const activeMats = orgMaterials.get(currentHighlight);
-      if (activeMats) {
-        for (const m of activeMats) m.emissiveIntensity = pulse;
-      }
-    }
-    controls.update();
-    renderer.render(scene, camera);
-  }
-
-  function stopLoop() {
-    if (rafId !== null) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
-    }
-  }
-
-  function animate(now) {
-    rafId = null;
-    if (disposed || !active || contextLost || document.hidden || isReducedMotion()) return;
-    renderOnce(now);
-    rafId = requestAnimationFrame(animate);
-  }
-
-  function syncLoop() {
-    stopLoop();
-    if (disposed || !active || contextLost || document.hidden) return;
-    if (isReducedMotion()) {
-      renderOnce();
-      return;
-    }
-    rafId = requestAnimationFrame(animate);
-  }
-
-  const onControlsChange = () => {
-    if (isReducedMotion()) renderOnce();
-  };
-  controls.addEventListener('change', onControlsChange);
-
-  const onVisibilityChange = () => {
-    if (document.hidden) stopLoop();
-    else syncLoop();
-  };
-  document.addEventListener('visibilitychange', onVisibilityChange);
-
-  const syncSize = () => {
-    const w = container.clientWidth;
-    const h = container.clientHeight;
-    if (!w || !h) return;
-    camera.aspect = w / height;
-    camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, getQualityProfile().maxDpr));
-    renderer.setSize(w, height);
-    if (isReducedMotion()) renderOnce();
-  };
-
-  const ro = createSafeResizeObserver(container, syncSize);
-
-  const detachContext = attachContextLossHandlers(renderer.domElement, {
+  lifecycle = attachSceneLifecycle({
     container,
-    onLost: (ev) => {
-      contextLost = true;
-      stopLoop();
-      if (typeof options.onContextLost === 'function') options.onContextLost(ev);
+    renderer,
+    scene,
+    camera,
+    controls,
+    onFrame: (now) => {
+      if (!isReducedMotion()) {
+        const t = (now - start) / 1000;
+        rootGroup.rotation.y = Math.sin(t * 0.28) * 0.38;
+        const pulse = 0.52 + 0.25 * Math.sin(t * 4);
+        const activeMats = orgMaterials.get(currentHighlight);
+        if (activeMats) {
+          for (const m of activeMats) m.emissiveIntensity = pulse;
+        }
+      }
     },
-    onRestored: () => {
-      contextLost = false;
-      syncLoop();
+    onPerf: (detail) => {
+      if (detail.isLight !== lastBuiltLight) {
+        buildCell(currentType);
+      }
     },
-  });
-
-  const stopPerf = onPerfChange((detail) => {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, detail.profile.maxDpr));
-    controls.enableDamping = !detail.reducedMotion;
-    if (detail.isLight !== lastBuiltLight) {
-      buildCell(currentType);
-    }
-    syncLoop();
+    onContextLost: options.onContextLost,
   });
 
   buildCell('plant');
-  syncLoop();
+  lifecycle.syncLoop();
 
   return {
-    setActive(nextActive) {
-      const flag = Boolean(nextActive);
-      if (flag === active) return;
-      active = flag;
-      if (!active) {
-        stopLoop();
-      } else {
-        syncSize();
-        syncLoop();
-      }
-    },
+    setActive: lifecycle.setActive,
     setCellType(type) {
       if (type !== currentType) {
         buildCell(type);
-        renderOnce();
+        lifecycle.renderOnce();
       }
     },
     setHighlight: applyHighlight,
-    dispose() {
-      disposed = true;
-      active = false;
-      stopLoop();
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      controls.removeEventListener('change', onControlsChange);
-      ro.disconnect();
-      detachContext();
-      stopPerf();
-      controls.dispose();
-      disposeObject3D(scene);
-      disposeRenderer(renderer);
-      container.replaceChildren();
-    },
+    dispose: lifecycle.dispose,
   };
 }

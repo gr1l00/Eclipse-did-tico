@@ -6,15 +6,6 @@
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
-  /* Paleta Editorial Clara (Catálogo / Hub) */
-  --paper-bg: #f6f3ec;
-  --paper-surface: #fffdf9;
-  --paper-subtle: #ece6d9;
-  --paper-border: #ddd5c5;
-  --ink-primary: #171a22;
-  --ink-secondary: #4a5160;
-  --ink-muted: #70788a;
-
   /* Paleta Observatório Noturno (Simulações 3D Espaciais) */
   --space-bg: #050811;
   --obs-surface: rgba(13, 17, 27, 0.9);
@@ -44,7 +35,6 @@
   --radius-lg: 16px;
   --radius-pill: 999px;
   --shadow-panel: 0 12px 32px rgba(0, 0, 0, 0.42);
-  --shadow-card: 0 2px 12px rgba(23, 26, 34, 0.06);
 }
 
 *,

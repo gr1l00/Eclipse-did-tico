@@ -1,34 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { createSafeResizeObserver } from '../../shared/ui/canvasDpr.js';
-import {
-  getQualityProfile,
-  isLightMode,
-  isReducedMotion,
-  onPerfChange,
-} from '../../shared/ui/performanceTier.js';
-import {
-  attachContextLossHandlers,
-  createSafeWebGLRenderer,
-  disposeObject3D,
-  disposeRenderer,
-} from '../../shared/ui/webgl.js';
+import { isLightMode, isReducedMotion } from '../../shared/ui/performanceTier.js';
+import { attachSceneLifecycle, createSafeWebGLRenderer } from '../../shared/ui/webgl.js';
+import { PRISM_MATERIALS, PRISM_SPECTRUM } from './prismData.js';
 
-const SPECTRUM = [
-  { name: 'Vermelho', color: 0xef4444, lambdaOffset: -1.0 },
-  { name: 'Laranja', color: 0xf97316, lambdaOffset: -0.66 },
-  { name: 'Amarelo', color: 0xfacc15, lambdaOffset: -0.33 },
-  { name: 'Verde', color: 0x22c55e, lambdaOffset: 0.0 },
-  { name: 'Ciano', color: 0x06b6d4, lambdaOffset: 0.34 },
-  { name: 'Azul', color: 0x3b82f6, lambdaOffset: 0.68 },
-  { name: 'Violeta', color: 0x9333ea, lambdaOffset: 1.0 },
-];
-
-export const PRISM_MATERIALS = {
-  crown: { label: 'Vidro comum (n ≈ 1,52)', n: 1.52, baseDev: 0.42, spread: 0.14 },
-  flint: { label: 'Cristal flint (n ≈ 1,66)', n: 1.66, baseDev: 0.52, spread: 0.23 },
-  diamond: { label: 'Diamante (n ≈ 2,42)', n: 2.42, baseDev: 0.68, spread: 0.36 },
-};
+export { PRISM_MATERIALS };
 
 const _dir = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
@@ -155,14 +131,14 @@ export function mountPrism3D(container, options = {}) {
   const incidentGlow = makeBeamMesh(sharedBeamGeo, 0xe0f2fe, 0.28);
   scene.add(incidentCore, incidentGlow);
 
-  const spectralMeshes = SPECTRUM.map((band) => {
-    const inside = makeBeamMesh(sharedBeamGeo, band.color, 0.48);
-    const outside = makeBeamMesh(sharedBeamGeo, band.color, 0.92);
-    const glow = makeBeamMesh(sharedBeamGeo, band.color, 0.24);
+  const spectralMeshes = PRISM_SPECTRUM.map((band) => {
+    const inside = makeBeamMesh(sharedBeamGeo, band.hex, 0.48);
+    const outside = makeBeamMesh(sharedBeamGeo, band.hex, 0.92);
+    const glow = makeBeamMesh(sharedBeamGeo, band.hex, 0.24);
     const spot = new THREE.Mesh(
       sharedSpotGeo,
       new THREE.MeshBasicMaterial({
-        color: band.color,
+        color: band.hex,
         transparent: true,
         opacity: 0.88,
         blending: THREE.AdditiveBlending,
@@ -188,11 +164,8 @@ export function mountPrism3D(container, options = {}) {
   const exitPoint = new THREE.Vector3();
   const hitPoint = new THREE.Vector3();
 
-  let active = true;
-  let contextLost = false;
-  let disposed = false;
-  let rafId = null;
   const start = performance.now();
+  let lifecycle = null;
 
   function updatePhotons(t) {
     for (let idx = 0; idx < photons.length; idx += 1) {
@@ -201,23 +174,11 @@ export function mountPrism3D(container, options = {}) {
     }
   }
 
-  function renderOnce(now = performance.now()) {
-    if (disposed || !active || contextLost) return;
-    const t = isReducedMotion() ? 0 : (now - start) / 1000;
-    updatePhotons(t);
-    controls.update();
-    renderer.render(scene, camera);
-  }
-
   function updateRays(angleDeg, materialKey) {
     const matInfo = PRISM_MATERIALS[materialKey] || PRISM_MATERIALS.crown;
 
-    prismMat.color.setHex(
-      materialKey === 'diamond' ? 0xf0f9ff : materialKey === 'flint' ? 0xe0e7ff : 0xdbeafe,
-    );
-    edgesMat.color.setHex(
-      materialKey === 'diamond' ? 0xe0f2fe : materialKey === 'flint' ? 0xa5b4fc : 0x93c5fd,
-    );
+    prismMat.color.setHex(matInfo.glassHex);
+    edgesMat.color.setHex(matInfo.edgeHex);
 
     const normAng = (angleDeg - 47) / 19;
     const inElev = 0.28 - normAng * 0.32;
@@ -232,12 +193,12 @@ export function mountPrism3D(container, options = {}) {
     const halfFan = matInfo.spread * (0.88 + Math.abs(normAng) * 0.28);
 
     spectralMeshes.forEach(({ band, inside, outside, glow, spot }) => {
-      const internalAngle = inElev * 0.3 - 0.08 - band.lambdaOffset * matInfo.spread * 0.45;
-      const exitX = 0.56 + band.lambdaOffset * 0.04;
+      const internalAngle = inElev * 0.3 - 0.08 - band.offset * matInfo.spread * 0.45;
+      const exitX = 0.56 + band.offset * 0.04;
       const exitY = Math.max(-0.56, Math.min(0.88, entryPoint.y + Math.tan(internalAngle) * (exitX - entryPoint.x)));
       exitPoint.set(exitX, exitY, 0);
 
-      const outAngle = inElev - centerDev - band.lambdaOffset * halfFan;
+      const outAngle = inElev - centerDev - band.offset * halfFan;
       const dx = screenX - 0.08 - exitPoint.x;
       const hitY = Math.max(-1.26, Math.min(1.32, exitPoint.y + Math.tan(outAngle) * dx));
       hitPoint.set(screenX - 0.08, hitY, 0);
@@ -252,108 +213,31 @@ export function mountPrism3D(container, options = {}) {
       spot.scale.set(bandWidth / 0.22, 1, 1);
     });
 
-    if (isReducedMotion()) renderOnce();
+    if (isReducedMotion()) lifecycle?.renderOnce();
 
     const spreadDeg = Math.round(((halfFan * 2 * 180) / Math.PI) * 10) / 10;
     return { spreadDeg, n: matInfo.n };
   }
 
-  function stopLoop() {
-    if (rafId !== null) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
-    }
-  }
-
-  function animate(now) {
-    rafId = null;
-    if (disposed || !active || contextLost || document.hidden || isReducedMotion()) return;
-    renderOnce(now);
-    rafId = requestAnimationFrame(animate);
-  }
-
-  function syncLoop() {
-    stopLoop();
-    if (disposed || !active || contextLost || document.hidden) return;
-    if (isReducedMotion()) {
-      renderOnce();
-      return;
-    }
-    rafId = requestAnimationFrame(animate);
-  }
-
-  const onControlsChange = () => {
-    if (isReducedMotion()) renderOnce();
-  };
-  controls.addEventListener('change', onControlsChange);
-
-  const onVisibilityChange = () => {
-    if (document.hidden) stopLoop();
-    else syncLoop();
-  };
-  document.addEventListener('visibilitychange', onVisibilityChange);
-
-  const syncSize = () => {
-    const w = container.clientWidth;
-    const h = container.clientHeight;
-    if (!w || !h) return;
-    camera.aspect = w / height;
-    camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, getQualityProfile().maxDpr));
-    renderer.setSize(w, height);
-    if (isReducedMotion()) renderOnce();
-  };
-
-  const ro = createSafeResizeObserver(container, syncSize);
-
-  const detachContext = attachContextLossHandlers(renderer.domElement, {
+  lifecycle = attachSceneLifecycle({
     container,
-    onLost: (ev) => {
-      contextLost = true;
-      stopLoop();
-      if (typeof options.onContextLost === 'function') options.onContextLost(ev);
+    renderer,
+    scene,
+    camera,
+    controls,
+    onFrame: (now) => {
+      const t = isReducedMotion() ? 0 : (now - start) / 1000;
+      updatePhotons(t);
     },
-    onRestored: () => {
-      contextLost = false;
-      syncLoop();
-    },
-  });
-
-  const stopPerf = onPerfChange((detail) => {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, detail.profile.maxDpr));
-    controls.enableDamping = !detail.reducedMotion;
-    syncLoop();
+    onContextLost: options.onContextLost,
   });
 
   updateRays(46, 'crown');
-  syncLoop();
+  lifecycle.syncLoop();
 
   return {
-    setActive(nextActive) {
-      const flag = Boolean(nextActive);
-      if (flag === active) return;
-      active = flag;
-      if (!active) {
-        stopLoop();
-      } else {
-        syncSize();
-        syncLoop();
-      }
-    },
+    setActive: lifecycle.setActive,
     update: updateRays,
-    dispose() {
-      disposed = true;
-      active = false;
-      stopLoop();
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      controls.removeEventListener('change', onControlsChange);
-      ro.disconnect();
-      detachContext();
-      stopPerf();
-      controls.dispose();
-      disposeObject3D(scene);
-      disposeRenderer(renderer);
-      container.replaceChildren();
-    },
+    dispose: lifecycle.dispose,
   };
 }

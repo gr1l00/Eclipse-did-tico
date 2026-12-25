@@ -1,14 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { createSafeResizeObserver } from '../../../shared/ui/canvasDpr.js';
-import { getQualityProfile, isReducedMotion, onPerfChange } from '../../../shared/ui/performanceTier.js';
 import {
-  attachContextLossHandlers,
-  createSafeWebGLRenderer,
-  disposeObject3D,
-  disposeRenderer,
-  renderWebGLFallback,
-} from '../../../shared/ui/webgl.js';
+  bindObservatoryControlsAndContext,
+  bindObservatoryResizeAndPerf,
+  disposeObservatoryScene,
+  resizeObservatoryScene,
+} from '../../../shared/ui/observatoryScene.js';
+import { getQualityProfile, isReducedMotion } from '../../../shared/ui/performanceTier.js';
+import { createSafeWebGLRenderer, renderWebGLFallback } from '../../../shared/ui/webgl.js';
 import { createEarth, createMoon, createStarfield, createSun } from './celestialBodies.js';
 import { createOrbitalGuides } from './orbitalGuides.js';
 import { createShadowCones } from './shadowCones.js';
@@ -78,10 +77,7 @@ export class EclipseScene {
     this._initLabels();
     this._initInteraction();
     this._applyShadowTier(this.profile);
-
-    this._unsubscribePerf = onPerfChange(({ profile }) => {
-      this._applyPerformanceProfile(profile);
-    });
+    bindObservatoryResizeAndPerf(this);
   }
 
   _initRenderer() {
@@ -126,20 +122,6 @@ export class EclipseScene {
     this.renderer.toneMappingExposure = 1.12;
     this.container.appendChild(this.renderer.domElement);
 
-    this._detachContextLoss = attachContextLossHandlers(this.renderer.domElement, {
-      container: this.container,
-      onLost: () => {
-        this._contextLost = true;
-        this.onContextLost?.();
-      },
-      onRestored: () => {
-        this._contextLost = false;
-        this._shadowDirty = true;
-        this.resize();
-        this.onContextRestored?.();
-      },
-    });
-
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.06;
@@ -150,30 +132,21 @@ export class EclipseScene {
 
     // Ao girar ou dar zoom manualmente, interrompemos apenas a animação de entrada,
     // mantendo o astro focado sempre travado no centro da câmera
-    this.controls.addEventListener('start', () => {
-      this._pointerInteracting = true;
-      if (this.camTransition && this.trackedTarget) {
-        const bodyPos = this._getTrackedWorldPos();
-        if (bodyPos) {
-          this.controls.target.copy(bodyPos);
-          this._prevTrackedPos.copy(bodyPos);
-          this._hasPrevTrackedPos = true;
+    bindObservatoryControlsAndContext(this, {
+      onContextRestored: () => {
+        this._shadowDirty = true;
+      },
+      onControlsStart: () => {
+        if (this.camTransition && this.trackedTarget) {
+          const bodyPos = this._getTrackedWorldPos();
+          if (bodyPos) {
+            this.controls.target.copy(bodyPos);
+            this._prevTrackedPos.copy(bodyPos);
+            this._hasPrevTrackedPos = true;
+          }
         }
-      }
-      this.camTransition = false;
-      this.onNeedRender?.();
-    });
-
-    this.controls.addEventListener('end', () => {
-      this._pointerInteracting = false;
-      this.onNeedRender?.();
-    });
-
-    this.controls.addEventListener('change', () => {
-      this._controlsMoved = true;
-      if (!this._inRender) {
-        this.onNeedRender?.();
-      }
+        this.camTransition = false;
+      },
     });
 
     return true;
@@ -399,26 +372,12 @@ export class EclipseScene {
       }
     };
 
-    this._onWindowResize = () => this.resize();
-
     dom.addEventListener('pointerdown', this._onPointerDown);
     dom.addEventListener('pointerup', this._onPointerUp);
-    window.addEventListener('resize', this._onWindowResize);
-    this._resizeObserver = createSafeResizeObserver(this.container, () => this.resize());
   }
 
   resize() {
-    if (this._disposed || !this.renderer || !this.camera) return;
-    const width = this.container.clientWidth || window.innerWidth || 1;
-    const height = this.container.clientHeight || window.innerHeight || 1;
-    this.width = width;
-    this.height = height;
-    this.camera.aspect = width / Math.max(1, height);
-    this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.profile.maxDpr));
-    this.renderer.setSize(width, height);
-    this._invalidateLabelCache();
-    this.onNeedRender?.();
+    resizeObservatoryScene(this);
   }
 
   /**
@@ -600,6 +559,7 @@ export class EclipseScene {
   setCameraView(pos, lookAt, trackTarget = null, immediate = false) {
     this.trackedTarget = trackTarget;
     this.controls.enablePan = trackTarget === null;
+    this.controls.minDistance = trackTarget === 'moon' ? 3.2 : trackTarget === 'sun' ? 20 : 7;
     this._hasPrevTrackedPos = false;
     this.camGoalPos.copy(pos);
     this.camGoalLookAt.copy(lookAt);
@@ -763,41 +723,6 @@ export class EclipseScene {
   }
 
   dispose() {
-    if (this._disposed) return;
-    this._disposed = true;
-
-    this._unsubscribePerf?.();
-    this._unsubscribePerf = null;
-
-    this._detachContextLoss?.();
-    this._detachContextLoss = null;
-
-    this._resizeObserver?.disconnect();
-    this._resizeObserver = null;
-
-    if (this._onWindowResize) {
-      window.removeEventListener('resize', this._onWindowResize);
-      this._onWindowResize = null;
-    }
-
-    if (this.renderer?.domElement) {
-      if (this._onPointerDown) {
-        this.renderer.domElement.removeEventListener('pointerdown', this._onPointerDown);
-      }
-      if (this._onPointerUp) {
-        this.renderer.domElement.removeEventListener('pointerup', this._onPointerUp);
-      }
-    }
-
-    this.controls?.dispose();
-    this.sunController?.disposeExtra?.();
-    this.earthController?.disposeExtra?.();
-    disposeObject3D(this.scene);
-
-    if (this.renderer?.domElement && this.renderer.domElement.parentNode) {
-      this.renderer.domElement.parentNode.removeChild(this.renderer.domElement);
-    }
-    disposeRenderer(this.renderer);
-    this.renderer = null;
+    disposeObservatoryScene(this);
   }
 }

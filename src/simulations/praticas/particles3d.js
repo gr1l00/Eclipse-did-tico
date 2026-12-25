@@ -1,18 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { createSafeResizeObserver } from '../../shared/ui/canvasDpr.js';
-import {
-  getQualityProfile,
-  isLightMode,
-  isReducedMotion,
-  onPerfChange,
-} from '../../shared/ui/performanceTier.js';
-import {
-  attachContextLossHandlers,
-  createSafeWebGLRenderer,
-  disposeObject3D,
-  disposeRenderer,
-} from '../../shared/ui/webgl.js';
+import { isLightMode, isReducedMotion } from '../../shared/ui/performanceTier.js';
+import { attachSceneLifecycle, createSafeWebGLRenderer } from '../../shared/ui/webgl.js';
 
 /**
  * Estados Físicos e Agitação Molecular em Câmara de Vidro 3D (Three.js InstancedMesh).
@@ -133,10 +122,6 @@ export function mountParticles3D(container, options = {}) {
   const color = new THREE.Color();
 
   let state = { phase: 'liquid', normT: 0.32, solidFloats: true, solidStyle: 'ice', paused: false };
-  let active = true;
-  let contextLost = false;
-  let disposed = false;
-  let rafId = null;
   let lastTime;
   let elapsed = 0;
 
@@ -269,104 +254,37 @@ export function mountParticles3D(container, options = {}) {
     bondGeo.attributes.position.needsUpdate = true;
   }
 
-  function renderCameraOnly() {
-    if (disposed || !active || contextLost) return;
-    controls.update();
-    renderer.render(scene, camera);
-  }
-
-  function stopLoop() {
-    if (rafId !== null) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
-    }
-    lastTime = undefined;
-  }
-
-  function shouldAnimate() {
-    return !disposed && active && !contextLost && !document.hidden && !state.paused && !isReducedMotion();
-  }
-
-  function animate(now) {
-    rafId = null;
-    if (!shouldAnimate()) return;
-    const dt = lastTime === undefined ? 0 : Math.min(0.05, (now - lastTime) / 1000);
-    lastTime = now;
-    elapsed += dt;
-    step(dt);
-    controls.update();
-    renderer.render(scene, camera);
-    rafId = requestAnimationFrame(animate);
-  }
-
-  function syncLoop() {
-    stopLoop();
-    if (disposed || !active || contextLost || document.hidden) return;
-    controls.enableDamping = shouldAnimate();
-    if (shouldAnimate()) {
-      rafId = requestAnimationFrame(animate);
-    } else {
-      renderCameraOnly();
-    }
-  }
-
-  const onControlsChange = () => {
-    if (!shouldAnimate()) renderCameraOnly();
-  };
-  controls.addEventListener('change', onControlsChange);
-
-  const onVisibilityChange = () => {
-    if (document.hidden) stopLoop();
-    else syncLoop();
-  };
-  document.addEventListener('visibilitychange', onVisibilityChange);
-
-  const syncSize = () => {
-    const w = container.clientWidth;
-    const h = container.clientHeight;
-    if (!w || !h) return;
-    camera.aspect = w / height;
-    camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, getQualityProfile().maxDpr));
-    renderer.setSize(w, height);
-    if (!shouldAnimate()) renderCameraOnly();
-  };
-
-  const ro = createSafeResizeObserver(container, syncSize);
-
-  const detachContext = attachContextLossHandlers(renderer.domElement, {
+  const shouldAnimate = () => !state.paused && !isReducedMotion();
+  const lifecycle = attachSceneLifecycle({
     container,
-    onLost: (ev) => {
-      contextLost = true;
-      stopLoop();
-      if (typeof options.onContextLost === 'function') options.onContextLost(ev);
+    renderer,
+    scene,
+    camera,
+    controls,
+    shouldAnimate,
+    onFrame: (now) => {
+      const dt = lastTime === undefined ? 0 : Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      elapsed += dt;
+      step(dt);
     },
-    onRestored: () => {
-      contextLost = false;
-      syncLoop();
+    onStaticRender: () => {
+      lastTime = undefined;
     },
-  });
-
-  const stopPerf = onPerfChange((detail) => {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, detail.profile.maxDpr));
-    syncLoop();
+    onActivate: () => {
+      lastTime = undefined;
+      step(0);
+    },
+    onContextLost: options.onContextLost,
   });
 
   step(0);
-  syncLoop();
+  lifecycle.syncLoop();
 
   return {
     setActive(nextActive) {
-      const flag = Boolean(nextActive);
-      if (flag === active) return;
-      active = flag;
-      if (!active) {
-        stopLoop();
-      } else {
-        syncSize();
-        step(0);
-        syncLoop();
-      }
+      lastTime = undefined;
+      lifecycle.setActive(nextActive);
     },
     update(nextState) {
       const prevPaused = state.paused;
@@ -378,25 +296,13 @@ export function mountParticles3D(container, options = {}) {
       state = { ...state, ...nextState };
       if (stateChanged) {
         step(0);
-        if (!shouldAnimate()) renderCameraOnly();
+        if (!shouldAnimate()) lifecycle.renderOnce();
       }
       if (state.paused !== prevPaused) {
-        syncLoop();
+        lastTime = undefined;
+        lifecycle.syncLoop();
       }
     },
-    dispose() {
-      disposed = true;
-      active = false;
-      stopLoop();
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      controls.removeEventListener('change', onControlsChange);
-      ro.disconnect();
-      detachContext();
-      stopPerf();
-      controls.dispose();
-      disposeObject3D(scene);
-      disposeRenderer(renderer);
-      container.replaceChildren();
-    },
+    dispose: lifecycle.dispose,
   };
 }

@@ -13,54 +13,6 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Prisma" />
-  <script>
-    (() => {
-      const root = document.documentElement;
-
-      function syncThemeMeta(dark) {
-        const color = dark ? '#17171a' : '#ffffff';
-        const oldMeta = document.querySelector('meta[name="theme-color"]');
-        const nextMeta = document.createElement('meta');
-        nextMeta.name = 'theme-color';
-        nextMeta.content = color;
-        if (oldMeta) oldMeta.replaceWith(nextMeta);
-        else document.head.appendChild(nextMeta);
-
-        const statusMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
-        if (statusMeta) statusMeta.content = dark ? 'black-translucent' : 'default';
-      }
-
-      function applyTheme(dark) {
-        root.toggleAttribute('data-dark-theme', dark);
-        syncThemeMeta(dark);
-      }
-
-      try {
-        applyTheme(localStorage.getItem('prisma-home-theme') === 'dark');
-        const perf = localStorage.getItem('prisma:perf-mode');
-        if (perf === 'light' || perf === 'full') {
-          root.dataset.perf = perf;
-        }
-      } catch {
-        // O seletor também funciona sem acesso ao armazenamento.
-      }
-
-      document.addEventListener('DOMContentLoaded', () => {
-        const button = document.getElementById('btn-theme');
-        button.setAttribute('aria-pressed', String(root.hasAttribute('data-dark-theme')));
-        button.addEventListener('click', () => {
-          const dark = !root.hasAttribute('data-dark-theme');
-          applyTheme(dark);
-          button.setAttribute('aria-pressed', String(dark));
-          try {
-            localStorage.setItem('prisma-home-theme', dark ? 'dark' : 'light');
-          } catch {
-            // A escolha vale até fechar ou recarregar a página.
-          }
-        });
-      });
-    })();
-  </script>
   <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="./src/hub/hub.css" />

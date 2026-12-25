@@ -7,6 +7,10 @@
   border: 1px solid var(--hairline-strong);
 }
 
+.phys-canvas--interactive {
+  cursor: pointer;
+}
+
 .phys-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

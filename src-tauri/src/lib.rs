@@ -28,7 +28,7 @@ pub struct LaunchOptions {
     pub software_mode: bool,
 }
 
-fn env_flag_enabled(name: &str) -> bool {
+pub(crate) fn env_flag_enabled(name: &str) -> bool {
     std::env::var(name)
         .ok()
         .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))

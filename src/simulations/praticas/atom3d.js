@@ -1,17 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { createSafeResizeObserver } from '../../shared/ui/canvasDpr.js';
+import { isLightMode, isReducedMotion } from '../../shared/ui/performanceTier.js';
 import {
-  getQualityProfile,
-  isLightMode,
-  isReducedMotion,
-  onPerfChange,
-} from '../../shared/ui/performanceTier.js';
-import {
-  attachContextLossHandlers,
+  attachSceneLifecycle,
   createSafeWebGLRenderer,
   disposeObject3D,
-  disposeRenderer,
 } from '../../shared/ui/webgl.js';
 
 function makeSurfaceMaterial(light, opts) {
@@ -75,10 +68,6 @@ export function mountAtom3D(container, options = {}) {
   let photonMesh = null;
   let photonState = null;
   let lastBuiltLight = isLightMode();
-  let active = true;
-  let contextLost = false;
-  let disposed = false;
-  let rafId = null;
   const start = performance.now();
 
   let state = {
@@ -519,100 +508,30 @@ export function mountAtom3D(container, options = {}) {
     }
   }
 
-  function renderOnce(now = performance.now()) {
-    if (disposed || !active || contextLost) return;
-    const t = isReducedMotion() ? 0 : (now - start) / 1000;
-    updateAnimation(t);
-    controls.update();
-    renderer.render(scene, camera);
-  }
-
-  function stopLoop() {
-    if (rafId !== null) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
-    }
-  }
-
-  function animate(now) {
-    rafId = null;
-    if (disposed || !active || contextLost || document.hidden || isReducedMotion()) return;
-    renderOnce(now);
-    rafId = requestAnimationFrame(animate);
-  }
-
-  function syncLoop() {
-    stopLoop();
-    if (disposed || !active || contextLost || document.hidden) return;
-    if (isReducedMotion()) {
-      renderOnce();
-      return;
-    }
-    rafId = requestAnimationFrame(animate);
-  }
-
-  const onControlsChange = () => {
-    if (isReducedMotion()) renderOnce();
-  };
-  controls.addEventListener('change', onControlsChange);
-
-  const onVisibilityChange = () => {
-    if (document.hidden) stopLoop();
-    else syncLoop();
-  };
-  document.addEventListener('visibilitychange', onVisibilityChange);
-
-  const syncSize = () => {
-    const w = container.clientWidth;
-    const h = container.clientHeight;
-    if (!w || !h) return;
-    camera.aspect = w / height;
-    camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, getQualityProfile().maxDpr));
-    renderer.setSize(w, height);
-    if (isReducedMotion()) renderOnce();
-  };
-
-  const ro = createSafeResizeObserver(container, syncSize);
-
-  const detachContext = attachContextLossHandlers(renderer.domElement, {
+  const lifecycle = attachSceneLifecycle({
     container,
-    onLost: (ev) => {
-      contextLost = true;
-      stopLoop();
-      if (typeof options.onContextLost === 'function') options.onContextLost(ev);
+    renderer,
+    scene,
+    camera,
+    controls,
+    onFrame: (now) => {
+      const t = isReducedMotion() ? 0 : (now - start) / 1000;
+      updateAnimation(t);
     },
-    onRestored: () => {
-      contextLost = false;
-      syncLoop();
+    onPerf: (detail) => {
+      if (detail.isLight !== lastBuiltLight) {
+        rebuild();
+      }
     },
-  });
-
-  const stopPerf = onPerfChange((detail) => {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, detail.profile.maxDpr));
-    controls.enableDamping = !detail.reducedMotion;
-    if (detail.isLight !== lastBuiltLight) {
-      rebuild();
-    }
-    syncLoop();
+    onContextLost: options.onContextLost,
   });
 
   rebuild();
   updateAnimation(0);
-  syncLoop();
+  lifecycle.syncLoop();
 
   return {
-    setActive(nextActive) {
-      const flag = Boolean(nextActive);
-      if (flag === active) return;
-      active = flag;
-      if (!active) {
-        stopLoop();
-      } else {
-        syncSize();
-        syncLoop();
-      }
-    },
+    setActive: lifecycle.setActive,
     update(nextState) {
       const changed =
         nextState.mode !== state.mode ||
@@ -623,29 +542,23 @@ export function mountAtom3D(container, options = {}) {
         nextState.daltonDemo !== state.daltonDemo ||
         nextState.thomsonField !== state.thomsonField ||
         nextState.cloudOrbital !== state.cloudOrbital;
+      if (nextState.mode !== 'bohr') {
+        photonState = null;
+      }
       state = { ...state, ...nextState };
       if (changed) {
         rebuild();
-        renderOnce();
+        lifecycle.renderOnce();
       }
     },
     triggerPhoton(kind) {
-      photonState = { kind, start: (performance.now() - start) / 1000 };
-      if (isReducedMotion()) renderOnce();
+      photonState = { kind, start: isReducedMotion() ? -0.45 : (performance.now() - start) / 1000 };
+      if (isReducedMotion()) lifecycle.renderOnce();
     },
-    dispose() {
-      disposed = true;
-      active = false;
-      stopLoop();
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      controls.removeEventListener('change', onControlsChange);
-      ro.disconnect();
-      detachContext();
-      stopPerf();
-      controls.dispose();
-      disposeObject3D(scene);
-      disposeRenderer(renderer);
-      container.replaceChildren();
+    clearPhoton() {
+      photonState = null;
+      if (isReducedMotion()) lifecycle.renderOnce();
     },
+    dispose: lifecycle.dispose,
   };
 }

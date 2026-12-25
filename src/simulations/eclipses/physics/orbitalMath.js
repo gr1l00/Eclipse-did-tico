@@ -8,9 +8,15 @@
  * - Orientação da Linha dos Nós fixa no espaço ao longo de 1 ano didático
  */
 
-export const DEG_TO_RAD = Math.PI / 180;
-export const RAD_TO_DEG = 180 / Math.PI;
-export const TWO_PI = Math.PI * 2;
+import {
+  DEG_TO_RAD,
+  MONTH_LABELS_PT,
+  RAD_TO_DEG,
+  TWO_PI,
+  dayOfYearToCalendarDate,
+} from '../../../shared/physics/calendarMath.js';
+
+export { DEG_TO_RAD, MONTH_LABELS_PT, RAD_TO_DEG, TWO_PI };
 
 export const DAYS_PER_YEAR = 365.25;
 export const SIDEREAL_MONTH_DAYS = 27.32;
@@ -21,11 +27,6 @@ export const MOON_ORBIT_RATE = EARTH_ORBIT_RATE * MOON_TO_EARTH_ORBIT_RATIO;
 
 export const REAL_LUNAR_TILT_DEG = 5.14;
 export const ECLIPSE_LATITUDE_LIMIT_DEG = 1.5;
-
-export const MONTH_LABELS_PT = [
-  'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
-  'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez',
-];
 
 export const MOON_PHASES = [
   { id: 'new', name: 'Lua Nova', short: 'Nova' },
@@ -152,14 +153,14 @@ export function computeAstronomicalState({
   // Intensidade contínua (0..1) para animar "Lua de Sangue" e sombra solar na Terra
   const moonHeightRatio = Math.abs(my) / mLen; // 0 quando exatamente na eclíptica
   let lunarEclipseIntensity = 0;
-  if (elongationDeg > 164) {
+  if (inFavorableZone && elongationDeg > 164) {
     const alignFactor = Math.max(0, 1 - (180 - elongationDeg) / 16);
     const heightFactor = Math.max(0, 1 - moonHeightRatio / 0.14);
     lunarEclipseIntensity = alignFactor * heightFactor;
   }
 
   let solarEclipseIntensity = 0;
-  if (elongationDeg < 16) {
+  if (inFavorableZone && elongationDeg < 16) {
     const alignFactor = Math.max(0, 1 - elongationDeg / 16);
     const heightFactor = Math.max(0, 1 - moonHeightRatio / 0.14);
     solarEclipseIntensity = alignFactor * heightFactor;
@@ -183,25 +184,14 @@ export function computeAstronomicalState({
 export const DEFAULT_NODE_LINE_DEG = 75; // Temporadas de eclipse centradas em Março e Setembro
 export const DEFAULT_NODE_LINE_ANGLE = DEFAULT_NODE_LINE_DEG * DEG_TO_RAD;
 
-const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-
 /**
  * Converte o ângulo da órbita terrestre (0..360°) em data do calendário (1 Jan até 31 Dez).
  */
 export function formatYearDate(earthOrbitRad) {
   const deg = normalizeDegrees(earthOrbitRad * RAD_TO_DEG);
-  let dayOfYear = Math.min(365, Math.max(1, Math.floor((deg / 360) * 365) + 1));
-  let monthIdx = 0;
-
-  while (monthIdx < 11 && dayOfYear > DAYS_IN_MONTH[monthIdx]) {
-    dayOfYear -= DAYS_IN_MONTH[monthIdx];
-    monthIdx += 1;
-  }
-
+  const date = dayOfYearToCalendarDate(Math.floor((deg / 360) * 365) + 1);
   return {
-    day: dayOfYear,
-    month: MONTH_LABELS_PT[monthIdx],
-    label: `${dayOfYear === 1 ? '1º' : dayOfYear} ${MONTH_LABELS_PT[monthIdx]}`,
+    ...date,
     degrees: Math.round(deg),
   };
 }

@@ -121,7 +121,7 @@ function foodFractionVisual(numerator, denominator, label, barId, interactive, f
   </div>`;
 }
 
-function fractions({ form, visual, result, example }) {
+function fractions({ form, visual, result }) {
   form.innerHTML = [
     select('visualStyle', 'Representação visual', [
       ['bar', 'Barras geométricas'],
@@ -264,16 +264,6 @@ function fractions({ form, visual, result, example }) {
     otherNum.max = otherDen.defaultValue;
     reset(event);
   };
-  example.onclick = () => {
-    mode.value = 'compare';
-    den.value = 3;
-    num.max = 3;
-    num.value = 2;
-    otherDen.value = 8;
-    otherNum.max = 8;
-    otherNum.value = 5;
-    update();
-  };
   update();
 }
 
@@ -301,7 +291,7 @@ function rectangle(width, height, maxSide, variant, name) {
   </figure>`;
 }
 
-function area({ form, visual, result, example }) {
+function area({ form, visual, result }) {
   form.innerHTML = [
     select('mode', 'Manter fixo', [['perimeter', 'Perímetro'], ['area', 'Área']]),
     select('target', 'Medida fixa', []),
@@ -387,15 +377,6 @@ function area({ form, visual, result, example }) {
   form.onreset = (event) => {
     event.preventDefault();
     reset();
-  };
-  example.onclick = () => {
-    mode.value = 'perimeter';
-    previousMode = undefined;
-    update();
-    target.value = '16';
-    widthA.value = '1';
-    widthB.value = '4';
-    update();
   };
   update();
 }
@@ -599,7 +580,7 @@ function drawConvergenceChart(
   ctx.fill();
 }
 
-function probability({ form, visual, result, example }) {
+function probability({ form, visual, result }) {
   form.innerHTML = `${select('dice', 'Tipo de dado', [['fair', 'Equilibrado (1/6 cada)'], ['loaded', 'Viciado a favor do 6 (50%)']])}
     ${select('eventFace', 'Evento a acompanhar', Array.from({ length: 6 }, (_, i) => [i + 1, `Sair face ${i + 1}`]))}
     ${select('autoSpeed', 'Velocidade automática', [
@@ -1063,13 +1044,24 @@ function probability({ form, visual, result, example }) {
       rowRefs[i].bar.style.transform = 'scaleX(0)';
     }
     chartDataVersion += 1;
-    dataDirty = true;
-    chartDirty = true;
     syncSelectionAndTheory();
     syncRollCounts(performance.now(), true);
     renderChart();
     dataDirty = false;
     chartDirty = false;
+  }
+
+  function refreshSelectedFace() {
+    syncSelectionAndTheory();
+    syncStatusText();
+    dataDirty = true;
+    chartDirty = true;
+    if (rafId === null) {
+      syncRollCounts(performance.now(), true);
+      renderChart();
+      dataDirty = false;
+      chartDirty = false;
+    }
   }
 
   function roll(amount) {
@@ -1090,16 +1082,7 @@ function probability({ form, visual, result, example }) {
     const row = event.target.closest('tr[data-pick-face]');
     if (!row) return;
     eventFace.value = row.dataset.pickFace;
-    syncSelectionAndTheory();
-    syncStatusText();
-    dataDirty = true;
-    chartDirty = true;
-    if (rafId === null) {
-      syncRollCounts(performance.now(), true);
-      renderChart();
-      dataDirty = false;
-      chartDirty = false;
-    }
+    refreshSelectedFace();
   };
 
   form.oninput = (event) => {
@@ -1111,16 +1094,7 @@ function probability({ form, visual, result, example }) {
     } else if (event.target === autoSpeed) {
       updateAutoControls();
     } else {
-      syncSelectionAndTheory();
-      syncStatusText();
-      dataDirty = true;
-      chartDirty = true;
-      if (rafId === null) {
-        syncRollCounts(performance.now(), true);
-        renderChart();
-        dataDirty = false;
-        chartDirty = false;
-      }
+      refreshSelectedFace();
     }
   };
   form.onclick = (event) => {
@@ -1136,13 +1110,6 @@ function probability({ form, visual, result, example }) {
   form.onreset = (event) => {
     event.preventDefault();
     clearRolls();
-  };
-  example.onclick = () => {
-    dice.value = 'loaded';
-    eventFace.value = '6';
-    weights = LOADED_WEIGHTS;
-    clearRolls();
-    roll(200);
   };
 
   // Pausa rAF em segundo plano e retoma ao voltar sem acumular tempo
@@ -1184,16 +1151,7 @@ function probability({ form, visual, result, example }) {
 }
 
 export const mathPractices = {
-  'fracoes-equivalentes': {
-    start: fractions,
-    challenge: 'Compare 2/3 com 5/8 na barra e na reta numérica. Depois volte ao modo equivalentes e veja cada parte se subdividir sem mudar o tamanho pintado.',
-  },
-  'area-perimetro': {
-    start: area,
-    challenge: 'Com perímetro 16, compare o retângulo estreito (1×7) com o quadrado (4×4). Depois fixe a área e observe qual formato economiza contorno.',
-  },
-  'probabilidade-dados': {
-    start: probability,
-    challenge: 'Ative o lançamento automático ou use +20, +200 e +1.000 acompanhando o gráfico de convergência. Repita com o dado viciado para investigar a face 6.',
-  },
+  'fracoes-equivalentes': { start: fractions },
+  'area-perimetro': { start: area },
+  'probabilidade-dados': { start: probability },
 };

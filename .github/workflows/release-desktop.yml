@@ -108,9 +108,14 @@ jobs:
               echo "::warning::CHANGELOG.md sem seção para $VERSION; usando notas automáticas"
               NOTES_ARGS=(--generate-notes)
             fi
+            PRERELEASE_ARGS=()
+            if [[ "$VERSION" == *-* ]]; then
+              PRERELEASE_ARGS=(--prerelease)
+            fi
             gh release create "$TAG" \
               --title "Prisma $TAG" \
               "${NOTES_ARGS[@]}" \
+              "${PRERELEASE_ARGS[@]}" \
               --draft
           fi
 
@@ -250,33 +255,17 @@ jobs:
           echo "extra_args=--config src-tauri/tauri.ci.conf.json" >> "$GITHUB_OUTPUT"
           echo "Assinatura do atualizador habilitada para release."
 
-      - name: Build Linux bundles (unsigned PR/check)
-        if: matrix.platform == 'linux' && steps.version.outputs.is_release != 'true'
+      - name: Build Linux bundles
+        if: matrix.platform == 'linux'
         shell: bash
         env:
           VITE_BASE_PATH: /
           NO_STRIP: true
           VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          set -euo pipefail
-          npx tauri build --bundles appimage,deb
-          mkdir -p dist-desktop
-          APPIMAGE="$(ls src-tauri/target/release/bundle/appimage/*.AppImage | head -n 1)"
-          DEB="$(ls src-tauri/target/release/bundle/deb/*.deb | head -n 1)"
-          cp "$APPIMAGE" "dist-desktop/Prisma-${VERSION}-linux-x64.AppImage"
-          cp "$DEB" "dist-desktop/Prisma-${VERSION}-linux-x64.deb"
-          ls -lh dist-desktop
-
-      - name: Build Linux bundles (signed release)
-        if: matrix.platform == 'linux' && steps.version.outputs.is_release == 'true'
-        shell: bash
-        env:
-          VITE_BASE_PATH: /
-          NO_STRIP: true
-          VERSION: ${{ steps.version.outputs.version }}
+          IS_RELEASE: ${{ steps.version.outputs.is_release }}
           EXTRA_ARGS: ${{ steps.updater_cfg.outputs.extra_args }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ steps.version.outputs.is_release == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ steps.version.outputs.is_release == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
           set -euo pipefail
           # shellcheck disable=SC2086
@@ -284,12 +273,14 @@ jobs:
           mkdir -p dist-desktop
           APPIMAGE="$(ls src-tauri/target/release/bundle/appimage/*.AppImage | head -n 1)"
           DEB="$(ls src-tauri/target/release/bundle/deb/*.deb | head -n 1)"
-          test -f "${APPIMAGE}.sig" || { echo "::error::Assinatura .sig do AppImage não foi gerada."; exit 1; }
-          test -f "${DEB}.sig" || { echo "::error::Assinatura .sig do pacote .deb não foi gerada."; exit 1; }
           cp "$APPIMAGE" "dist-desktop/Prisma-${VERSION}-linux-x64.AppImage"
-          cp "${APPIMAGE}.sig" "dist-desktop/Prisma-${VERSION}-linux-x64.AppImage.sig"
           cp "$DEB" "dist-desktop/Prisma-${VERSION}-linux-x64.deb"
-          cp "${DEB}.sig" "dist-desktop/Prisma-${VERSION}-linux-x64.deb.sig"
+          if [[ "$IS_RELEASE" == "true" ]]; then
+            test -f "${APPIMAGE}.sig" || { echo "::error::Assinatura .sig do AppImage não foi gerada."; exit 1; }
+            test -f "${DEB}.sig" || { echo "::error::Assinatura .sig do pacote .deb não foi gerada."; exit 1; }
+            cp "${APPIMAGE}.sig" "dist-desktop/Prisma-${VERSION}-linux-x64.AppImage.sig"
+            cp "${DEB}.sig" "dist-desktop/Prisma-${VERSION}-linux-x64.deb.sig"
+          fi
           ls -lh dist-desktop
 
       - name: Smoke test Linux AppImage startup
@@ -336,61 +327,34 @@ jobs:
             exit 1
           fi
 
-      - name: Build Windows installer and portable zip (unsigned PR/check)
-        if: matrix.platform == 'windows' && steps.version.outputs.is_release != 'true'
+      - name: Build Windows installer and portable zip
+        if: matrix.platform == 'windows'
         shell: pwsh
         env:
           VITE_BASE_PATH: /
           VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          $ErrorActionPreference = "Stop"
-          $version = $env:VERSION
-          npx tauri build --bundles nsis
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-          New-Item -ItemType Directory -Force -Path dist-desktop | Out-Null
-          $nsisExe = Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
-          if (-not $nsisExe) { throw "Instalador NSIS não encontrado." }
-          Copy-Item $nsisExe.FullName "dist-desktop/Prisma-$version-win-x64-setup.exe"
-
-          $portableDir = "portable-staging/Prisma-$version-portable"
-          New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
-          Copy-Item "src-tauri/target/release/prisma.exe" "$portableDir/Prisma.exe"
-          @"
-          Prisma $version (versão portátil para Windows 10/11)
-
-          Este arquivo indica ao Prisma que ele está rodando no modo portátil.
-          Mantenha este arquivo junto do Prisma.exe.
-          Requer Microsoft Edge WebView2 (já presente no Windows 11 e no Windows 10 atualizado).
-          "@ | Set-Content -Path "$portableDir/prisma-portable.txt" -Encoding UTF8
-
-          Compress-Archive -Path "$portableDir/*" -DestinationPath "dist-desktop/Prisma-$version-win-x64-portable.zip" -Force
-          Get-ChildItem dist-desktop
-
-      - name: Build Windows installer and portable zip (signed release)
-        if: matrix.platform == 'windows' && steps.version.outputs.is_release == 'true'
-        shell: pwsh
-        env:
-          VITE_BASE_PATH: /
-          VERSION: ${{ steps.version.outputs.version }}
+          IS_RELEASE: ${{ steps.version.outputs.is_release }}
           EXTRA_ARGS: ${{ steps.updater_cfg.outputs.extra_args }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ steps.version.outputs.is_release == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ steps.version.outputs.is_release == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
           $ErrorActionPreference = "Stop"
           $version = $env:VERSION
-          $argsList = $env:EXTRA_ARGS -split ' '
+          $argsList = @()
+          if ($env:EXTRA_ARGS) { $argsList = $env:EXTRA_ARGS -split ' ' }
           npx tauri build --bundles nsis @argsList
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           New-Item -ItemType Directory -Force -Path dist-desktop | Out-Null
           $nsisExe = Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
           if (-not $nsisExe) { throw "Instalador NSIS não encontrado." }
-          $nsisSig = "$($nsisExe.FullName).sig"
-          if (-not (Test-Path $nsisSig)) { throw "Assinatura .sig do instalador NSIS não foi gerada." }
-
           Copy-Item $nsisExe.FullName "dist-desktop/Prisma-$version-win-x64-setup.exe"
-          Copy-Item $nsisSig "dist-desktop/Prisma-$version-win-x64-setup.exe.sig"
+
+          if ($env:IS_RELEASE -eq "true") {
+            $nsisSig = "$($nsisExe.FullName).sig"
+            if (-not (Test-Path $nsisSig)) { throw "Assinatura .sig do instalador NSIS não foi gerada." }
+            Copy-Item $nsisSig "dist-desktop/Prisma-$version-win-x64-setup.exe.sig"
+          }
 
           $portableDir = "portable-staging/Prisma-$version-portable"
           New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
@@ -406,45 +370,16 @@ jobs:
           Compress-Archive -Path "$portableDir/*" -DestinationPath "dist-desktop/Prisma-$version-win-x64-portable.zip" -Force
           Get-ChildItem dist-desktop
 
-      - name: Build macOS bundles (unsigned PR/check)
-        if: matrix.platform == 'macos' && steps.version.outputs.is_release != 'true'
+      - name: Build macOS bundles
+        if: matrix.platform == 'macos'
         shell: bash
         env:
           VITE_BASE_PATH: /
           VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          set -euo pipefail
-          mkdir -p dist-desktop
-
-          for entry in "aarch64-apple-darwin:arm64" "x86_64-apple-darwin:x64"; do
-            TARGET="${entry%%:*}"
-            ARCH="${entry##*:}"
-            echo "Compilando macOS $ARCH ($TARGET)..."
-            npx tauri build --target "$TARGET" --bundles dmg,app
-
-            APP_PATH="src-tauri/target/${TARGET}/release/bundle/macos/Prisma.app"
-            DMG_PATH="$(ls src-tauri/target/${TARGET}/release/bundle/dmg/*.dmg | head -n 1)"
-
-            test -d "$APP_PATH"
-            codesign --verify --deep --strict --verbose=2 "$APP_PATH"
-            info="$(codesign -dv "$APP_PATH" 2>&1)"
-            echo "$info"
-            grep -qx 'Signature=adhoc' <<< "$info"
-
-            cp "$DMG_PATH" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.dmg"
-            ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.zip"
-          done
-          ls -lh dist-desktop
-
-      - name: Build macOS bundles (signed release)
-        if: matrix.platform == 'macos' && steps.version.outputs.is_release == 'true'
-        shell: bash
-        env:
-          VITE_BASE_PATH: /
-          VERSION: ${{ steps.version.outputs.version }}
+          IS_RELEASE: ${{ steps.version.outputs.is_release }}
           EXTRA_ARGS: ${{ steps.updater_cfg.outputs.extra_args }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ steps.version.outputs.is_release == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ steps.version.outputs.is_release == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
           set -euo pipefail
           mkdir -p dist-desktop
@@ -457,13 +392,9 @@ jobs:
             npx tauri build --target "$TARGET" --bundles dmg,app $EXTRA_ARGS
 
             APP_PATH="src-tauri/target/${TARGET}/release/bundle/macos/Prisma.app"
-            TAR_PATH="${APP_PATH}.tar.gz"
             DMG_PATH="$(ls src-tauri/target/${TARGET}/release/bundle/dmg/*.dmg | head -n 1)"
 
             test -d "$APP_PATH"
-            test -f "$TAR_PATH" || { echo "::error::Pacote .app.tar.gz do macOS ($ARCH) não foi gerado."; exit 1; }
-            test -f "${TAR_PATH}.sig" || { echo "::error::Assinatura .sig do macOS ($ARCH) não foi gerada."; exit 1; }
-
             codesign --verify --deep --strict --verbose=2 "$APP_PATH"
             info="$(codesign -dv "$APP_PATH" 2>&1)"
             echo "$info"
@@ -471,8 +402,13 @@ jobs:
 
             cp "$DMG_PATH" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.dmg"
             ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.zip"
-            cp "$TAR_PATH" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.app.tar.gz"
-            cp "${TAR_PATH}.sig" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.app.tar.gz.sig"
+            if [[ "$IS_RELEASE" == "true" ]]; then
+              TAR_PATH="${APP_PATH}.tar.gz"
+              test -f "$TAR_PATH" || { echo "::error::Pacote .app.tar.gz do macOS ($ARCH) não foi gerado."; exit 1; }
+              test -f "${TAR_PATH}.sig" || { echo "::error::Assinatura .sig do macOS ($ARCH) não foi gerada."; exit 1; }
+              cp "$TAR_PATH" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.app.tar.gz"
+              cp "${TAR_PATH}.sig" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.app.tar.gz.sig"
+            fi
           done
           ls -lh dist-desktop
 
@@ -544,8 +480,13 @@ jobs:
             exit 1
           fi
           VERSION="${BASH_REMATCH[1]}"
+          IS_PRERELEASE="false"
+          if [[ "$VERSION" == *-* ]]; then
+            IS_PRERELEASE="true"
+          fi
           echo "TAG=$TAG" >> "$GITHUB_ENV"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "IS_PRERELEASE=$IS_PRERELEASE" >> "$GITHUB_ENV"
 
           awk -v v="$VERSION" '
             index($0, "## [" v "]") == 1 { found = 1; next }
@@ -622,37 +563,55 @@ jobs:
             console.log("latest.json gerado e validado:", Object.keys(manifest.platforms).join(", "));
           '
 
-      - name: Remove standalone .sig files before checksum and publish
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Prepare checksums without standalone .sig files
         working-directory: release-assets
         shell: bash
         run: |
           set -euo pipefail
           shopt -s nullglob
-          for sig in *.sig; do
-            gh release delete-asset "$TAG" "$sig" --yes
-            rm -f "$sig"
-          done
-
-      - name: Generate SHA256 checksums
-        working-directory: release-assets
-        run: |
+          SIG_FILES=(*.sig)
+          printf '%s\n' "${SIG_FILES[@]}" > ../sig-assets.txt
+          if (( ${#SIG_FILES[@]} > 0 )); then
+            rm -f "${SIG_FILES[@]}"
+          fi
           ls -lh
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - name: Upload manifests and publish GitHub Release
+      - name: Upload manifests, clean up remote .sig assets, and publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          # Checksums primeiro e latest.json por último, antes de tirar o rascunho do ar.
-          gh release upload "$TAG" release-assets/SHA256SUMS.txt --clobber
-          gh release upload "$TAG" release-assets/latest.json --clobber
+          upload_with_retry() {
+            local file="$1"
+            for attempt in 1 2 3; do
+              if gh release upload "$TAG" "$file" --clobber; then
+                return 0
+              fi
+              echo "Tentativa $attempt de upload de $file falhou; aguardando antes de tentar novamente..."
+              sleep $((attempt * 5))
+            done
+            return 1
+          }
+
+          # Checksums primeiro e latest.json por último; só remove .sig remotos depois que os manifestos subirem.
+          upload_with_retry release-assets/SHA256SUMS.txt
+          upload_with_retry release-assets/latest.json
+
+          if [[ -s sig-assets.txt ]]; then
+            while IFS= read -r sig; do
+              [[ -n "$sig" ]] || continue
+              gh release delete-asset "$TAG" "$sig" --yes
+            done < sig-assets.txt
+          fi
 
           IS_DRAFT="$(gh release view "$TAG" --json isDraft --jq .isDraft)"
           if [[ "$IS_DRAFT" == "true" ]]; then
-            gh release edit "$TAG" --draft=false --latest
+            if [[ "$IS_PRERELEASE" == "true" ]]; then
+              gh release edit "$TAG" --draft=false --prerelease --latest=false
+            else
+              gh release edit "$TAG" --draft=false --latest
+            fi
           fi

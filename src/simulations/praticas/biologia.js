@@ -2,12 +2,11 @@ import { isDarkTheme, onThemeChange } from '../../shared/ui/theme.js';
 import { createSafeResizeObserver, drawWrappedCenterText, syncCanvasResolution } from '../../shared/ui/canvasDpr.js';
 import {
   getQualityProfile,
-  isLightMode,
   isReducedMotion,
   onPerfChange,
 } from '../../shared/ui/performanceTier.js';
-import { isWebGL2Available } from '../../shared/ui/webgl.js';
-import { bind, clamp, fmt, percent, range, resetButton, select, setSlider } from './ui.js';
+import { createLazy3DController, isWebGL2Available } from '../../shared/ui/webgl.js';
+import { bind, clamp, percent, range, resetButton, select, setSlider } from './ui.js';
 import './biologia.css';
 
 /* ============================================================================
@@ -285,73 +284,30 @@ function cellsLab({ form, visual, result }) {
   let selectedOrg = 'nucleo';
   let hitZones = [];
   let rafId = null;
-  let cell3d = null;
-  let cell3dLoading = false;
   let disposed = false;
   const startTime = performance.now();
 
-  function setFallbackMessage(text) {
-    if (!fallbackNote) return;
-    if (text) {
-      fallbackNote.textContent = text;
-      fallbackNote.hidden = false;
-    } else {
-      fallbackNote.textContent = '';
-      fallbackNote.hidden = true;
-    }
-  }
-
-  if (!can3D) {
-    setFallbackMessage('WebGL 2 indisponível neste dispositivo — exibição em modo 2D leve.');
-  } else if (isLightMode()) {
-    setFallbackMessage('Modo leve ativo — iniciando em 2D (você pode alternar para 3D quando quiser).');
-  }
-
-  function fallbackTo2D(message) {
-    if (disposed) return;
-    if (cell3d) {
-      cell3d.dispose();
-      cell3d = null;
-    }
-    viewSelect.value = viewSelect.value === '3d-animal' ? 'animal' : 'plant';
-    setFallbackMessage(message);
-    updateUI();
-  }
-
-  async function ensureCell3D(type) {
-    if (!isWebGL2Available()) {
-      fallbackTo2D('WebGL 2 indisponível neste navegador — exibindo célula em 2D.');
-      return;
-    }
-    if (cell3d) {
-      cell3d.setActive(true);
-      cell3d.setCellType(type);
-      cell3d.setHighlight(selectedOrg);
-      return;
-    }
-    if (cell3dLoading || disposed) return;
-    cell3dLoading = true;
-    try {
-      const mod = await import('./cell3d.js');
-      if (disposed) return;
-      cell3d = mod.mountCell3D(host3D, {
-        onContextLost: () => {
-          fallbackTo2D('O contexto gráfico 3D foi perdido — alternado automaticamente para 2D.');
-        },
-      });
-      if (!viewSelect.value.startsWith('3d-')) {
-        cell3d.setActive(false);
-        return;
-      }
-      setFallbackMessage('');
-      cell3d.setCellType(viewSelect.value === '3d-animal' ? 'animal' : 'plant');
-      cell3d.setHighlight(selectedOrg);
-    } catch {
-      fallbackTo2D('Não foi possível iniciar o modo 3D neste dispositivo — exibindo célula em 2D.');
-    } finally {
-      cell3dLoading = false;
-    }
-  }
+  const cell3dCtrl = createLazy3DController({
+    host: host3D,
+    fallbackNote,
+    load: () => import('./cell3d.js').then((mod) => mod.mountCell3D),
+    isActive: () => viewSelect.value.startsWith('3d-'),
+    onSync: (inst) => {
+      inst.setCellType(viewSelect.value === '3d-animal' ? 'animal' : 'plant');
+      inst.setHighlight(selectedOrg);
+    },
+    onFallbackTo2D: () => {
+      viewSelect.value = viewSelect.value === '3d-animal' ? 'animal' : 'plant';
+      updateUI();
+    },
+    messages: {
+      initialNoWebGL: 'WebGL 2 indisponível neste dispositivo — exibição em modo 2D leve.',
+      initialLightMode: 'Modo leve ativo — iniciando em 2D (você pode alternar para 3D quando quiser).',
+      noWebGL: 'WebGL 2 indisponível neste navegador — exibindo célula em 2D.',
+      contextLost: 'O contexto gráfico 3D foi perdido — alternado automaticamente para 2D.',
+      loadError: 'Não foi possível iniciar o modo 3D neste dispositivo — exibindo célula em 2D.',
+    },
+  });
 
   function drawAnimalCell(cx, cy, scale, t, zones) {
     const hl = (id) => selectedOrg === id;
@@ -510,14 +466,18 @@ function cellsLab({ form, visual, result }) {
 
     // Ribossomos
     for (const [ox, oy] of [[18, 56], [-66, 4], [28, -56]]) {
+      const rxPos = cx + ox * scale;
+      const ryPos = cy + oy * scale;
       ctx.fillStyle = hl('ribossomos') ? '#fde047' : 'rgba(251, 191, 36, 0.75)';
       ctx.beginPath();
-      ctx.arc(cx + ox * scale, cy + oy * scale, hl('ribossomos') ? 3.8 * scale : 2.1 * scale, 0, Math.PI * 2);
+      ctx.arc(rxPos, ryPos, hl('ribossomos') ? 3.8 * scale : 2.1 * scale, 0, Math.PI * 2);
       ctx.fill();
+      zones.push({ id: 'ribossomos', x: rxPos, y: ryPos, r: 14 * scale });
     }
 
-    zones.push({ id: 'parede', x: cx, y: cy, r: rx + 6, ringOnly: true, innerR: rx - 16 });
-    zones.push({ id: 'citoplasma', x: cx, y: cy, r: rx - 16 });
+    zones.push({ id: 'parede', x: cx, y: cy, r: rx + 6 * scale, ringOnly: true, innerR: rx - 6 * scale });
+    zones.push({ id: 'membrana', x: cx, y: cy, r: rx - 6 * scale, ringOnly: true, innerR: rx - 16 * scale });
+    zones.push({ id: 'citoplasma', x: cx, y: cy, r: rx - 16 * scale });
 
     ctx.fillStyle = '#e2e8f0';
     ctx.font = '600 12.5px -apple-system, BlinkMacSystemFont, Inter Variable, system-ui, sans-serif';
@@ -601,9 +561,9 @@ function cellsLab({ form, visual, result }) {
 
     stop2DLoop();
     if (is3D) {
-      ensureCell3D(view === '3d-animal' ? 'animal' : 'plant');
+      cell3dCtrl.ensure();
     } else {
-      cell3d?.setActive(false);
+      cell3dCtrl.deactivate();
       syncCanvas();
       start2DLoop();
     }
@@ -656,9 +616,6 @@ function cellsLab({ form, visual, result }) {
     }
   });
 
-  const stopTheme = onThemeChange(() => {
-    if (!viewSelect.value.startsWith('3d-') && isReducedMotion()) renderFrame(performance.now());
-  });
   const stopPerf = onPerfChange(() => {
     if (!viewSelect.value.startsWith('3d-')) {
       syncCanvas();
@@ -672,8 +629,7 @@ function cellsLab({ form, visual, result }) {
     stop2DLoop();
     document.removeEventListener('visibilitychange', onVisibilityChange);
     ro.disconnect();
-    cell3d?.dispose();
-    stopTheme();
+    cell3dCtrl.dispose();
     stopPerf();
   };
 }
@@ -1127,7 +1083,7 @@ function ecosystemLab({ form, visual, result }) {
     const pad = 12;
     const pw = width - pad * 2;
     const ph = height - pad * 2;
-    const peak = Math.max(120, ...history.map((pt) => Math.max(pt.plants, pt.prey * 1.15, pt.pred * 1.8)));
+    const peak = Math.max(120, ...history.map((pt) => Math.max(pt.plants, pt.prey * 1.2, pt.pred * 2)));
     const yOf = (val) => pad + ph * (1 - clamp(val / peak, 0, 1));
 
     ctx.strokeStyle = dark ? 'rgba(255,255,255,0.08)' : '#e2e8f0';
@@ -1239,7 +1195,10 @@ function ecosystemLab({ form, visual, result }) {
     drawField(performance.now() / 1000);
   }
 
-  form.oninput = () => updateReadouts();
+  form.oninput = () => {
+    updateReadouts();
+    if (paused) drawField(performance.now() / 1000);
+  };
   form.onclick = (event) => {
     const btn = event.target.closest('[data-eco]');
     if (!btn) return;
@@ -1463,7 +1422,7 @@ function circulatoryLab({ form, visual, result }) {
     ctx.fillText('Consome O₂ · libera CO₂', cx, tissueY + 13);
 
     // Coração anatômico simplificado (4 câmaras) pulsando no ritmo real
-    const beatPulse = Math.pow(Math.max(0, Math.sin(phase * Math.PI)), 6);
+    const beatPulse = Math.pow(Math.max(0, Math.sin(phase * Math.PI * 2)), 6);
     const scale = 1 + beatPulse * 0.14;
     ctx.save();
     ctx.translate(cx, heartY);
@@ -1595,7 +1554,6 @@ function circulatoryLab({ form, visual, result }) {
       drawDiagram(Number(bpm.value));
     }
   });
-  const stopTheme = onThemeChange(() => drawDiagram(Number(bpm.value)));
   const stopPerf = onPerfChange(() => {
     syncCanvas();
     drawDiagram(Number(bpm.value));
@@ -1608,7 +1566,6 @@ function circulatoryLab({ form, visual, result }) {
     stopCircLoop();
     document.removeEventListener('visibilitychange', onVisibilityChange);
     ro.disconnect();
-    stopTheme();
     stopPerf();
   };
 }
@@ -1643,7 +1600,7 @@ function naturalSelectionLab({ form, visual, result }) {
       <div class="bio-metric"><span>Mariposas claras (aa)</span><strong id="sel-light">25%</strong></div>
       <div class="bio-metric"><span>Alelo dominante (A)</span><strong id="sel-allele">50%</strong></div>
     </div>
-    <canvas id="sel-chart" height="118" class="bio-chart" aria-label="Gráfico da evolução dos fenótipos ao longo das gerações"></canvas>`;
+    <canvas id="sel-chart" height="124" class="bio-chart" aria-label="Gráfico da evolução dos fenótipos ao longo das gerações"></canvas>`;
 
   const canvas = visual.querySelector('#sel-canvas');
   const ctx = canvas.getContext('2d');
@@ -1764,8 +1721,6 @@ function naturalSelectionLab({ form, visual, result }) {
       nextPop.push(makeMoth(a1, a2, spawnX, spawnY, true));
     }
 
-    // Limita exatamente a POP_SIZE preservando a fluidez
-    if (nextPop.length > POP_SIZE) nextPop.length = POP_SIZE;
     population = nextPop;
 
     let countA = 0;
@@ -1943,7 +1898,7 @@ function naturalSelectionLab({ form, visual, result }) {
 
   function drawChart() {
     const width = chartCanvas.clientWidth || 520;
-    const height = 118;
+    const height = 124;
     const chartDpr = Math.min(window.devicePixelRatio || 1, getQualityProfile().maxDpr);
     const targetW = Math.max(1, Math.round(width * chartDpr));
     const targetH = Math.max(1, Math.round(height * chartDpr));

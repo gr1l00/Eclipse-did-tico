@@ -2,12 +2,12 @@ import { bindPerfToggle } from './performanceTier.js';
 
 const STORAGE_KEY = 'prisma-home-theme';
 
-function isFullscreenEnabled() {
+export function isFullscreenEnabled() {
   if (typeof document === 'undefined') return false;
   return Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled);
 }
 
-function getFullscreenElement() {
+export function getFullscreenElement() {
   if (typeof document === 'undefined') return null;
   return document.fullscreenElement || document.webkitFullscreenElement || null;
 }
@@ -31,6 +31,15 @@ function exitFullscreen() {
     return Promise.resolve(fn.call(document)).catch(() => {});
   } catch {
     return Promise.resolve();
+  }
+}
+
+export function toggleDocumentFullscreen() {
+  if (!isFullscreenEnabled()) return;
+  if (getFullscreenElement()) {
+    exitFullscreen();
+  } else {
+    requestFullscreen(document.documentElement);
   }
 }
 
@@ -138,15 +147,6 @@ export function initLabShell() {
     });
   }
 
-  function toggleFullscreen() {
-    if (!isFullscreenEnabled()) return;
-    if (getFullscreenElement()) {
-      exitFullscreen();
-    } else {
-      requestFullscreen(root);
-    }
-  }
-
   if (fullscreenBtn) {
     if (!isFullscreenEnabled()) {
       fullscreenBtn.hidden = true;
@@ -156,7 +156,7 @@ export function initLabShell() {
         fullscreenBtn.setAttribute('aria-pressed', String(active));
         fullscreenBtn.classList.toggle('is-active', active);
       };
-      fullscreenBtn.addEventListener('click', toggleFullscreen);
+      fullscreenBtn.addEventListener('click', toggleDocumentFullscreen);
       document.addEventListener('fullscreenchange', syncFs);
       document.addEventListener('webkitfullscreenchange', syncFs);
       syncFs();
@@ -173,7 +173,7 @@ export function initLabShell() {
         setProjector(!root.hasAttribute('data-projector'));
       } else if (fullscreenBtn && isFullscreenEnabled() && (event.key === 'f' || event.key === 'F')) {
         event.preventDefault();
-        toggleFullscreen();
+        toggleDocumentFullscreen();
       }
     });
   }

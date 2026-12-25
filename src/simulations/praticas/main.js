@@ -17,22 +17,10 @@ const practiceLoaders = {
   'circuitos-energia-eletrica': () => import('./fisica.js').then((m) => m.physicsPractices['circuitos-energia-eletrica']),
   'ondas-luz-cores': () => import('./fisica.js').then((m) => m.physicsPractices['ondas-luz-cores']),
   lancamentos: () => import('./fisica.js').then((m) => m.physicsPractices.lancamentos),
-  'misturas-separacao': () => import('./misturas.js').then((m) => ({
-    start: m.mixtures,
-    challenge: 'Separe a mistura de água, sal e areia em duas etapas. Anote o que fica no filtro e o que ainda precisa ser separado.',
-  })),
-  'estados-fisicos-particulas': () => import('./particulas.js').then((m) => ({
-    start: m.particles,
-    challenge: 'Compare água a 99, 100 e 101 °C. O que muda no arranjo das partículas? Depois faça a mesma comparação em torno de 0 °C.',
-  })),
-  'modelos-atomicos': () => import('./atomos.js').then((m) => ({
-    start: m.atoms,
-    challenge: 'O exemplo começa com Na⁺. Adicione um elétron e depois um nêutron. Qual mudança afeta a carga? Qual afeta o número de massa?',
-  })),
-  'conservacao-massas-reacoes': () => import('./reacoes.js').then((m) => ({
-    start: m.reactionsLab,
-    challenge: 'Equilibre primeiro o ferro e depois o oxigênio na formação do óxido de ferro(III). Observe a balança de Lavoisier e a tabela de átomos.',
-  })),
+  'misturas-separacao': () => import('./misturas.js').then((m) => ({ start: m.mixtures })),
+  'estados-fisicos-particulas': () => import('./particulas.js').then((m) => ({ start: m.particles })),
+  'modelos-atomicos': () => import('./atomos.js').then((m) => ({ start: m.atoms })),
+  'conservacao-massas-reacoes': () => import('./reacoes.js').then((m) => ({ start: m.reactionsLab })),
 };
 
 const form = document.getElementById('controls');

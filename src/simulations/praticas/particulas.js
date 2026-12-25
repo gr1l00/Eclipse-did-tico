@@ -1,16 +1,11 @@
 import { isDarkTheme, onThemeChange } from '../../shared/ui/theme.js';
-import {
-  createSafeResizeObserver,
-  ensureRoundRectPolyfill,
-  syncCanvasResolution,
-} from '../../shared/ui/canvasDpr.js';
+import { createSafeResizeObserver, syncCanvasResolution } from '../../shared/ui/canvasDpr.js';
 import {
   getQualityProfile,
-  isLightMode,
   isReducedMotion,
   onPerfChange,
 } from '../../shared/ui/performanceTier.js';
-import { isWebGL2Available } from '../../shared/ui/webgl.js';
+import { createLazy3DController, isWebGL2Available } from '../../shared/ui/webgl.js';
 import { bind, clamp, fmt, range, resetButton, select, setSlider } from './ui.js';
 
 const SUBSTANCES = {
@@ -282,7 +277,6 @@ function drawHeatingCurve(canvas, temperature, phase, sub) {
   if (!canvas) return;
   const width = canvas.clientWidth || 520;
   const height = 104;
-  ensureRoundRectPolyfill();
   const dpr = Math.min(window.devicePixelRatio || 1, getQualityProfile().maxDpr);
   const targetW = Math.max(1, Math.round(width * dpr));
   const targetH = Math.max(1, Math.round(height * dpr));
@@ -390,7 +384,7 @@ function drawHeatingCurve(canvas, temperature, phase, sub) {
   ctx.fillText('Ebulição', xOf(0.72), Math.max(2, yOf(sub.bp) - 13));
 }
 
-export function particles({ form, visual, result, example }) {
+export function particles({ form, visual, result }) {
   const can3D = isWebGL2Available();
   let renderMode = (getQualityProfile().prefer2D || !can3D) ? '2d' : '3d';
   let subKey = 'water';
@@ -445,82 +439,38 @@ export function particles({ form, visual, result, example }) {
   }
   syncCanvas();
 
-  function setFallbackMessage(text) {
-    if (!fallbackNote) return;
-    if (text) {
-      fallbackNote.textContent = text;
-      fallbackNote.hidden = false;
-    } else {
-      fallbackNote.textContent = '';
-      fallbackNote.hidden = true;
-    }
-  }
-
-  if (!can3D) {
-    setFallbackMessage('WebGL 2 indisponível neste dispositivo — visualização em modo 2D leve.');
-  } else if (isLightMode()) {
-    setFallbackMessage('Modo leve ativo — iniciando em 2D (você pode alternar para 3D quando quiser).');
-  }
-
   let frame = null;
   let lastTime;
   let elapsed = 0;
   let temperature = sub.initial;
   let phase = phaseAt(temperature, sub);
-  let part3d = null;
-  let part3dLoading = false;
   let disposed = false;
 
-  function sync3DState() {
-    if (!part3d) return;
+  function sync3DState(instance = part3dCtrl.getInstance()) {
+    if (!instance) return;
     const normT = clamp((temperature - sub.min) / (sub.max - sub.min), 0, 1);
-    part3d.update({ phase, normT, solidFloats: sub.solidFloats, solidStyle: sub.solidStyle || 'ice', paused });
+    instance.update({ phase, normT, solidFloats: sub.solidFloats, solidStyle: sub.solidStyle || 'ice', paused });
   }
 
-  function fallbackTo2D(message) {
-    if (disposed) return;
-    if (part3d) {
-      part3d.dispose();
-      part3d = null;
-    }
-    renderMode = '2d';
-    if (form.elements.renderMode) form.elements.renderMode.value = '2d';
-    setFallbackMessage(message);
-    update();
-  }
-
-  async function ensurePart3D() {
-    if (!isWebGL2Available()) {
-      fallbackTo2D('WebGL 2 indisponível neste navegador — exibindo câmara de partículas em 2D.');
-      return;
-    }
-    if (part3d) {
-      part3d.setActive(true);
-      sync3DState();
-      return;
-    }
-    if (part3dLoading || disposed) return;
-    part3dLoading = true;
-    try {
-      const mod = await import('./particles3d.js');
-      if (disposed) return;
-      part3d = mod.mountParticles3D(host3D, {
-        onContextLost: () => {
-          fallbackTo2D('O contexto gráfico 3D foi perdido — alternado automaticamente para 2D.');
-        },
-      });
-      if (renderMode !== '3d') {
-        part3d.setActive(false);
-        return;
-      }
-      setFallbackMessage('');
-      sync3DState();
-    } catch {
-      fallbackTo2D('Não foi possível iniciar o modo 3D neste dispositivo — exibindo em 2D.');
-    } finally {
-      part3dLoading = false;
-    }
-  }
+  const part3dCtrl = createLazy3DController({
+    host: host3D,
+    fallbackNote,
+    load: () => import('./particles3d.js').then((mod) => mod.mountParticles3D),
+    isActive: () => renderMode === '3d',
+    onSync: (inst) => sync3DState(inst),
+    onFallbackTo2D: () => {
+      renderMode = '2d';
+      if (form.elements.renderMode) form.elements.renderMode.value = '2d';
+      update();
+    },
+    messages: {
+      initialNoWebGL: 'WebGL 2 indisponível neste dispositivo — visualização em modo 2D leve.',
+      initialLightMode: 'Modo leve ativo — iniciando em 2D (você pode alternar para 3D quando quiser).',
+      noWebGL: 'WebGL 2 indisponível neste navegador — exibindo câmara de partículas em 2D.',
+      contextLost: 'O contexto gráfico 3D foi perdido — alternado automaticamente para 2D.',
+      loadError: 'Não foi possível iniciar o modo 3D neste dispositivo — exibindo em 2D.',
+    },
+  });
 
   function stepAndDraw(dt) {
     const dark = isDarkTheme();
@@ -755,7 +705,6 @@ export function particles({ form, visual, result, example }) {
       subKey = form.elements.substance.value;
       sub = SUBSTANCES[subKey];
       buildForm();
-      bindHandlers();
     }
     const slider = form.elements.temperature;
     temperature = Number(slider.value);
@@ -786,47 +735,34 @@ export function particles({ form, visual, result, example }) {
     drawHeatingCurve(curveCanvas, temperature, phase, sub);
     if (is3D) {
       stop2DLoop();
-      ensurePart3D();
+      part3dCtrl.ensure();
     } else {
-      part3d?.setActive(false);
+      part3dCtrl.deactivate();
       syncCanvas();
       playback();
     }
   }
 
-  function bindHandlers() {
-    bind(form, update);
-    form.onclick = (event) => {
-      const pauseBtn = event.target.closest('[data-action="pause"]');
-      if (pauseBtn) {
-        paused = !paused;
-        playback();
-        return;
-      }
-      const presetBtn = event.target.closest('[data-temperature]');
-      if (presetBtn) {
-        form.elements.temperature.value = presetBtn.dataset.temperature;
-        update();
-      }
-    };
-    form.onreset = (event) => {
-      event.preventDefault();
-      renderMode = (getQualityProfile().prefer2D || !isWebGL2Available()) ? '2d' : '3d';
-      subKey = 'water';
-      sub = SUBSTANCES.water;
-      buildForm();
-      bindHandlers();
+  bind(form, update);
+  form.onclick = (event) => {
+    const pauseBtn = event.target.closest('[data-action="pause"]');
+    if (pauseBtn) {
+      paused = !paused;
+      playback();
+      return;
+    }
+    const presetBtn = event.target.closest('[data-temperature]');
+    if (presetBtn) {
+      form.elements.temperature.value = presetBtn.dataset.temperature;
       update();
-    };
-  }
-
-  bindHandlers();
-  example.onclick = () => {
+    }
+  };
+  form.onreset = (event) => {
+    event.preventDefault();
+    renderMode = (getQualityProfile().prefer2D || !isWebGL2Available()) ? '2d' : '3d';
     subKey = 'water';
     sub = SUBSTANCES.water;
     buildForm();
-    bindHandlers();
-    form.elements.temperature.value = '100';
     update();
   };
 
@@ -863,7 +799,6 @@ export function particles({ form, visual, result, example }) {
   });
 
   update();
-  playback();
 
   return () => {
     disposed = true;
@@ -871,7 +806,7 @@ export function particles({ form, visual, result, example }) {
     document.removeEventListener('visibilitychange', onVisibilityChange);
     canvasRo.disconnect();
     curveRo.disconnect();
-    part3d?.dispose();
+    part3dCtrl.dispose();
     stopTheme();
     stopPerf();
   };

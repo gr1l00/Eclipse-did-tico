@@ -2,14 +2,9 @@ import * as THREE from 'three';
 
 /**
  * Sprite radial suave para a coroa solar e halos luminosos.
- * Quando chamado sem cores, gera um gradiente branco neutro reutilizável
- * e tingível via `SpriteMaterial.color` e `opacity`.
+ * Gera um gradiente branco neutro reutilizável e tingível via `SpriteMaterial.color` e `opacity`.
  */
-export function createRadialGlowTexture(
-  innerColor = 'rgba(255, 255, 255, 1)',
-  midColor = 'rgba(255, 255, 255, 0.42)',
-  outerColor = 'rgba(255, 255, 255, 0.08)'
-) {
+export function createRadialGlowTexture() {
   const size = 128;
   const half = size / 2;
   const canvas = document.createElement('canvas');
@@ -17,9 +12,9 @@ export function createRadialGlowTexture(
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   const grad = ctx.createRadialGradient(half, half, 2, half, half, half);
-  grad.addColorStop(0, innerColor);
-  grad.addColorStop(0.32, midColor);
-  grad.addColorStop(0.7, outerColor);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  grad.addColorStop(0.32, 'rgba(255, 255, 255, 0.42)');
+  grad.addColorStop(0.7, 'rgba(255, 255, 255, 0.08)');
   grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);

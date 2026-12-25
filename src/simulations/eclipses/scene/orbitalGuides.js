@@ -153,7 +153,6 @@ export function createOrbitalGuides({ earthOrbitRadius, moonOrbitRadius, isLight
     earthOrbitRing,
     lunarOrbitGroup,
     lunarPlaneMesh,
-    lunarOrbitRing,
     nodeLineGroup,
     nodeAMesh: nodeA.core,
     nodeBMesh: nodeB.core,

@@ -1,14 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { createSafeResizeObserver } from '../../../shared/ui/canvasDpr.js';
-import { getQualityProfile, isReducedMotion, onPerfChange } from '../../../shared/ui/performanceTier.js';
 import {
-  attachContextLossHandlers,
-  createSafeWebGLRenderer,
-  disposeObject3D,
-  disposeRenderer,
-  renderWebGLFallback,
-} from '../../../shared/ui/webgl.js';
+  bindObservatoryControlsAndContext,
+  bindObservatoryResizeAndPerf,
+  disposeObservatoryScene,
+  resizeObservatoryScene,
+} from '../../../shared/ui/observatoryScene.js';
+import { getQualityProfile, isReducedMotion } from '../../../shared/ui/performanceTier.js';
+import { createSafeWebGLRenderer, renderWebGLFallback } from '../../../shared/ui/webgl.js';
 import { createEarth, createStarfield, createSun } from '../../eclipses/scene/celestialBodies.js';
 import { DEG_TO_RAD, SEASON_MARKERS, dayOfYearToEclipticRad } from '../physics/seasonsMath.js';
 import { createEarthGuides, createOrbitGuides } from './earthGuides.js';
@@ -73,10 +72,7 @@ export class SeasonsScene {
     this._initWorld();
     this._initLabels();
     this._initInteraction();
-
-    this._unsubscribePerf = onPerfChange(({ profile }) => {
-      this._applyPerformanceProfile(profile);
-    });
+    bindObservatoryResizeAndPerf(this);
   }
 
   _initRenderer() {
@@ -116,19 +112,6 @@ export class SeasonsScene {
     this.renderer.toneMappingExposure = 1.08;
     this.container.appendChild(this.renderer.domElement);
 
-    this._detachContextLoss = attachContextLossHandlers(this.renderer.domElement, {
-      container: this.container,
-      onLost: () => {
-        this._contextLost = true;
-        this.onContextLost?.();
-      },
-      onRestored: () => {
-        this._contextLost = false;
-        this.resize();
-        this.onContextRestored?.();
-      },
-    });
-
     return true;
   }
 
@@ -143,22 +126,16 @@ export class SeasonsScene {
     this.controls.zoomSpeed = 0.9;
     this.controls.rotateSpeed = 0.78;
 
-    this.controls.addEventListener('start', () => {
-      this._pointerInteracting = true;
-      this._cameraTransition = null;
-      this.onNeedRender?.();
-    });
-
-    this.controls.addEventListener('end', () => {
-      this._pointerInteracting = false;
-      this.onNeedRender?.();
-    });
-
-    this.controls.addEventListener('change', () => {
-      this._controlsMoved = true;
-      if (!this._inRender) {
-        this.onNeedRender?.();
-      }
+    bindObservatoryControlsAndContext(this, {
+      onControlsStart: () => {
+        if (this._cameraTransition) {
+          const targetPos = this._getCurrentTargetWorldPosition(this._tempVec);
+          this.controls.target.copy(targetPos);
+          this._previousTargetPos.copy(targetPos);
+          this._hasPreviousTarget = true;
+          this._cameraTransition = null;
+        }
+      },
     });
   }
 
@@ -325,26 +302,12 @@ export class SeasonsScene {
       }
     };
 
-    this._onWindowResize = () => this.resize();
-
     canvas.addEventListener('pointerdown', this._onPointerDown);
     canvas.addEventListener('pointerup', this._onPointerUp);
-    window.addEventListener('resize', this._onWindowResize);
-    this._resizeObserver = createSafeResizeObserver(this.container, () => this.resize());
   }
 
   resize() {
-    if (this._disposed || !this.renderer || !this.camera) return;
-    const width = this.container.clientWidth || window.innerWidth || 1;
-    const height = this.container.clientHeight || window.innerHeight || 1;
-    this.width = width;
-    this.height = height;
-    this.camera.aspect = width / Math.max(1, height);
-    this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.profile.maxDpr));
-    this.renderer.setSize(width, height);
-    this._invalidateLabelCache();
-    this.onNeedRender?.();
+    resizeObservatoryScene(this);
   }
 
   _getCurrentTargetWorldPosition(out) {
@@ -594,6 +557,7 @@ export class SeasonsScene {
     this._projVec.copy(worldPos).project(this.camera);
     if (
       this._projVec.z > 1 ||
+      this._projVec.z < -1 ||
       this._projVec.x < -1.05 ||
       this._projVec.x > 1.05 ||
       this._projVec.y < -1.05 ||
@@ -743,41 +707,6 @@ export class SeasonsScene {
   }
 
   dispose() {
-    if (this._disposed) return;
-    this._disposed = true;
-
-    this._unsubscribePerf?.();
-    this._unsubscribePerf = null;
-
-    this._detachContextLoss?.();
-    this._detachContextLoss = null;
-
-    this._resizeObserver?.disconnect();
-    this._resizeObserver = null;
-
-    if (this._onWindowResize) {
-      window.removeEventListener('resize', this._onWindowResize);
-      this._onWindowResize = null;
-    }
-
-    if (this.renderer?.domElement) {
-      if (this._onPointerDown) {
-        this.renderer.domElement.removeEventListener('pointerdown', this._onPointerDown);
-      }
-      if (this._onPointerUp) {
-        this.renderer.domElement.removeEventListener('pointerup', this._onPointerUp);
-      }
-    }
-
-    this.controls?.dispose();
-    this.sunController?.disposeExtra?.();
-    this.earthController?.disposeExtra?.();
-    disposeObject3D(this.scene);
-
-    if (this.renderer?.domElement && this.renderer.domElement.parentNode) {
-      this.renderer.domElement.parentNode.removeChild(this.renderer.domElement);
-    }
-    disposeRenderer(this.renderer);
-    this.renderer = null;
+    disposeObservatoryScene(this);
   }
 }
