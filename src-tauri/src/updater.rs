@@ -328,13 +328,6 @@ fn detect_can_auto_install(app: &AppHandle) -> bool {
     false
 }
 
-fn is_offline_mode() -> bool {
-    std::env::var("PRISMA_OFFLINE")
-        .ok()
-        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
-        .unwrap_or(false)
-}
-
 pub fn init(app: &AppHandle) {
     cleanup_cached_updates(app);
 
@@ -344,14 +337,9 @@ pub fn init(app: &AppHandle) {
     manager.update_state(app, |s| {
         s.current_version = version;
         s.can_auto_install = can_auto;
-        s.status = if cfg!(debug_assertions) {
-            "unsupported".into()
-        } else {
-            "idle".into()
-        };
     });
 
-    if cfg!(debug_assertions) || is_offline_mode() {
+    if cfg!(debug_assertions) || crate::env_flag_enabled("PRISMA_OFFLINE") {
         return;
     }
 
@@ -703,7 +691,6 @@ fn build_remote_client(current_version: &str) -> Result<reqwest::Client, RemoteC
     ensure_rustls_provider();
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(CONNECT_TIMEOUT_SECS))
-        .read_timeout(Duration::from_secs(DOWNLOAD_READ_TIMEOUT_SECS))
         .timeout(Duration::from_secs(CHECK_TIMEOUT_SECS))
         .user_agent(format!("Prisma/{current_version}"))
         .build()
@@ -744,6 +731,32 @@ fn looks_like_captive_portal(content_type: Option<&str>, body: &str) -> bool {
         || prefix.starts_with("<script")
 }
 
+async fn read_non_html_body(
+    response: reqwest::Response,
+    source_label: &str,
+) -> Result<String, RemoteCheckError> {
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
+    if content_type_is_html(content_type.as_deref()) {
+        return Err(RemoteCheckError::Network(format!(
+            "Portal cativo detectado (HTML em {source_label})"
+        )));
+    }
+    let body = response
+        .text()
+        .await
+        .map_err(reqwest_error_to_check_error)?;
+    if looks_like_captive_portal(content_type.as_deref(), &body) {
+        return Err(RemoteCheckError::Network(format!(
+            "Portal cativo detectado (HTML em {source_label})"
+        )));
+    }
+    Ok(body)
+}
+
 async fn check_remote_release_fallback(
     current_version: &str,
 ) -> Result<Option<(String, String)>, RemoteCheckError> {
@@ -752,22 +765,7 @@ async fn check_remote_release_fallback(
     // Tenta primeiro o manifesto estático latest.json (sem limite de 60 req/h por IP NAT escolar).
     match client.get(LATEST_MANIFEST_URL).send().await {
         Ok(resp) if resp.status().is_success() => {
-            let content_type = resp
-                .headers()
-                .get(reqwest::header::CONTENT_TYPE)
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_owned);
-            if content_type_is_html(content_type.as_deref()) {
-                return Err(RemoteCheckError::Network(
-                    "Portal cativo detectado (HTML em latest.json)".into(),
-                ));
-            }
-            let body = resp.text().await.map_err(reqwest_error_to_check_error)?;
-            if looks_like_captive_portal(content_type.as_deref(), &body) {
-                return Err(RemoteCheckError::Network(
-                    "Portal cativo detectado (HTML em latest.json)".into(),
-                ));
-            }
+            let body = read_non_html_body(resp, "latest.json").await?;
             if let Ok(manifest) = serde_json::from_str::<StaticLatestManifest>(&body) {
                 let candidate = manifest
                     .version
@@ -804,26 +802,7 @@ async fn check_remote_release_fallback(
         )));
     }
 
-    let content_type = response
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_owned);
-    if content_type_is_html(content_type.as_deref()) {
-        return Err(RemoteCheckError::Network(
-            "Portal cativo detectado (HTML na API do GitHub)".into(),
-        ));
-    }
-
-    let body = response
-        .text()
-        .await
-        .map_err(reqwest_error_to_check_error)?;
-    if looks_like_captive_portal(content_type.as_deref(), &body) {
-        return Err(RemoteCheckError::Network(
-            "Portal cativo detectado (HTML na API do GitHub)".into(),
-        ));
-    }
+    let body = read_non_html_body(response, "API do GitHub").await?;
 
     let release: GithubRelease =
         serde_json::from_str(&body).map_err(|e| RemoteCheckError::Other(e.to_string()))?;
@@ -1090,51 +1069,34 @@ async fn perform_download(app: &AppHandle) -> UpdaterState {
                             prompt_restart(dl_app.clone(), version);
                         }
                     }
-                    Ok(Err(err)) => {
-                        eprintln!("[updater] cache write: {err}");
-                        *mgr.pending.lock().await = Some(pending);
-                        mgr.update_state(&dl_app, |s| {
-                            s.status = "available".into();
-                            s.percent = 0;
-                            s.error = DOWNLOAD_ERROR.into();
-                        });
-
-                        if mgr.menu_initiated.swap(false, Ordering::SeqCst) {
-                            show_warning_dialog(dl_app.clone(), "Atualizações", DOWNLOAD_ERROR);
-                        }
-                    }
-                    Err(err) => {
-                        eprintln!("[updater] cache task: {err}");
-                        *mgr.pending.lock().await = Some(pending);
-                        mgr.update_state(&dl_app, |s| {
-                            s.status = "available".into();
-                            s.percent = 0;
-                            s.error = DOWNLOAD_ERROR.into();
-                        });
-
-                        if mgr.menu_initiated.swap(false, Ordering::SeqCst) {
-                            show_warning_dialog(dl_app.clone(), "Atualizações", DOWNLOAD_ERROR);
-                        }
-                    }
+                    Ok(Err(err)) => fail_download(&dl_app, pending, "cache write", err).await,
+                    Err(err) => fail_download(&dl_app, pending, "cache task", err).await,
                 }
             }
-            Err(err) => {
-                eprintln!("[updater] download: {err}");
-                *mgr.pending.lock().await = Some(pending);
-                mgr.update_state(&dl_app, |s| {
-                    s.status = "available".into();
-                    s.percent = 0;
-                    s.error = DOWNLOAD_ERROR.into();
-                });
-
-                if mgr.menu_initiated.swap(false, Ordering::SeqCst) {
-                    show_warning_dialog(dl_app.clone(), "Atualizações", DOWNLOAD_ERROR);
-                }
-            }
+            Err(err) => fail_download(&dl_app, pending, "download", err).await,
         }
     });
 
     downloading_state
+}
+
+async fn fail_download(
+    app: &AppHandle,
+    pending: PendingUpdate,
+    label: &str,
+    err: impl std::fmt::Display,
+) {
+    eprintln!("[updater] {label}: {err}");
+    let mgr = app.state::<UpdaterManager>();
+    *mgr.pending.lock().await = Some(pending);
+    mgr.update_state(app, |s| {
+        s.status = "available".into();
+        s.percent = 0;
+        s.error = DOWNLOAD_ERROR.into();
+    });
+    if mgr.menu_initiated.swap(false, Ordering::SeqCst) {
+        show_warning_dialog(app.clone(), "Atualizações", DOWNLOAD_ERROR);
+    }
 }
 
 async fn perform_install(app: &AppHandle) {
@@ -1321,12 +1283,6 @@ pub fn check_from_menu(app: AppHandle) {
 
         let next = perform_check(&app).await;
         match next.status.as_str() {
-            "unsupported" => {
-                offer_releases_dialog(
-                    app,
-                    "Esta instalação do Prisma não pode ser atualizada pelo app.",
-                );
-            }
             "up-to-date" => {
                 show_info_dialog(
                     app,

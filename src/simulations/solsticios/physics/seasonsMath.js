@@ -10,9 +10,15 @@
  * - Inclinação real do eixo terrestre: 23,5° (ajustável de 0° a 45°)
  */
 
-export const DEG_TO_RAD = Math.PI / 180;
-export const RAD_TO_DEG = 180 / Math.PI;
-export const TWO_PI = Math.PI * 2;
+import {
+  DEG_TO_RAD,
+  MONTH_LABELS_PT,
+  RAD_TO_DEG,
+  TWO_PI,
+  dayOfYearToCalendarDate,
+} from '../../../shared/physics/calendarMath.js';
+
+export { DEG_TO_RAD, MONTH_LABELS_PT, RAD_TO_DEG, TWO_PI };
 
 export const DAYS_PER_YEAR = 365;
 export const DEFAULT_AXIAL_TILT_DEG = 23.5;
@@ -32,13 +38,6 @@ export const SEASON_MARKERS = [
   { id: 'dez', day: DAY_DEC_SOLSTICE, short: '21 Dez', name: 'Solstício de Dezembro', lambdaDeg: 270, color: '#f2b94b' },
 ];
 
-export const MONTH_LABELS_PT = [
-  'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
-  'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez',
-];
-
-const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-
 export function normalizeDayOfYear(day) {
   return ((day % DAYS_PER_YEAR) + DAYS_PER_YEAR) % DAYS_PER_YEAR;
 }
@@ -48,18 +47,9 @@ export function normalizeDayOfYear(day) {
  */
 export function formatCalendarDate(dayOfYear) {
   const norm = normalizeDayOfYear(dayOfYear);
-  let remaining = Math.min(365, Math.floor(norm) + 1);
-  let monthIdx = 0;
-
-  while (monthIdx < 11 && remaining > DAYS_IN_MONTH[monthIdx]) {
-    remaining -= DAYS_IN_MONTH[monthIdx];
-    monthIdx += 1;
-  }
-
+  const date = dayOfYearToCalendarDate(Math.floor(norm) + 1);
   return {
-    day: remaining,
-    month: MONTH_LABELS_PT[monthIdx],
-    label: `${remaining === 1 ? '1º' : remaining} ${MONTH_LABELS_PT[monthIdx]}`,
+    ...date,
     dayOfYear: norm,
   };
 }

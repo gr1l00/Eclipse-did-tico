@@ -1,4 +1,3 @@
-import { onThemeChange } from '../../shared/ui/theme.js';
 import { createSafeResizeObserver, syncCanvasResolution } from '../../shared/ui/canvasDpr.js';
 import {
   getQualityProfile,
@@ -6,7 +5,7 @@ import {
   isReducedMotion,
   onPerfChange,
 } from '../../shared/ui/performanceTier.js';
-import { isWebGL2Available } from '../../shared/ui/webgl.js';
+import { createLazy3DController, isWebGL2Available } from '../../shared/ui/webgl.js';
 import { bind, range, resetButton, select, setSlider } from './ui.js';
 
 const ELEMENTS = [
@@ -408,7 +407,7 @@ function drawScene(ctx, state, t) {
     const ey = CY + Math.sin(ang) * r;
     drawElectron(ctx, ex, ey);
 
-    if (photonAnim && t - photonAnim.start < 1.35) {
+    if (photonAnim && t >= photonAnim.start && t - photonAnim.start < 1.35) {
       const p = (t - photonAnim.start) / 1.35;
       const dir = photonAnim.kind === 'emit' ? 1 : -1;
       const dist = photonAnim.kind === 'emit' ? r + p * 120 : r + (1 - p) * 120;
@@ -504,7 +503,7 @@ function drawScene(ctx, state, t) {
   }
 }
 
-export function atoms({ form, visual, result, example }) {
+export function atoms({ form, visual, result }) {
   const can3D = isWebGL2Available();
   const prefer2D = getQualityProfile().prefer2D || !can3D;
 
@@ -569,8 +568,6 @@ export function atoms({ form, visual, result, example }) {
   };
 
   let rafId = null;
-  let atom3d = null;
-  let atom3dLoading = false;
   let disposed = false;
   const startTime = performance.now();
 
@@ -599,66 +596,24 @@ export function atoms({ form, visual, result, example }) {
   }
   syncCanvas();
 
-  function setFallbackMessage(text) {
-    if (!fallbackNote) return;
-    if (text) {
-      fallbackNote.textContent = text;
-      fallbackNote.hidden = false;
-    } else {
-      fallbackNote.textContent = '';
-      fallbackNote.hidden = true;
-    }
-  }
-
-  if (!can3D) {
-    setFallbackMessage('WebGL 2 indisponível neste dispositivo — visualização em modo 2D leve.');
-  } else if (isLightMode()) {
-    setFallbackMessage('Modo leve ativo — iniciando em 2D plano (você pode alternar para 3D quando quiser).');
-  }
-
-  function fallbackTo2D(message) {
-    if (disposed) return;
-    if (atom3d) {
-      atom3d.dispose();
-      atom3d = null;
-    }
-    renderMode.value = '2d';
-    setFallbackMessage(message);
-    update();
-  }
-
-  async function ensureAtom3D() {
-    if (!isWebGL2Available()) {
-      fallbackTo2D('WebGL 2 indisponível neste navegador — exibindo visualização em 2D.');
-      return;
-    }
-    if (atom3d) {
-      atom3d.setActive(true);
-      atom3d.update(animState);
-      return;
-    }
-    if (atom3dLoading || disposed) return;
-    atom3dLoading = true;
-    try {
-      const mod = await import('./atom3d.js');
-      if (disposed) return;
-      atom3d = mod.mountAtom3D(host3D, {
-        onContextLost: () => {
-          fallbackTo2D('O contexto gráfico 3D foi perdido — alternado automaticamente para 2D.');
-        },
-      });
-      if (renderMode.value !== '3d') {
-        atom3d.setActive(false);
-        return;
-      }
-      setFallbackMessage('');
-      atom3d.update(animState);
-    } catch {
-      fallbackTo2D('Não foi possível iniciar o modo 3D neste dispositivo — exibindo em 2D.');
-    } finally {
-      atom3dLoading = false;
-    }
-  }
+  const atom3dCtrl = createLazy3DController({
+    host: host3D,
+    fallbackNote,
+    load: () => import('./atom3d.js').then((mod) => mod.mountAtom3D),
+    isActive: () => renderMode.value === '3d',
+    onSync: (inst) => inst.update(animState),
+    onFallbackTo2D: () => {
+      renderMode.value = '2d';
+      update();
+    },
+    messages: {
+      initialNoWebGL: 'WebGL 2 indisponível neste dispositivo — visualização em modo 2D leve.',
+      initialLightMode: 'Modo leve ativo — iniciando em 2D plano (você pode alternar para 3D quando quiser).',
+      noWebGL: 'WebGL 2 indisponível neste navegador — exibindo visualização em 2D.',
+      contextLost: 'O contexto gráfico 3D foi perdido — alternado automaticamente para 2D.',
+      loadError: 'Não foi possível iniciar o modo 3D neste dispositivo — exibindo em 2D.',
+    },
+  });
 
   function stop2DLoop() {
     if (rafId !== null) {
@@ -703,6 +658,9 @@ export function atoms({ form, visual, result, example }) {
     const shells = getShellDistribution(e);
     const shellText = ['K', 'L', 'M'].map((name, i) => `${name}: ${shells[i]}`).join(' · ');
 
+    if (model.value !== 'bohr') {
+      animState.photonAnim = null;
+    }
     animState.mode = model.value;
     animState.protons = z;
     animState.neutrons = n;
@@ -772,9 +730,9 @@ export function atoms({ form, visual, result, example }) {
 
     stop2DLoop();
     if (is3D) {
-      ensureAtom3D();
+      atom3dCtrl.ensure();
     } else {
-      atom3d?.setActive(false);
+      atom3dCtrl.deactivate();
       syncCanvas();
       start2DLoop();
     }
@@ -795,7 +753,7 @@ export function atoms({ form, visual, result, example }) {
 
     const bohrBtn = event.target.closest('[data-bohr]');
     if (bohrBtn) {
-      const nowSec = (performance.now() - startTime) / 1000;
+      const nowSec = isReducedMotion() ? 0.1 : (performance.now() - startTime) / 1000;
       let photonKind = null;
       if (bohrBtn.dataset.bohr === 'absorb' && animState.bohrLevel < 3) {
         animState.bohrLevel += 1;
@@ -807,7 +765,7 @@ export function atoms({ form, visual, result, example }) {
         photonKind = 'emit';
       }
       update();
-      if (photonKind && atom3d) atom3d.triggerPhoton(photonKind);
+      if (photonKind) atom3dCtrl.getInstance()?.triggerPhoton(photonKind);
       return;
     }
 
@@ -829,14 +787,8 @@ export function atoms({ form, visual, result, example }) {
     cloudOrbital.value = '1s';
     animState.thomsonField = false;
     animState.bohrLevel = 1;
-    update();
-  };
-
-  example.onclick = () => {
-    model.value = 'builder';
-    protons.value = 11;
-    neutrons.value = 12;
-    electrons.value = 10;
+    animState.photonAnim = null;
+    atom3dCtrl.getInstance()?.clearPhoton?.();
     update();
   };
 
@@ -856,10 +808,6 @@ export function atoms({ form, visual, result, example }) {
     }
   });
 
-  const stopTheme = onThemeChange(() => {
-    if (renderMode.value === '2d' && isReducedMotion()) renderFrame(performance.now());
-  });
-
   const stopPerf = onPerfChange(() => {
     if (renderMode.value === '2d') {
       syncCanvas();
@@ -874,8 +822,7 @@ export function atoms({ form, visual, result, example }) {
     stop2DLoop();
     document.removeEventListener('visibilitychange', onVisibilityChange);
     canvasRo.disconnect();
-    atom3d?.dispose();
-    stopTheme();
+    atom3dCtrl.dispose();
     stopPerf();
   };
 }

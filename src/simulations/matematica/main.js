@@ -76,24 +76,20 @@ function openLab() {
     }
     currentModel.staticKey = staticParts.join('|');
 
-    if (!onlySample || currentModel.equationHtml !== lastEquationHtml) {
-      if (currentModel.equationHtml !== lastEquationHtml) {
-        lastEquationHtml = currentModel.equationHtml;
-        equation.innerHTML = currentModel.equationHtml;
-      }
+    if (currentModel.equationHtml !== lastEquationHtml) {
+      lastEquationHtml = currentModel.equationHtml;
+      equation.innerHTML = currentModel.equationHtml;
     }
 
     const nextExpanded = currentModel.expandedHtml || '';
-    if (!onlySample || nextExpanded !== lastExpandedHtml) {
-      if (nextExpanded !== lastExpandedHtml) {
-        lastExpandedHtml = nextExpanded;
-        if (nextExpanded) {
-          expandedEquation.hidden = false;
-          expandedEquation.innerHTML = nextExpanded;
-        } else {
-          expandedEquation.hidden = true;
-          expandedEquation.textContent = '';
-        }
+    if (nextExpanded !== lastExpandedHtml) {
+      lastExpandedHtml = nextExpanded;
+      if (nextExpanded) {
+        expandedEquation.hidden = false;
+        expandedEquation.innerHTML = nextExpanded;
+      } else {
+        expandedEquation.hidden = true;
+        expandedEquation.textContent = '';
       }
     }
 
@@ -194,11 +190,11 @@ function openLab() {
 
   parameters.replaceChildren(...fields.map(({ field }) => field));
 
-  function setParameters(preset = {}) {
+  function resetParameters() {
     reference = undefined;
     referenceSeq += 1;
     for (const { control, definition } of fields) {
-      control.value = preset[definition.id] ?? definition.initial;
+      control.value = definition.initial;
     }
     update();
   }
@@ -215,7 +211,7 @@ function openLab() {
         };
     update();
   };
-  document.getElementById('reset-parameters').onclick = () => setParameters();
+  document.getElementById('reset-parameters').onclick = resetParameters;
   update();
 }
 

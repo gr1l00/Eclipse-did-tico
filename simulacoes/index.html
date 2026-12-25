@@ -13,28 +13,6 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Prisma" />
-  <script>
-    (() => {
-      try {
-        const root = document.documentElement;
-        if (localStorage.getItem('prisma-home-theme') === 'dark') {
-          root.setAttribute('data-dark-theme', '');
-          const oldMeta = document.querySelector('meta[name="theme-color"]');
-          const nextMeta = document.createElement('meta');
-          nextMeta.name = 'theme-color';
-          nextMeta.content = '#17171a';
-          if (oldMeta) oldMeta.replaceWith(nextMeta);
-          else document.head.appendChild(nextMeta);
-          const statusMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
-          if (statusMeta) statusMeta.content = 'black-translucent';
-        }
-        const perf = localStorage.getItem('prisma:perf-mode');
-        if (perf === 'light' || perf === 'full') {
-          root.dataset.perf = perf;
-        }
-      } catch {}
-    })();
-  </script>
   <link rel="stylesheet" href="../src/hub/catalog-grid.css" />
   <link rel="icon" type="image/svg+xml" href="../icons/favicon.svg" />
   <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png" />

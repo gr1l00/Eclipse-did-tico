@@ -1,4 +1,11 @@
-import { getQualityProfile, probeWebGLInfo } from './performanceTier.js';
+import { createSafeResizeObserver } from './canvasDpr.js';
+import {
+  getQualityProfile,
+  isLightMode,
+  isReducedMotion,
+  onPerfChange,
+  probeWebGLInfo,
+} from './performanceTier.js';
 
 const WEBGL_STYLE_ID = 'prisma-webgl-ui-styles';
 const MATERIAL_TEXTURE_KEYS = [
@@ -122,25 +129,11 @@ function ensureWebGLStyles() {
 }
 
 /**
- * Retorna informações em cache do adaptador WebGL 2 / WebGL sem vazar contexto.
- * @returns {{ available: boolean, isSoftware: boolean, maxTextureSize: number, renderer: string }}
- */
-export function detectWebGLRendererInfo() {
-  const info = probeWebGLInfo();
-  return {
-    available: info.available,
-    isSoftware: info.isSoftware,
-    maxTextureSize: info.maxTextureSize,
-    renderer: info.renderer,
-  };
-}
-
-/**
  * Indica se WebGL 2 está disponível neste navegador/dispositivo (resultado em cache).
  * @returns {boolean}
  */
 export function isWebGL2Available() {
-  return detectWebGLRendererInfo().available;
+  return probeWebGLInfo().available;
 }
 
 function mergeDefined(defaults, overrides) {
@@ -169,7 +162,7 @@ export function createSafeWebGLRenderer(THREE, options = {}) {
   }
 
   const profile = getQualityProfile();
-  const info = detectWebGLRendererInfo();
+  const info = probeWebGLInfo();
 
   const primaryOptions = mergeDefined(
     {
@@ -506,4 +499,259 @@ export function disposeRenderer(renderer) {
   } catch {
     // Ignora caso o contexto já tenha sido encerrado.
   }
+}
+
+/**
+ * Ciclo de vida compartilhado para cenas 3D embutidas nos laboratórios práticos
+ * (resize fiel à altura medida, pausa em aba oculta, reduced-motion, context-loss e dispose).
+ */
+export function attachSceneLifecycle({
+  container,
+  renderer,
+  scene,
+  camera,
+  controls,
+  shouldAnimate = () => !isReducedMotion(),
+  onFrame,
+  onStaticRender,
+  onActivate,
+  onPerf,
+  onContextLost,
+}) {
+  let active = true;
+  let contextLost = false;
+  let disposed = false;
+  let rafId = null;
+
+  function canRunLoop() {
+    return !disposed && active && !contextLost && !document.hidden && Boolean(shouldAnimate());
+  }
+
+  function stopLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  function renderOnce(now = performance.now()) {
+    if (disposed || !active || contextLost) return;
+    if (typeof onStaticRender === 'function' && !canRunLoop()) {
+      onStaticRender(now);
+    } else if (typeof onFrame === 'function') {
+      onFrame(now);
+    }
+    controls.update();
+    renderer.render(scene, camera);
+  }
+
+  function animate(now) {
+    rafId = null;
+    if (!canRunLoop()) return;
+    if (typeof onFrame === 'function') onFrame(now);
+    controls.update();
+    renderer.render(scene, camera);
+    if (canRunLoop()) {
+      rafId = requestAnimationFrame(animate);
+    }
+  }
+
+  function syncLoop() {
+    stopLoop();
+    if (disposed || !active || contextLost || document.hidden) return;
+    const running = canRunLoop();
+    controls.enableDamping = running;
+    if (running) {
+      rafId = requestAnimationFrame(animate);
+    } else {
+      renderOnce();
+    }
+  }
+
+  const onControlsChange = () => {
+    if (!canRunLoop()) renderOnce();
+  };
+  controls.addEventListener('change', onControlsChange);
+
+  const onVisibilityChange = () => {
+    if (document.hidden) stopLoop();
+    else syncLoop();
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  const syncSize = () => {
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+    if (!w || !h) return;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, getQualityProfile().maxDpr));
+    renderer.setSize(w, h);
+    if (!canRunLoop()) renderOnce();
+  };
+
+  const ro = createSafeResizeObserver(container, syncSize);
+
+  const detachContext = attachContextLossHandlers(renderer.domElement, {
+    container,
+    onLost: (ev) => {
+      contextLost = true;
+      stopLoop();
+      if (typeof onContextLost === 'function') onContextLost(ev, { active });
+    },
+    onRestored: () => {
+      contextLost = false;
+      syncLoop();
+    },
+  });
+
+  const stopPerf = onPerfChange((detail) => {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, detail.profile.maxDpr));
+    if (typeof onPerf === 'function') onPerf(detail);
+    syncLoop();
+  });
+
+  return {
+    renderOnce,
+    syncLoop,
+    setActive(nextActive) {
+      const flag = Boolean(nextActive);
+      if (flag === active) return;
+      active = flag;
+      if (!active) {
+        stopLoop();
+      } else {
+        syncSize();
+        if (typeof onActivate === 'function') onActivate();
+        syncLoop();
+      }
+    },
+    dispose() {
+      disposed = true;
+      active = false;
+      stopLoop();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      controls.removeEventListener('change', onControlsChange);
+      ro.disconnect();
+      detachContext();
+      stopPerf();
+      controls.dispose();
+      disposeObject3D(scene);
+      disposeRenderer(renderer);
+      container.replaceChildren();
+    },
+  };
+}
+
+/**
+ * Gerencia montagem preguiçosa de um visualizador 3D com fallback para 2D e
+ * descarte silencioso quando o contexto WebGL é perdido em segundo plano (oculto).
+ */
+export function createLazy3DController({
+  host,
+  fallbackNote,
+  load,
+  isActive,
+  onSync,
+  onFallbackTo2D,
+  messages = {},
+}) {
+  let instance = null;
+  let loading = false;
+  let disposed = false;
+
+  function setFallbackMessage(text) {
+    if (!fallbackNote) return;
+    if (text) {
+      fallbackNote.textContent = text;
+      fallbackNote.hidden = false;
+    } else {
+      fallbackNote.textContent = '';
+      fallbackNote.hidden = true;
+    }
+  }
+
+  function releaseInstance() {
+    if (instance) {
+      instance.dispose();
+      instance = null;
+    }
+  }
+
+  function triggerFallback(message) {
+    if (disposed) return;
+    releaseInstance();
+    setFallbackMessage(message);
+    onFallbackTo2D();
+  }
+
+  if (messages.initialNoWebGL && !isWebGL2Available()) {
+    setFallbackMessage(messages.initialNoWebGL);
+  } else if (messages.initialLightMode && isLightMode()) {
+    setFallbackMessage(messages.initialLightMode);
+  }
+
+  async function ensure() {
+    if (!isWebGL2Available()) {
+      triggerFallback(
+        messages.noWebGL || 'WebGL 2 indisponível neste navegador — exibindo em modo 2D.'
+      );
+      return;
+    }
+    if (instance) {
+      instance.setActive(true);
+      onSync(instance);
+      return;
+    }
+    if (loading || disposed) return;
+    loading = true;
+    try {
+      const mountFn = await load();
+      if (disposed) return;
+      instance = mountFn(host, {
+        onContextLost: (_ev, { active } = {}) => {
+          if (disposed) return;
+          if (!active || !isActive()) {
+            // Contexto perdido enquanto oculto: descarta em silêncio sem alterar o modo 2D atual
+            releaseInstance();
+            return;
+          }
+          triggerFallback(
+            messages.contextLost ||
+              'O contexto gráfico 3D foi perdido — alternado automaticamente para 2D.'
+          );
+        },
+      });
+      if (!isActive()) {
+        instance.setActive(false);
+        return;
+      }
+      setFallbackMessage('');
+      onSync(instance);
+    } catch {
+      if (!isActive()) {
+        releaseInstance();
+        return;
+      }
+      triggerFallback(
+        messages.loadError ||
+          'Não foi possível iniciar o modo 3D neste dispositivo — exibindo em 2D.'
+      );
+    } finally {
+      loading = false;
+    }
+  }
+
+  return {
+    ensure,
+    deactivate() {
+      instance?.setActive(false);
+    },
+    setFallbackMessage,
+    getInstance: () => instance,
+    dispose() {
+      disposed = true;
+      releaseInstance();
+    },
+  };
 }

@@ -5,7 +5,7 @@
 
 import earthPreviewUrl from './assets/earth-preview.webp';
 import moonPreviewUrl from './assets/moon-preview.webp';
-import { createSafeResizeObserver, getCanvasScale } from '../shared/ui/canvasDpr.js';
+import { createSafeResizeObserver, syncCanvasResolution } from '../shared/ui/canvasDpr.js';
 import {
   getQualityProfile,
   isLightMode,
@@ -559,7 +559,7 @@ function drawAlavancas(ctx, t) {
   ctx.stroke();
 
   // Seta de peso (para baixo)
-  drawArrow(ctx, -90, -76, -90, -104, '#38bdf8', 2);
+  drawArrow(ctx, -90, -104, -90, -76, '#38bdf8', 2);
 
   // Bloco leve (braço maior à direita)
   const lightGrad = ctx.createLinearGradient(118, -37, 150, -5);
@@ -1192,79 +1192,64 @@ function drawReacoes(ctx, t) {
   ctx.lineTo(132, 0);
   ctx.stroke();
 
-  // Prato esquerdo (Reagentes: 2 H₂ + O₂)
-  ctx.save();
-  ctx.translate(-122, 0);
-  ctx.rotate(-tilt);
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(-34, 62);
-  ctx.moveTo(0, 0);
-  ctx.lineTo(34, 62);
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(52, 211, 153, 0.22)';
-  ctx.strokeStyle = '#34d399';
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.moveTo(-42, 62);
-  ctx.quadraticCurveTo(0, 80, 42, 62);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // O₂ (dois oxigênios ligados) + 2 H₂ (dois pares de hidrogênios)
-  ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(-12, 48);
-  ctx.lineTo(12, 48);
-  ctx.stroke();
-  drawShadedSphere(ctx, -11, 48, 10, '#fca5a5', '#dc2626');
-  drawShadedSphere(ctx, 11, 48, 10, '#fca5a5', '#dc2626');
-  drawShadedSphere(ctx, -20, 26, 6.2, '#e0f2fe', '#0284c7');
-  drawShadedSphere(ctx, -8, 26, 6.2, '#e0f2fe', '#0284c7');
-  drawShadedSphere(ctx, 10, 26, 6.2, '#e0f2fe', '#0284c7');
-  drawShadedSphere(ctx, 22, 26, 6.2, '#e0f2fe', '#0284c7');
-  ctx.restore();
-
-  // Prato direito (Produtos: 2 H₂O — exatamente os mesmos 4 H e 2 O!)
-  ctx.save();
-  ctx.translate(122, 0);
-  ctx.rotate(-tilt);
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(-34, 62);
-  ctx.moveTo(0, 0);
-  ctx.lineTo(34, 62);
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(52, 211, 153, 0.22)';
-  ctx.strokeStyle = '#34d399';
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.moveTo(-42, 62);
-  ctx.quadraticCurveTo(0, 80, 42, 62);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  for (const mx of [-17, 17]) {
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+  const drawPan = (offsetX, drawContents) => {
+    ctx.save();
+    ctx.translate(offsetX, 0);
+    ctx.rotate(-tilt);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-34, 62);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(34, 62);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(52, 211, 153, 0.22)';
+    ctx.strokeStyle = '#34d399';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.moveTo(mx, 44);
-    ctx.lineTo(mx - 10, 54);
-    ctx.moveTo(mx, 44);
-    ctx.lineTo(mx + 10, 54);
+    ctx.moveTo(-42, 62);
+    ctx.quadraticCurveTo(0, 80, 42, 62);
+    ctx.closePath();
+    ctx.fill();
     ctx.stroke();
-    drawShadedSphere(ctx, mx - 10, 54, 6.2, '#e0f2fe', '#0284c7');
-    drawShadedSphere(ctx, mx + 10, 54, 6.2, '#e0f2fe', '#0284c7');
-    drawShadedSphere(ctx, mx, 42, 10, '#fca5a5', '#dc2626');
-  }
-  ctx.restore();
+    drawContents();
+    ctx.restore();
+  };
+
+  // Prato esquerdo (Reagentes: 2 H₂ + O₂)
+  drawPan(-122, () => {
+    // O₂ (dois oxigênios ligados) + 2 H₂ (dois pares de hidrogênios)
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-12, 48);
+    ctx.lineTo(12, 48);
+    ctx.stroke();
+    drawShadedSphere(ctx, -11, 48, 10, '#fca5a5', '#dc2626');
+    drawShadedSphere(ctx, 11, 48, 10, '#fca5a5', '#dc2626');
+    drawShadedSphere(ctx, -20, 26, 6.2, '#e0f2fe', '#0284c7');
+    drawShadedSphere(ctx, -8, 26, 6.2, '#e0f2fe', '#0284c7');
+    drawShadedSphere(ctx, 10, 26, 6.2, '#e0f2fe', '#0284c7');
+    drawShadedSphere(ctx, 22, 26, 6.2, '#e0f2fe', '#0284c7');
+  });
+
+  // Prato direito (Produtos: 2 H₂O — exatamente os mesmos 4 H e 2 O!)
+  drawPan(122, () => {
+    for (const mx of [-17, 17]) {
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(mx, 44);
+      ctx.lineTo(mx - 10, 54);
+      ctx.moveTo(mx, 44);
+      ctx.lineTo(mx + 10, 54);
+      ctx.stroke();
+      drawShadedSphere(ctx, mx - 10, 54, 6.2, '#e0f2fe', '#0284c7');
+      drawShadedSphere(ctx, mx + 10, 54, 6.2, '#e0f2fe', '#0284c7');
+      drawShadedSphere(ctx, mx, 42, 10, '#fca5a5', '#dc2626');
+    }
+  });
 
   ctx.restore();
 
@@ -1499,9 +1484,9 @@ function drawFracoes(ctx, t) {
   const barW = 352;
   const barH = 38;
   const rows = [
-    { denom: 2, color: '#38bdf8', glow: 'rgba(56, 189, 248, 0.35)' },
-    { denom: 4, color: '#34d399', glow: 'rgba(52, 211, 153, 0.35)' },
-    { denom: 8, color: '#a78bfa', glow: 'rgba(167, 139, 250, 0.35)' },
+    { denom: 2, color: '#38bdf8' },
+    { denom: 4, color: '#34d399' },
+    { denom: 8, color: '#a78bfa' },
   ];
 
   rows.forEach((row, idx) => {
@@ -1970,10 +1955,13 @@ function drawSelecaoNatural(ctx, t) {
     ctx.save();
     ctx.translate(mx, my + Math.sin(t * 1.4 + idx) * 3);
     ctx.fillStyle = light ? '#e2e8f0' : '#475569';
-    ctx.strokeStyle = light ? '#94a3b8' : '#94a3b8';
+    ctx.strokeStyle = '#94a3b8';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.ellipse(-7, 0, 8, 5 + fl * 0.4, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
     ctx.ellipse(7, 0, 8, 5 + fl * 0.4, 0.35, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
@@ -2033,7 +2021,6 @@ export function createPreviewEngine(
   { minScale = 1, maxScale, targetFps = 30 } = {},
 ) {
   const ctx = canvas.getContext('2d');
-  let appliedScale = 0;
   let currentId = null;
   let wantAnimate = false;
   let rafId = null;
@@ -2041,14 +2028,8 @@ export function createPreviewEngine(
   let lastFrameTime = 0;
   let disposed = false;
 
-  const motionMql =
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(prefers-reduced-motion: reduce)')
-      : null;
-  let reduceMotion = motionMql ? motionMql.matches : isReducedMotion();
-
   function getEffectiveFps() {
-    if (reduceMotion || isLightMode()) return 0;
+    if (isReducedMotion() || isLightMode()) return 0;
     const profileFps = getQualityProfile().targetFps || 30;
     const requested = typeof targetFps === 'number' && Number.isFinite(targetFps) ? targetFps : 30;
     return Math.max(0, Math.min(requested, profileFps, 30));
@@ -2058,25 +2039,9 @@ export function createPreviewEngine(
     return !disposed && Boolean(currentId) && wantAnimate && getEffectiveFps() > 0;
   }
 
-  function syncCanvasResolution() {
+  function syncResolution() {
     if (disposed || !ctx) return false;
-    const profile = getQualityProfile();
-    const effectiveMax =
-      typeof maxScale === 'number' && Number.isFinite(maxScale) && maxScale > 0
-        ? Math.min(maxScale, profile.canvasMaxScale)
-        : profile.canvasMaxScale;
-    const scale = getCanvasScale(canvas, W, { minScale, maxScale: effectiveMax });
-    const targetW = Math.round(W * scale);
-    const targetH = Math.round(H * scale);
-    if (canvas.width !== targetW || canvas.height !== targetH || appliedScale !== scale) {
-      appliedScale = scale;
-      canvas.width = targetW;
-      canvas.height = targetH;
-      ctx.setTransform(scale, 0, 0, scale, 0, 0);
-      ctx.imageSmoothingEnabled = true;
-      return true;
-    }
-    return false;
+    return syncCanvasResolution(canvas, ctx, W, H, { minScale, maxScale }).changed;
   }
 
   function cancelLoop() {
@@ -2088,7 +2053,7 @@ export function createPreviewEngine(
 
   function renderAt(t) {
     if (disposed || !currentId || !ctx) return;
-    syncCanvasResolution();
+    syncResolution();
     const render = Object.prototype.hasOwnProperty.call(RENDERERS, currentId)
       ? RENDERERS[currentId]
       : null;
@@ -2120,11 +2085,9 @@ export function createPreviewEngine(
   }
 
   function handleEnvironmentChange() {
-    if (disposed) return;
-    reduceMotion = motionMql ? motionMql.matches : isReducedMotion();
-    if (!currentId) return;
+    if (disposed || !currentId) return;
 
-    const resized = canvas.clientWidth > 0 ? syncCanvasResolution() : false;
+    const resized = canvas.clientWidth > 0 ? syncResolution() : false;
     if (shouldAnimate()) {
       if (rafId === null) {
         lastFrameTime = 0;
@@ -2132,7 +2095,7 @@ export function createPreviewEngine(
       }
     } else {
       cancelLoop();
-      if (resized || !wantAnimate || reduceMotion || isLightMode()) {
+      if (resized || !wantAnimate || isReducedMotion() || isLightMode()) {
         renderAt(STATIC_T);
       }
     }
@@ -2140,19 +2103,10 @@ export function createPreviewEngine(
 
   const resizeObserver = createSafeResizeObserver(canvas, () => {
     if (disposed || !currentId || canvas.clientWidth <= 0) return;
-    if (syncCanvasResolution() && rafId === null) {
+    if (syncResolution() && rafId === null) {
       renderAt(STATIC_T);
     }
   });
-
-  const onMotionChange = () => handleEnvironmentChange();
-  if (motionMql) {
-    if (typeof motionMql.addEventListener === 'function') {
-      motionMql.addEventListener('change', onMotionChange);
-    } else if (typeof motionMql.addListener === 'function') {
-      motionMql.addListener(onMotionChange);
-    }
-  }
 
   const unsubscribePerf = onPerfChange(handleEnvironmentChange);
 
@@ -2213,13 +2167,6 @@ export function createPreviewEngine(
       resizeObserver.disconnect();
       textureListeners.delete(onTextureReady);
       unsubscribePerf();
-      if (motionMql) {
-        if (typeof motionMql.removeEventListener === 'function') {
-          motionMql.removeEventListener('change', onMotionChange);
-        } else if (typeof motionMql.removeListener === 'function') {
-          motionMql.removeListener(onMotionChange);
-        }
-      }
     },
   };
 }

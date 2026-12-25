@@ -431,12 +431,7 @@ export function createEarth(
 
   const atmoSegW = currentIsLight ? 24 : 44;
   const atmoSegH = currentIsLight ? 16 : 32;
-
-  // Atmosfera interna (desativada no Modo Leve)
-  const innerAtmoGeo = new THREE.SphereGeometry(radius * 1.028, atmoSegW, atmoSegH);
-  const innerAtmoMat = new THREE.ShaderMaterial({
-    uniforms: atmoUniforms,
-    vertexShader: `
+  const atmoVertexShader = `
       varying vec3 vWorldNormal;
       varying vec3 vWorldPos;
       void main() {
@@ -445,7 +440,13 @@ export function createEarth(
         vWorldNormal = normalize(mat3(modelMatrix) * normal);
         gl_Position = projectionMatrix * viewMatrix * worldPos;
       }
-    `,
+    `;
+
+  // Atmosfera interna (desativada no Modo Leve)
+  const innerAtmoGeo = new THREE.SphereGeometry(radius * 1.028, atmoSegW, atmoSegH);
+  const innerAtmoMat = new THREE.ShaderMaterial({
+    uniforms: atmoUniforms,
+    vertexShader: atmoVertexShader,
     fragmentShader: `
       uniform vec3 uSunDir;
       varying vec3 vWorldNormal;
@@ -478,16 +479,7 @@ export function createEarth(
   const outerAtmoGeo = new THREE.SphereGeometry(radius * 1.135, atmoSegW, atmoSegH);
   const outerAtmoMat = new THREE.ShaderMaterial({
     uniforms: atmoUniforms,
-    vertexShader: `
-      varying vec3 vWorldNormal;
-      varying vec3 vWorldPos;
-      void main() {
-        vec4 worldPos = modelMatrix * vec4(position, 1.0);
-        vWorldPos = worldPos.xyz;
-        vWorldNormal = normalize(mat3(modelMatrix) * normal);
-        gl_Position = projectionMatrix * viewMatrix * worldPos;
-      }
-    `,
+    vertexShader: atmoVertexShader,
     fragmentShader: `
       uniform vec3 uSunDir;
       varying vec3 vWorldNormal;

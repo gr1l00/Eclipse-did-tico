@@ -7,6 +7,40 @@ import { VitePWA } from 'vite-plugin-pwa';
 const rawBase = process.env.VITE_BASE_PATH || '/';
 const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
 
+const LIGHT_SHELL_PAGES = new Set([
+  resolve(__dirname, 'index.html'),
+  resolve(__dirname, 'simulacoes/index.html'),
+  resolve(__dirname, 'simulacoes/praticas/index.html'),
+  resolve(__dirname, 'simulacoes/matematica/index.html'),
+]);
+
+const THEME_BOOT_SCRIPT =
+  `(()=>{try{const r=document.documentElement;` +
+  `if(localStorage.getItem('prisma-home-theme')==='dark'){` +
+  `r.setAttribute('data-dark-theme','');` +
+  `const o=document.querySelector('meta[name="theme-color"]');` +
+  `const n=document.createElement('meta');n.name='theme-color';n.content='#17171a';` +
+  `if(o)o.replaceWith(n);else document.head.appendChild(n);` +
+  `const s=document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');` +
+  `if(s)s.content='black-translucent';}` +
+  `const p=localStorage.getItem('prisma:perf-mode');` +
+  `if(p==='light'||p==='full')r.dataset.perf=p;}catch{}})();`;
+
+function themeBootPlugin() {
+  return {
+    name: 'prisma-theme-boot',
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html, ctx) {
+        if (!ctx?.filename || !LIGHT_SHELL_PAGES.has(resolve(ctx.filename))) {
+          return html;
+        }
+        return html.replace(/(<link\b)/i, `<script>${THEME_BOOT_SCRIPT}</script>\n  $1`);
+      },
+    },
+  };
+}
+
 function offlineAssetsManifestPlugin() {
   return {
     name: 'prisma-offline-assets-manifest',
@@ -43,6 +77,7 @@ function offlineAssetsManifestPlugin() {
 export default defineConfig({
   base,
   plugins: [
+    themeBootPlugin(),
     offlineAssetsManifestPlugin(),
     VitePWA({
       registerType: 'prompt',
@@ -95,7 +130,7 @@ export default defineConfig({
         globIgnores: [
           '**/eclipses_3d_prof_joao_guilherme_v2.html',
           'assets/three-*.js',
-          'assets/OrbitControls-*.js',
+          'assets/ObservatoryUI-*.{js,css}',
           'assets/eclipses-*.{js,css}',
           'assets/solsticios-*.{js,css}',
           'assets/praticas-*.{js,css}',

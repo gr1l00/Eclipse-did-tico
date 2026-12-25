@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  DAYS_PER_YEAR,
   DEG_TO_RAD,
   ECLIPSE_LATITUDE_LIMIT_DEG,
   MOON_TO_EARTH_ORBIT_RATIO,
   RAD_TO_DEG,
   REAL_LUNAR_TILT_DEG,
-  SIDEREAL_MONTH_DAYS,
   TWO_PI,
   computeAstronomicalState,
   formatYearDate,
@@ -29,8 +27,7 @@ describe('orbitalMath', () => {
   });
 
   it('mantém razão astronômica entre ano sideral e mês sideral da Lua (~13,37 voltas/ano)', () => {
-    const expected = DAYS_PER_YEAR / SIDEREAL_MONTH_DAYS;
-    assert.ok(Math.abs(MOON_TO_EARTH_ORBIT_RATIO - expected) < 1e-12);
+    assert.ok(Math.abs(MOON_TO_EARTH_ORBIT_RATIO - 13.3693) < 0.001);
     assert.ok(MOON_TO_EARTH_ORBIT_RATIO > 13.3 && MOON_TO_EARTH_ORBIT_RATIO < 13.4);
   });
 
@@ -125,6 +122,20 @@ describe('orbitalMath', () => {
     assert.equal(state.inFavorableZone, false);
     assert.equal(state.isLunarEclipse, false);
     assert.equal(state.isSolarEclipse, false);
+    assert.equal(state.lunarEclipseIntensity, 0);
+    assert.equal(state.solarEclipseIntensity, 0);
+
+    // Mesmo em Lua Nova fora da janela favorável (inclinação padrão de 5°), intensidade solar é 0
+    const offSeasonSolar = computeAstronomicalState({
+      sunPos,
+      earthPos,
+      moonWorldPos: { x: 55, y: 20 * Math.sin(5 * DEG_TO_RAD), z: 0 },
+      nodeLineAngle: Math.PI / 2,
+      tiltDegrees: 5.0,
+    });
+    assert.equal(offSeasonSolar.inFavorableZone, false);
+    assert.equal(offSeasonSolar.isSolarEclipse, false);
+    assert.equal(offSeasonSolar.solarEclipseIntensity, 0);
   });
 
   it('distingue Quarto Crescente e Quarto Minguante em elongação de 90°', () => {

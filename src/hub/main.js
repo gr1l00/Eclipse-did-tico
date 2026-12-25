@@ -1,13 +1,13 @@
 import { DISCIPLINE_GROUPS, SIMULATIONS } from '../shared/data/catalog.js';
 import { initPwa } from '../shared/pwa/registerPwa.js';
 import { setMathText } from '../shared/ui/mathText.js';
-import { initPerfToggles } from '../shared/ui/theme.js';
+import { initLabShell } from '../shared/ui/theme.js';
 
 initPwa({
   installButton: document.getElementById('btn-install-pwa'),
   installHelp: document.getElementById('install-help'),
 });
-initPerfToggles();
+initLabShell();
 
 if (typeof window !== 'undefined' && window.__TAURI__) {
   import('../shared/desktop/updates.js')

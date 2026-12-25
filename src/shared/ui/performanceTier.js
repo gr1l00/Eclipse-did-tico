@@ -48,13 +48,7 @@ function getReducedMotionMql() {
  */
 export function probeWebGLInfo() {
   if (cachedWebGLInfo) {
-    return {
-      available: cachedWebGLInfo.available,
-      webgl2: cachedWebGLInfo.webgl2,
-      isSoftware: cachedWebGLInfo.isSoftware,
-      maxTextureSize: cachedWebGLInfo.maxTextureSize,
-      renderer: cachedWebGLInfo.renderer,
-    };
+    return { ...cachedWebGLInfo };
   }
 
   const fallback = {
@@ -177,14 +171,6 @@ function detectAutoTier() {
   }
 
   return 'full';
-}
-
-/**
- * Retorna a preferência persistida do usuário: `'auto' | 'light' | 'full'`.
- * @returns {'auto' | 'light' | 'full'}
- */
-export function getPerfPreference() {
-  return currentPreference;
 }
 
 /**

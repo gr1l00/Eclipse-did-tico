@@ -290,9 +290,3 @@ html.projector-mode .timeline-months {
 html.projector-mode .lesson-tilt-note {
   font-size: 0.8rem;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .daylight-bar__fill {
-    transition: none;
-  }
-}

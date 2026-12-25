@@ -18,9 +18,9 @@ const MOLECULE_SHAPES = {
   'H₂O': { w: 42, h: 32, bonds: [[21, 13, 11, 23], [21, 13, 31, 23]], atoms: [['H', 11, 23], ['H', 31, 23], ['O', 21, 13]] },
   'Fe': { w: 30, h: 30, bonds: [], atoms: [['Fe', 15, 15]] },
   'Fe₂O₃': {
-    w: 62, h: 38,
-    bonds: [[14, 19, 31, 11], [14, 19, 31, 27], [48, 19, 31, 11], [48, 19, 31, 27], [14, 19, 48, 19]],
-    atoms: [['O', 31, 10], ['O', 31, 28], ['O', 31, 19], ['Fe', 15, 19], ['Fe', 47, 19]],
+    w: 62, h: 42,
+    bonds: [[14, 21, 31, 13], [14, 21, 31, 29], [48, 21, 31, 13], [48, 21, 31, 29], [14, 21, 48, 21]],
+    atoms: [['O', 31, 12], ['O', 31, 30], ['O', 31, 21], ['Fe', 15, 21], ['Fe', 47, 21]],
   },
   'CH₄': {
     w: 44, h: 42,
@@ -33,14 +33,14 @@ const MOLECULE_SHAPES = {
     atoms: [['O', 13, 13], ['O', 45, 13], ['C', 29, 13]],
   },
   'NH₃': {
-    w: 42, h: 36,
+    w: 42, h: 38,
     bonds: [[21, 14, 10, 26], [21, 14, 21, 29], [21, 14, 32, 26]],
     atoms: [['H', 10, 26], ['H', 21, 29], ['H', 32, 26], ['N', 21, 14]],
   },
   'C₆H₁₂O₆': {
-    w: 64, h: 44,
-    bonds: [[18, 13, 32, 9], [32, 9, 46, 15], [46, 15, 46, 29], [46, 29, 32, 35], [32, 35, 18, 29], [18, 29, 18, 13]],
-    atoms: [['C', 18, 13], ['O', 32, 9], ['C', 46, 15], ['C', 46, 29], ['C', 32, 35], ['C', 18, 29]],
+    w: 64, h: 50,
+    bonds: [[18, 16, 32, 12], [32, 12, 46, 18], [46, 18, 46, 32], [46, 32, 32, 38], [32, 38, 18, 32], [18, 32, 18, 16]],
+    atoms: [['C', 18, 16], ['O', 32, 12], ['C', 46, 18], ['C', 46, 32], ['C', 32, 38], ['C', 18, 32]],
   },
 };
 
@@ -96,7 +96,6 @@ const REACTIONS = {
 
 function renderMoleculeSvg(formula) {
   const shape = MOLECULE_SHAPES[formula];
-  if (!shape) return `<span class="mol-fallback">${formula}</span>`;
   const bonds = shape.bonds.map(([x1, y1, x2, y2]) =>
     `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="currentColor" stroke-opacity="0.4" stroke-width="2" stroke-linecap="round"/>`).join('');
   const atoms = shape.atoms.map(([el, cx, cy]) => {
@@ -172,7 +171,7 @@ function gcd(a, b) {
   return b === 0 ? a : gcd(b, a % b);
 }
 
-export function reactionsLab({ form, visual, result, example }) {
+export function reactionsLab({ form, visual, result }) {
   form.innerHTML = `${select('reaction', 'Reação química', Object.entries(REACTIONS).map(([id, reaction]) => [id, reaction.name]))}
     <div id="coefficients"></div>${resetButton}`;
   const picker = form.elements.reaction;
@@ -255,12 +254,6 @@ export function reactionsLab({ form, visual, result, example }) {
   form.onreset = (event) => {
     event.preventDefault();
     selectReaction();
-    update();
-  };
-  example.onclick = () => {
-    picker.value = 'iron';
-    selectReaction();
-    coefficientInputs[0].value = 2;
     update();
   };
   update();

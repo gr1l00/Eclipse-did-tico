@@ -1,5 +1,5 @@
 import { initPwa } from '../../shared/pwa/registerPwa.js';
-import { getQualityProfile, onPerfChange } from '../../shared/ui/performanceTier.js';
+import { mountObservatoryApp } from '../../shared/ui/observatoryLoop.js';
 import { initPerfToggles } from '../../shared/ui/theme.js';
 import { LESSON_STEPS } from './data/lessonSteps.js';
 import {
@@ -37,220 +37,118 @@ const state = {
   },
 };
 
-let rafId = null;
-let lastFrameTime = 0;
-let isContextLost = false;
-let isDisposed = false;
-let renderDirty = true;
-let currentProfile = getQualityProfile();
+let uiRef = null;
 
-function stopLoop() {
-  if (rafId !== null) {
-    cancelAnimationFrame(rafId);
-    rafId = null;
-  }
-  lastFrameTime = 0;
-}
-
-function requestRender() {
-  if (isDisposed || isContextLost || document.hidden) return;
-  renderDirty = true;
-  if (rafId === null) {
-    rafId = requestAnimationFrame(animate);
-  }
-}
-
-let ui = null;
-
-const sceneController = new SeasonsScene({
-  container: document.getElementById('canvas-container'),
-  labelsContainer: document.getElementById('labels-container'),
-  orbitRadius: 68,
-  earthRadius: 5.4,
-  onBodySelect: (camPreset) => {
-    ui?.setActiveCameraBtn(camPreset);
-    requestRender();
-  },
-  onNeedRender: () => requestRender(),
-  onContextLost: () => {
-    isContextLost = true;
-    stopLoop();
-  },
-  onContextRestored: () => {
-    isContextLost = false;
-    requestRender();
-  },
-});
-
-if (!sceneController.isAvailable) {
-  ['lesson-rail', 'right-cards', 'btn-open-rail', 'orbit-hint'].forEach((id) => {
-    const el = document.getElementById(id);
-    if (el) el.hidden = true;
-  });
-  const dock = document.querySelector('.timeline-dock');
-  if (dock) dock.hidden = true;
-
-  const onFallbackPageHide = (event) => {
-    if (event.persisted) return;
-    window.removeEventListener('pagehide', onFallbackPageHide);
-    cleanupPerfToggles();
-  };
-  window.addEventListener('pagehide', onFallbackPageHide);
-} else {
-  ui = new UIController({
-    steps: LESSON_STEPS,
-    state,
-    callbacks: {
-      onSelectStep: (stepId) => applyLessonStep(stepId),
-      onTiltChange: (deg) => {
-        state.axialTiltDeg = deg;
-        ui.syncTilt(deg);
+mountObservatoryApp({
+  cleanupPerfToggles,
+  createScene: ({ requestRender, onContextLost, onContextRestored }) =>
+    new SeasonsScene({
+      container: document.getElementById('canvas-container'),
+      labelsContainer: document.getElementById('labels-container'),
+      orbitRadius: 68,
+      earthRadius: 5.4,
+      onBodySelect: (camPreset) => {
+        uiRef?.setActiveCameraBtn(camPreset);
         requestRender();
       },
-      onLatitudeChange: (latDeg) => {
-        state.latitudeDeg = latDeg;
-        state.latLabelText = ui.syncLatitude(latDeg);
-        requestRender();
+      onNeedRender: requestRender,
+      onContextLost,
+      onContextRestored,
+    }),
+  initUI: ({ sceneController, requestRender }) => {
+    const ui = new UIController({
+      steps: LESSON_STEPS,
+      state,
+      callbacks: {
+        onSelectStep: (stepId) => applyLessonStep(stepId),
+        onTiltChange: (deg) => {
+          state.axialTiltDeg = deg;
+          ui.syncTilt(deg);
+          requestRender();
+        },
+        onLatitudeChange: (latDeg) => {
+          state.latitudeDeg = latDeg;
+          state.latLabelText = ui.syncLatitude(latDeg);
+          requestRender();
+        },
+        onCameraPreset: (preset) => {
+          sceneController.applyCameraPreset(preset);
+          requestRender();
+        },
+        onLayerToggle: (key, checked) => {
+          state.layers[key] = checked;
+          sceneController.updateVisibility(state.layers);
+          requestRender();
+        },
+        onTogglePlay: () => {
+          state.isPlaying = !state.isPlaying;
+          ui.syncPlayback(state.isPlaying, state.speed);
+          requestRender();
+        },
+        onSetPlaying: (playing) => {
+          state.isPlaying = playing;
+          ui.syncPlayback(state.isPlaying, state.speed);
+          requestRender();
+        },
+        onSpeedChange: (speed) => {
+          state.speed = speed;
+          ui.syncPlayback(state.isPlaying, state.speed);
+          requestRender();
+        },
+        onSetDayOfYear: (day) => {
+          state.dayOfYear = normalizeDayOfYear(day);
+          requestRender();
+        },
       },
-      onCameraPreset: (preset) => {
-        sceneController.applyCameraPreset(preset);
-        requestRender();
-      },
-      onLayerToggle: (key, checked) => {
-        state.layers[key] = checked;
-        sceneController.updateVisibility(state.layers);
-        requestRender();
-      },
-      onTogglePlay: () => {
-        state.isPlaying = !state.isPlaying;
-        ui.syncPlayback(state.isPlaying, state.speed);
-        requestRender();
-      },
-      onSetPlaying: (playing) => {
-        state.isPlaying = playing;
-        ui.syncPlayback(state.isPlaying, state.speed);
-        requestRender();
-      },
-      onSpeedChange: (speed) => {
-        state.speed = speed;
-        ui.syncPlayback(state.isPlaying, state.speed);
-        requestRender();
-      },
-      onSetDayOfYear: (day) => {
-        state.dayOfYear = normalizeDayOfYear(day);
-        requestRender();
-      },
-    },
-  });
+    });
+    uiRef = ui;
 
-  function applyLessonStep(stepId, immediate = false) {
-    const step = LESSON_STEPS.find((s) => s.id === stepId) || LESSON_STEPS[0];
-    state.currentStepId = step.id;
-    state.isPlaying = step.config.isPlaying;
-    state.speed = step.config.speed;
-    // Preserva state.axialTiltDeg e state.latitudeDeg escolhidos pelo usuário
-
-    if (step.config.dayOfYear !== null) {
+    function applyLessonStep(stepId, immediate = false) {
+      const step = LESSON_STEPS.find((s) => s.id === stepId) || LESSON_STEPS[0];
+      state.currentStepId = step.id;
+      state.isPlaying = step.config.isPlaying;
+      state.speed = step.config.speed;
+      // Preserva state.axialTiltDeg e state.latitudeDeg escolhidos pelo usuário
       state.dayOfYear = step.config.dayOfYear;
-    }
 
-    sceneController.updateBodies(state, 0);
-    sceneController.updateVisibility(state.layers);
-    sceneController.applyCameraPreset(step.config.cameraMode, immediate);
-    ui.setActiveCameraBtn(step.config.cameraMode);
+      sceneController.updateBodies(state, 0);
+      sceneController.updateVisibility(state.layers);
+      sceneController.applyCameraPreset(step.config.cameraMode, immediate);
+      ui.setActiveCameraBtn(step.config.cameraMode);
 
-    ui.renderActiveStep(step);
-    ui.syncTilt(state.axialTiltDeg);
-    state.latLabelText = ui.syncLatitude(state.latitudeDeg);
-    ui.syncPlayback(state.isPlaying, state.speed);
-    requestRender();
-  }
-
-  // Inicializa no Passo 1 com câmera posicionada imediatamente
-  applyLessonStep('linhas', true);
-
-  const unsubscribePerf = onPerfChange(({ profile }) => {
-    currentProfile = profile;
-    requestRender();
-  });
-
-  const onVisibilityChange = () => {
-    if (document.hidden) {
-      stopLoop();
-    } else {
-      lastFrameTime = 0;
+      ui.renderActiveStep(step);
+      ui.syncTilt(state.axialTiltDeg);
+      state.latLabelText = ui.syncLatitude(state.latitudeDeg);
+      ui.syncPlayback(state.isPlaying, state.speed);
       requestRender();
     }
-  };
-  document.addEventListener('visibilitychange', onVisibilityChange);
 
-  const onPageHide = (event) => {
-    if (event.persisted) {
-      stopLoop();
-      return;
+    // Inicializa no Passo 1 com câmera posicionada imediatamente
+    applyLessonStep('linhas', true);
+
+    return {
+      ui,
+      needsNextFrame: () => sceneController.needsNextFrame(state),
+    };
+  },
+  onFrame: (dt, { ui, sceneController }) => {
+    if (state.isPlaying && dt > 0) {
+      state.dayOfYear = normalizeDayOfYear(
+        state.dayOfYear + DAYS_PER_SECOND_AT_1X * state.speed * dt
+      );
     }
-    disposeAll();
-  };
 
-  const onPageShow = (event) => {
-    if (!event.persisted || isDisposed) return;
-    lastFrameTime = 0;
-    sceneController.resize();
-    requestRender();
-  };
+    sceneController.updateBodies(state, dt);
 
-  const disposeAll = () => {
-    if (isDisposed) return;
-    isDisposed = true;
-    stopLoop();
-    document.removeEventListener('visibilitychange', onVisibilityChange);
-    window.removeEventListener('pagehide', onPageHide);
-    window.removeEventListener('pageshow', onPageShow);
-    unsubscribePerf();
-    ui.dispose();
-    sceneController.dispose();
-    cleanupPerfToggles();
-  };
-  window.addEventListener('pagehide', onPageHide);
-  window.addEventListener('pageshow', onPageShow);
-}
+    const astro = computeSeasonsState({
+      dayOfYear: state.dayOfYear,
+      axialTiltDeg: state.axialTiltDeg,
+      latitudeDeg: state.latitudeDeg,
+    });
 
-function animate(now) {
-  rafId = null;
-  if (isDisposed || isContextLost || document.hidden) return;
+    ui.updateHUD(astro);
+    ui.updateTimeline(state.dayOfYear, astro);
 
-  // Limita taxa de quadros no Modo Leve (30 FPS) preservando velocidade física real
-  const targetFps = currentProfile?.targetFps || 60;
-  const minIntervalMs = targetFps < 55 ? 1000 / targetFps : 0;
-  if (!renderDirty && minIntervalMs > 0 && lastFrameTime > 0 && now - lastFrameTime < minIntervalMs - 1) {
-    rafId = requestAnimationFrame(animate);
-    return;
-  }
-
-  const dt = lastFrameTime > 0 ? Math.min((now - lastFrameTime) / 1000, 0.1) : 0;
-  lastFrameTime = now;
-  renderDirty = false;
-
-  if (state.isPlaying && dt > 0) {
-    state.dayOfYear = normalizeDayOfYear(state.dayOfYear + DAYS_PER_SECOND_AT_1X * state.speed * dt);
-  }
-
-  sceneController.updateBodies(state, dt);
-
-  const astro = computeSeasonsState({
-    dayOfYear: state.dayOfYear,
-    axialTiltDeg: state.axialTiltDeg,
-    latitudeDeg: state.latitudeDeg,
-  });
-
-  ui.updateHUD(astro);
-  ui.updateTimeline(state.dayOfYear, astro);
-
-  sceneController.render(state.layers, state, state.latLabelText);
-
-  if (renderDirty || sceneController.needsNextFrame(state)) {
-    rafId = requestAnimationFrame(animate);
-  } else {
-    lastFrameTime = 0;
-  }
-}
+    sceneController.render(state.layers, state, state.latLabelText);
+  },
+});

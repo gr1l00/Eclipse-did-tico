@@ -47,31 +47,6 @@
   font-weight: 600;
 }
 
-.lab-title-row {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.back-btn {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 2.35rem;
-  height: 2.35rem;
-  border-radius: 999px;
-  border: 1px solid var(--hairline-strong);
-  background: var(--bg);
-  color: var(--ink);
-  text-decoration: none;
-  transition: background 140ms ease, transform 140ms ease;
-}
-
-.back-btn:hover {
-  background: var(--surface);
-  transform: translateX(-2px);
-}
-
 .lab h1 {
   margin: 0;
   font-size: clamp(1.75rem, min(4.2vw, 5.2vh), 2.85rem);
@@ -123,7 +98,6 @@
   border-top: 1px solid var(--hairline);
 }
 
-.lab-challenge p,
 .lab-note {
   font-size: 0.85rem;
   line-height: 1.48;
@@ -1226,19 +1200,12 @@ html[data-perf="light"] .dice-shadow {
 :root[data-projector] .lab-result,
 :root[data-projector] .lab-table,
 :root[data-projector] .lab-field,
-:root[data-projector] .lab-challenge p,
 :root[data-projector] .lab-note {
   font-size: 1.04rem;
 }
 
 :root[data-projector] .lab-panel button {
   font-size: 0.96rem;
-}
-
-:root[data-projector] .nav-links #btn-projector.is-active {
-  background: var(--blue);
-  border-color: var(--blue);
-  color: #ffffff;
 }
 
 /* ---- Janelas baixas (notebooks, app desktop): compacta o laboratório para caber sem rolar ---- */
@@ -1424,48 +1391,6 @@ html[data-perf="light"] .dice-shadow {
   .mol-arrow {
     transform: rotate(90deg);
   }
-}
-
-/* ---- Modo Leve e botão de desempenho ---- */
-.perf-toggle,
-[data-perf-toggle] {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-}
-
-.perf-toggle__dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.45;
-}
-
-.perf-toggle.is-light-mode,
-[data-perf-toggle][aria-pressed="true"] {
-  border-color: #16a34a;
-  background: var(--lab-accent-bg);
-  color: var(--lab-accent-ink);
-}
-
-.perf-toggle.is-light-mode .perf-toggle__dot,
-[data-perf-toggle][aria-pressed="true"] .perf-toggle__dot {
-  background: #16a34a;
-  opacity: 1;
-}
-
-:root[data-dark-theme] .perf-toggle.is-light-mode .perf-toggle__dot,
-:root[data-dark-theme] [data-perf-toggle][aria-pressed="true"] .perf-toggle__dot {
-  background: #4ade80;
-}
-
-html[data-perf="light"] .nav-shell {
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  background: var(--bg);
 }
 
 .lab-fallback-note {
