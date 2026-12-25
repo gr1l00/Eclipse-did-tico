@@ -22,7 +22,44 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # Um push novo no PR cancela o build anterior; tags e execuções manuais nunca são canceladas
+  group: desktop-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  plataformas:
+    name: Escolher plataformas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      todas: ${{ steps.diff.outputs.todas }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      # Em PR, Windows e macOS só compilam se mudar código nativo, dependência ou este workflow.
+      # Troca só de número de versão ou de JavaScript compila no Linux; a tag compila nos três.
+      - name: Comparar com a base
+        id: diff
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          TODAS="true"
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            MUDANCAS="$(git diff -U0 HEAD^1 HEAD -- src-tauri package.json .github/workflows/release-desktop.yml)"
+            RESTO="$(grep -E '^(\+|-|Binary|rename|old mode|new mode)' <<< "$MUDANCAS" \
+              | grep -vE '^(\+\+\+|---) ' \
+              | grep -vE '^[+-][[:space:]]*"?version"?[[:space:]]*[=:]' || true)"
+            [[ -n "$RESTO" ]] || TODAS="false"
+          fi
+          echo "todas=$TODAS" >> "$GITHUB_OUTPUT"
+          echo "Compilar nas três plataformas: $TODAS"
+
   prepare:
     name: Prepare draft GitHub Release
     runs-on: ubuntu-latest
@@ -79,7 +116,7 @@ jobs:
 
   build:
     name: Build ${{ matrix.platform }}
-    needs: prepare
+    needs: [prepare, plataformas]
     if: ${{ !cancelled() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped') }}
     permissions:
       contents: write
@@ -87,13 +124,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-22.04
-            platform: linux
-          - os: windows-latest
-            platform: windows
-          - os: macos-latest
-            platform: macos
+        include: >-
+          ${{ fromJSON(needs.plataformas.outputs.todas == 'false'
+          && '[{"os":"ubuntu-22.04","platform":"linux"}]'
+          || '[{"os":"ubuntu-22.04","platform":"linux"},{"os":"windows-latest","platform":"windows"},{"os":"macos-latest","platform":"macos"}]') }}
 
     steps:
       - name: Checkout
@@ -119,6 +153,7 @@ jobs:
           workspaces: src-tauri
 
       - name: Install Linux system dependencies
+        timeout-minutes: 5
         if: matrix.platform == 'linux'
         run: |
           sudo apt-get update
