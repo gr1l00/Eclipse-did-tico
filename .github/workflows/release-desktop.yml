@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   plataformas:
-    name: Escolher plataformas
+    name: Escolher plataformas e gerar bundle web
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -41,7 +41,7 @@ jobs:
           fetch-depth: 2
 
       # Em PR, Windows e macOS só compilam se mudar código nativo, dependência ou este workflow.
-      # Troca só de número de versão ou de JavaScript compila no Linux; a tag compila nos três.
+      # Troca só de número de versão ou de JavaScript compila no Linux; a tag compila nos quatro alvos.
       - name: Comparar com a base
         id: diff
         shell: bash
@@ -58,7 +58,29 @@ jobs:
             [[ -n "$RESTO" ]] || TODAS="false"
           fi
           echo "todas=$TODAS" >> "$GITHUB_OUTPUT"
-          echo "Compilar nas três plataformas: $TODAS"
+          echo "Compilar em todas as plataformas: $TODAS"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Build web bundle once
+        env:
+          VITE_BASE_PATH: /
+        run: |
+          npm ci --no-audit --no-fund --prefer-offline
+          npm run build
+
+      - name: Upload web bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: dist
+          retention-days: 1
+          if-no-files-found: error
 
   prepare:
     name: Prepare draft GitHub Release
@@ -132,11 +154,17 @@ jobs:
         include: >-
           ${{ fromJSON(needs.plataformas.outputs.todas == 'false'
           && '[{"os":"ubuntu-22.04","platform":"linux"}]'
-          || '[{"os":"ubuntu-22.04","platform":"linux"},{"os":"windows-latest","platform":"windows"},{"os":"macos-latest","platform":"macos"}]') }}
+          || '[{"os":"ubuntu-22.04","platform":"linux"},{"os":"windows-latest","platform":"windows"},{"os":"macos-latest","platform":"macos-arm64","target":"aarch64-apple-darwin","arch":"arm64"},{"os":"macos-latest","platform":"macos-x64","target":"x86_64-apple-darwin","arch":"x64"}]') }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Download prebuilt web bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: dist
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -148,21 +176,38 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Add macOS targets
-        if: matrix.platform == 'macos'
-        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Add macOS target
+        if: startsWith(matrix.platform, 'macos-')
+        run: rustup target add ${{ matrix.target }}
 
       - name: Cache Rust build
         uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          prefix-key: tauri-${{ matrix.platform }}-${{ (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')) && 'release' || 'pr' }}
+
+      - name: Cache Tauri bundler tools (Linux)
+        if: matrix.platform == 'linux'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/tauri
+          key: tauri-tools-linux-${{ hashFiles('package-lock.json') }}
+          restore-keys: tauri-tools-linux-
+
+      - name: Cache Tauri bundler tools (Windows)
+        if: matrix.platform == 'windows'
+        uses: actions/cache@v4
+        with:
+          path: ~/AppData/Local/tauri
+          key: tauri-tools-windows-${{ hashFiles('package-lock.json') }}
+          restore-keys: tauri-tools-windows-
 
       - name: Install Linux system dependencies
         timeout-minutes: 5
         if: matrix.platform == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
+          sudo apt-get install --no-install-recommends -y \
             libwebkit2gtk-4.1-dev \
             libappindicator3-dev \
             librsvg2-dev \
@@ -173,7 +218,7 @@ jobs:
             xauth
 
       - name: Install web dependencies
-        run: npm ci
+        run: npm ci --no-audit --no-fund --prefer-offline
 
       - name: Resolve version and sync Tauri manifests
         id: version
@@ -225,51 +270,56 @@ jobs:
             fs.writeFileSync(cargoPath, updated);
           ' "$VERSION"
 
-      - name: Prepare updater signing config (release builds only)
-        id: updater_cfg
-        if: steps.version.outputs.is_release == 'true'
+      - name: Prepare CI Tauri config overlay
         shell: bash
         env:
+          IS_RELEASE: ${{ steps.version.outputs.is_release }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
         run: |
           set -euo pipefail
-          PUBKEY="${TAURI_SIGNING_PUBLIC_KEY:-}"
-          if [[ -z "$PUBKEY" ]]; then
-            PUBKEY="$(node -p "(require('./src-tauri/tauri.conf.json').plugins?.updater?.pubkey || '').trim()")"
+          if [[ "$IS_RELEASE" == "true" ]]; then
+            PUBKEY="${TAURI_SIGNING_PUBLIC_KEY:-}"
+            if [[ -z "$PUBKEY" ]]; then
+              PUBKEY="$(node -p "(require('./src-tauri/tauri.conf.json').plugins?.updater?.pubkey || '').trim()")"
+            fi
+            if [[ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" || -z "$PUBKEY" ]]; then
+              echo "::error::Secrets TAURI_SIGNING_PRIVATE_KEY e TAURI_SIGNING_PUBLIC_KEY são obrigatórios em builds de release."
+              exit 1
+            fi
+            node -e '
+              const fs = require("node:fs");
+              const cfg = {
+                build: { beforeBuildCommand: "" },
+                bundle: { createUpdaterArtifacts: true },
+                plugins: { updater: { pubkey: process.argv[1] } },
+              };
+              fs.writeFileSync("src-tauri/tauri.ci.conf.json", JSON.stringify(cfg, null, 2) + "\n");
+            ' "$PUBKEY"
+            echo "Overlay de release (updater + dist pré-gerado) configurado."
+          else
+            node -e '
+              const fs = require("node:fs");
+              const cfg = { build: { beforeBuildCommand: "" } };
+              fs.writeFileSync("src-tauri/tauri.ci.conf.json", JSON.stringify(cfg, null, 2) + "\n");
+            '
+            echo "Overlay de check (dist pré-gerado) configurado."
           fi
-
-          if [[ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" || -z "$PUBKEY" ]]; then
-            echo "::error::Secrets TAURI_SIGNING_PRIVATE_KEY e TAURI_SIGNING_PUBLIC_KEY são obrigatórios em builds de release."
-            exit 1
-          fi
-
-          node -e '
-            const fs = require("node:fs");
-            const cfg = {
-              bundle: { createUpdaterArtifacts: true },
-              plugins: { updater: { pubkey: process.argv[1] } },
-            };
-            fs.writeFileSync("src-tauri/tauri.ci.conf.json", JSON.stringify(cfg, null, 2) + "\n");
-          ' "$PUBKEY"
-          echo "extra_args=--config src-tauri/tauri.ci.conf.json" >> "$GITHUB_OUTPUT"
-          echo "Assinatura do atualizador habilitada para release."
 
       - name: Build Linux bundles
         if: matrix.platform == 'linux'
         shell: bash
         env:
-          VITE_BASE_PATH: /
           NO_STRIP: true
           VERSION: ${{ steps.version.outputs.version }}
           IS_RELEASE: ${{ steps.version.outputs.is_release }}
-          EXTRA_ARGS: ${{ steps.updater_cfg.outputs.extra_args }}
+          CARGO_PROFILE_RELEASE_LTO: ${{ steps.version.outputs.is_release == 'true' && 'true' || 'thin' }}
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ steps.version.outputs.is_release == 'true' && '1' || '16' }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ steps.version.outputs.is_release == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ steps.version.outputs.is_release == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
           set -euo pipefail
-          # shellcheck disable=SC2086
-          npx tauri build --bundles appimage,deb $EXTRA_ARGS
+          npx tauri build --bundles appimage,deb --config src-tauri/tauri.ci.conf.json
           mkdir -p dist-desktop
           APPIMAGE="$(ls src-tauri/target/release/bundle/appimage/*.AppImage | head -n 1)"
           DEB="$(ls src-tauri/target/release/bundle/deb/*.deb | head -n 1)"
@@ -331,18 +381,16 @@ jobs:
         if: matrix.platform == 'windows'
         shell: pwsh
         env:
-          VITE_BASE_PATH: /
           VERSION: ${{ steps.version.outputs.version }}
           IS_RELEASE: ${{ steps.version.outputs.is_release }}
-          EXTRA_ARGS: ${{ steps.updater_cfg.outputs.extra_args }}
+          CARGO_PROFILE_RELEASE_LTO: ${{ steps.version.outputs.is_release == 'true' && 'true' || 'thin' }}
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ steps.version.outputs.is_release == 'true' && '1' || '16' }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ steps.version.outputs.is_release == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ steps.version.outputs.is_release == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
           $ErrorActionPreference = "Stop"
           $version = $env:VERSION
-          $argsList = @()
-          if ($env:EXTRA_ARGS) { $argsList = $env:EXTRA_ARGS -split ' ' }
-          npx tauri build --bundles nsis @argsList
+          npx tauri build --bundles nsis --config src-tauri/tauri.ci.conf.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           New-Item -ItemType Directory -Force -Path dist-desktop | Out-Null
@@ -370,46 +418,42 @@ jobs:
           Compress-Archive -Path "$portableDir/*" -DestinationPath "dist-desktop/Prisma-$version-win-x64-portable.zip" -Force
           Get-ChildItem dist-desktop
 
-      - name: Build macOS bundles
-        if: matrix.platform == 'macos'
+      - name: Build macOS bundle
+        if: startsWith(matrix.platform, 'macos-')
         shell: bash
         env:
-          VITE_BASE_PATH: /
           VERSION: ${{ steps.version.outputs.version }}
           IS_RELEASE: ${{ steps.version.outputs.is_release }}
-          EXTRA_ARGS: ${{ steps.updater_cfg.outputs.extra_args }}
+          TARGET: ${{ matrix.target }}
+          ARCH: ${{ matrix.arch }}
+          CARGO_PROFILE_RELEASE_LTO: ${{ steps.version.outputs.is_release == 'true' && 'true' || 'thin' }}
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ steps.version.outputs.is_release == 'true' && '1' || '16' }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ steps.version.outputs.is_release == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ steps.version.outputs.is_release == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
           set -euo pipefail
           mkdir -p dist-desktop
+          echo "Compilando macOS $ARCH ($TARGET)..."
+          npx tauri build --target "$TARGET" --bundles dmg,app --config src-tauri/tauri.ci.conf.json
 
-          for entry in "aarch64-apple-darwin:arm64" "x86_64-apple-darwin:x64"; do
-            TARGET="${entry%%:*}"
-            ARCH="${entry##*:}"
-            echo "Compilando macOS $ARCH ($TARGET)..."
-            # shellcheck disable=SC2086
-            npx tauri build --target "$TARGET" --bundles dmg,app $EXTRA_ARGS
+          APP_PATH="src-tauri/target/${TARGET}/release/bundle/macos/Prisma.app"
+          DMG_PATH="$(ls src-tauri/target/${TARGET}/release/bundle/dmg/*.dmg | head -n 1)"
 
-            APP_PATH="src-tauri/target/${TARGET}/release/bundle/macos/Prisma.app"
-            DMG_PATH="$(ls src-tauri/target/${TARGET}/release/bundle/dmg/*.dmg | head -n 1)"
+          test -d "$APP_PATH"
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          info="$(codesign -dv "$APP_PATH" 2>&1)"
+          echo "$info"
+          grep -qx 'Signature=adhoc' <<< "$info"
 
-            test -d "$APP_PATH"
-            codesign --verify --deep --strict --verbose=2 "$APP_PATH"
-            info="$(codesign -dv "$APP_PATH" 2>&1)"
-            echo "$info"
-            grep -qx 'Signature=adhoc' <<< "$info"
-
-            cp "$DMG_PATH" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.dmg"
-            ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.zip"
-            if [[ "$IS_RELEASE" == "true" ]]; then
-              TAR_PATH="${APP_PATH}.tar.gz"
-              test -f "$TAR_PATH" || { echo "::error::Pacote .app.tar.gz do macOS ($ARCH) não foi gerado."; exit 1; }
-              test -f "${TAR_PATH}.sig" || { echo "::error::Assinatura .sig do macOS ($ARCH) não foi gerada."; exit 1; }
-              cp "$TAR_PATH" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.app.tar.gz"
-              cp "${TAR_PATH}.sig" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.app.tar.gz.sig"
-            fi
-          done
+          cp "$DMG_PATH" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.dmg"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.zip"
+          if [[ "$IS_RELEASE" == "true" ]]; then
+            TAR_PATH="${APP_PATH}.tar.gz"
+            test -f "$TAR_PATH" || { echo "::error::Pacote .app.tar.gz do macOS ($ARCH) não foi gerado."; exit 1; }
+            test -f "${TAR_PATH}.sig" || { echo "::error::Assinatura .sig do macOS ($ARCH) não foi gerada."; exit 1; }
+            cp "$TAR_PATH" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.app.tar.gz"
+            cp "${TAR_PATH}.sig" "dist-desktop/Prisma-${VERSION}-mac-${ARCH}.app.tar.gz.sig"
+          fi
           ls -lh dist-desktop
 
       - name: Upload release assets to draft GitHub Release

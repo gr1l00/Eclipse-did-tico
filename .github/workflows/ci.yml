@@ -14,6 +14,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect affected checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.detect.outputs.rust }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Check Rust changes
+        id: detect
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          RUST="true"
+          if [[ "$EVENT_NAME" == "pull_request" ]] && git rev-parse --verify HEAD^1 >/dev/null 2>&1; then
+            CHANGED="$(git diff --name-only HEAD^1 HEAD)"
+            if [[ -n "$CHANGED" ]] && ! grep -qE '^(src-tauri/|\.github/workflows/ci\.yml$)' <<< "$CHANGED"; then
+              RUST="false"
+            fi
+          fi
+          echo "rust=$RUST" >> "$GITHUB_OUTPUT"
+          echo "Run Rust checks: $RUST"
+
   web:
     name: Web (test & build)
     runs-on: ubuntu-latest
@@ -29,7 +58,7 @@ jobs:
           cache-dependency-path: package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit --no-fund --prefer-offline
 
       - name: Run unit tests
         run: npm test
@@ -39,6 +68,8 @@ jobs:
 
   rust:
     name: Desktop Rust (fmt & test)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
@@ -49,6 +80,10 @@ jobs:
         with:
           components: rustfmt
 
+      - name: Check Rust formatting
+        working-directory: src-tauri
+        run: cargo fmt --check
+
       - name: Cache Rust build
         uses: swatinem/rust-cache@v2
         with:
@@ -58,17 +93,13 @@ jobs:
         timeout-minutes: 5
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
+          sudo apt-get install --no-install-recommends -y \
             libwebkit2gtk-4.1-dev \
             libappindicator3-dev \
             librsvg2-dev \
             patchelf \
             libxdo-dev \
             libssl-dev
-
-      - name: Check Rust formatting
-        working-directory: src-tauri
-        run: cargo fmt --check
 
       - name: Run Rust tests
         working-directory: src-tauri
